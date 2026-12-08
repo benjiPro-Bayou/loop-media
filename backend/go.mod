@@ -1,6 +1,6 @@
 module github.com/benjipro-bayou/loop-media/backend
 
-go 1.26.0
+go 1.26.11
 
 require (
 	github.com/MicahParks/keyfunc/v3 v3.9.2
