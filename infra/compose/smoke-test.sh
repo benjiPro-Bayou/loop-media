@@ -55,13 +55,13 @@ loc=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/docs/")
 pass "/docs and /openapi need a staff sign-in"
 
 # 6. Hardening of the services built here.
-for svc in core-api minio oauth2-proxy; do
+for svc in core-api minio oauth2-proxy web-client admin-portal finance-portal; do
   id=$("${COMPOSE[@]}" ps -q "$svc")
   read -r user ro <<<"$(docker inspect -f '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}}' "$id")"
   [ "$ro" = true ] || fail "$svc root filesystem is writable"
   case "$user" in ""|0|root|0:*|root:*) fail "$svc runs as root";; esac
 done
-pass "core-api, minio, oauth2-proxy: non-root, read-only root filesystem"
+pass "core-api, minio, oauth2-proxy and the frontends: non-root, read-only root filesystem"
 
 # 7. No secret value appears in any container's environment or labels.
 values=$("${COMPOSE[@]}" exec -T vault-agent sh -c 'find /secrets -type f ! -name "*.crt" ! -name "*.acl" ! -name "*.conf" ! -name "*.issued" ! -name "*-dsn" ! -name "*.key" -exec cat {} \; -exec echo \;' | sort -u | awk 'length($0) >= 16')
@@ -72,5 +72,13 @@ for id in $("${COMPOSE[@]}" ps -aq); do
   done <<<"$values"
 done
 pass "no secret value in any container's environment, command or labels"
+
+# 8. Frontends answer with a strict Content-Security-Policy.
+for url in http://127.0.0.1:3000/ http://127.0.0.1:3001/ http://127.0.0.1:3002/; do
+  h=$(curl -s -D - -o /dev/null "$url")
+  grep -qi "^content-security-policy:.*frame-ancestors 'none'" <<<"$h" || fail "$url has no strict CSP"
+  grep -qi '^x-content-type-options: nosniff' <<<"$h" || fail "$url has no nosniff"
+done
+pass "web client and portals serve with a strict CSP"
 
 echo "smoke test passed"

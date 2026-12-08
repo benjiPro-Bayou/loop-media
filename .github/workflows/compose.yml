@@ -1,13 +1,14 @@
 name: compose
 
 # Builds every image, starts the whole development stack with one
-# docker compose command, and runs the end-to-end smoke test.
+# docker compose command, runs the smoke test and the browser end-to-end
+# tests of the web client, mobile app (web build) and staff portals.
 on:
   pull_request:
-    paths: ["compose.dev.yml", "infra/**", "backend/**", ".github/workflows/compose.yml"]
+    paths: ["compose.dev.yml", "infra/**", "backend/**", "frontend/**", ".github/workflows/compose.yml"]
   push:
     branches: [main]
-    paths: ["compose.dev.yml", "infra/**", "backend/**", ".github/workflows/compose.yml"]
+    paths: ["compose.dev.yml", "infra/**", "backend/**", "frontend/**", ".github/workflows/compose.yml"]
 
 permissions:
   contents: read
@@ -25,6 +26,33 @@ jobs:
         run: docker compose -f compose.dev.yml up -d --wait --wait-timeout 600
       - name: Smoke test
         run: bash infra/compose/smoke-test.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies and Chromium
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          EXPO_OFFLINE=1 npm run export:web -w @loop/mobile-client
+      - name: End-to-end tests (browsers against the running stack)
+        working-directory: frontend
+        env:
+          LOOP_WEB_URL: http://localhost:3000
+        run: |
+          npm run test:e2e -w @loop/web-client
+          npm run test:e2e -w @loop/mobile-client
+          LOOP_PORTAL_URL=http://localhost:3001 npm run test:e2e -w @loop/admin-portal
+          LOOP_PORTAL_URL=http://localhost:3002 npm run test:e2e -w @loop/finance-portal
+      - name: Playwright reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: frontend/apps/*/test-results
+          retention-days: 7
       - name: Restart without wiping volumes, then smoke test again
         run: |
           docker compose -f compose.dev.yml down

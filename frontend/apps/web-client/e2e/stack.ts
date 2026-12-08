@@ -1,0 +1,61 @@
+import { execFileSync } from "node:child_process";
+import { createHmac } from "node:crypto";
+import path from "node:path";
+
+const root = path.resolve(__dirname, "../../../..");
+const compose = ["compose", "-f", path.join(root, "compose.dev.yml")];
+
+/** A development user's password, read from the Vault agent's files. */
+export function devPassword(user: "creator" | "staff" | "finance" | "finance-approver" | "admin"): string {
+  const file = user === "admin" ? "admin-user-password" : `${user}-password`;
+  return execFileSync("docker", [...compose, "exec", "-T", "vault-agent", "cat", `/secrets/keycloak-init/${file}`], { encoding: "utf8" }).trim();
+}
+
+/** Stand-in for the S7 moderation and transcoding pipeline (dev only). */
+export function publish(videoId: string): void {
+  execFileSync("bash", [path.join(root, "infra/compose/dev-publish.sh"), videoId], { cwd: root, stdio: "ignore" });
+}
+
+/** A few bytes with an .mp4 name: object storage only checks size and type. */
+export function fakeVideo(name = "loop-e2e.mp4") {
+  return { name, mimeType: "video/mp4", buffer: Buffer.from("loop end-to-end test video ".repeat(64)) };
+}
+
+/** Dev only: clears a user's OTP device so a test can enrol a known one. */
+export function resetOtp(user: string): void {
+  execFileSync("bash", [path.join(root, "infra/compose/dev-reset-otp.sh"), user], { cwd: root, stdio: "ignore" });
+}
+
+/** Dev only: records money owed to a payee (stand-in for gift earnings). */
+export function credit(payee: string, currency: string, minor: number): void {
+  execFileSync("bash", [path.join(root, "infra/compose/dev-credit.sh"), payee, currency, String(minor)], { cwd: root, stdio: "ignore" });
+}
+
+/** RFC 6238 TOTP (SHA-1, 6 digits, 30 s), as an authenticator app computes it. */
+export function totp(base32: string, at = Date.now()): string {
+  const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const c of base32.replace(/[\s=]/g, "").toUpperCase()) bits += alpha.indexOf(c).toString(2).padStart(5, "0");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => parseInt(b, 2)));
+  const ctr = Buffer.alloc(8);
+  ctr.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const h = createHmac("sha1", key).update(ctr).digest();
+  const o = h[h.length - 1]! & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+/**
+ * Signs a staff user in through Keycloak on the current page, enrolling a
+ * fresh OTP device (call resetOtp first). Returns the OTP secret.
+ */
+export async function staffSignIn(page: import("@playwright/test").Page, user: Parameters<typeof devPassword>[0]): Promise<string> {
+  await page.locator("#username").fill(user);
+  await page.locator("#password").fill(devPassword(user));
+  await page.locator("#kc-login").click();
+  const manual = page.locator("#mode-manual");
+  await manual.click();
+  const secret = (await page.locator("#kc-totp-secret-key").innerText()).trim();
+  await page.locator("#totp").fill(totp(secret));
+  await page.locator("#saveTOTPBtn").click();
+  return secret;
+}

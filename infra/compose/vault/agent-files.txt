@@ -24,6 +24,7 @@ keycloak-init/docs-proxy-client-secret
 keycloak-init/creator-password
 keycloak-init/staff-password
 keycloak-init/finance-password
+keycloak-init/finance-approver-password
 keycloak-init/admin-user-password
 oauth2-proxy/client-secret
 oauth2-proxy/cookie-secret

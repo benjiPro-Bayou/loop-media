@@ -52,6 +52,9 @@ once opensearch   admin_password="$(gen)Aa1-"
 once keycloak     admin_password="$(gen)" docs_proxy_client_secret="$(gen)"
 once oauth2-proxy cookie_secret="$(gen)"
 once dev-users    creator="$(gen)" staff="$(gen)" finance="$(gen)" admin="$(gen)"
+# A second finance user, so payouts can be approved by someone other than
+# the requester (maker-checker). Separate path so existing stacks get it.
+once dev-users-approver finance_approver="$(gen)"
 
 if ! vault auth list | grep -q '^approle/'; then
   vault auth enable approle >/dev/null

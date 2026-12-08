@@ -1,0 +1,27 @@
+import { BricolageGrotesque_700Bold } from "@expo-google-fonts/bricolage-grotesque";
+import { InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_700Bold } from "@expo-google-fonts/instrument-sans";
+import { useFonts } from "expo-font";
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ApiProvider } from "../lib/api";
+import { AuthProvider } from "../lib/auth";
+import { color } from "../lib/theme";
+
+export default function RootLayout() {
+  const [fontsLoaded] = useFonts({ BricolageGrotesque_700Bold, InstrumentSans_400Regular, InstrumentSans_500Medium, InstrumentSans_700Bold });
+  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: color.bg }} />;
+  return (
+    <SafeAreaProvider>
+      <AuthProvider>
+        <ApiProvider>
+          <StatusBar style="light" />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: "fade" }}>
+            <Stack.Screen name="post" options={{ animation: "slide_from_bottom" }} />
+          </Stack>
+        </ApiProvider>
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}

@@ -1,0 +1,50 @@
+import { expect, test, type Page } from "@playwright/test";
+import { devPassword, fakeVideo, publish } from "../../web-client/e2e/stack";
+
+async function signIn(page: Page) {
+  await page.goto("/");
+  await expect(page.getByText("Short videos from people worth watching.")).toBeVisible();
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Use phone or email" }).click()]);
+  // With a live Keycloak session the popup closes on its own.
+  const form = await popup.locator("#username").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  if (form) {
+    await popup.locator("#username").fill("creator");
+    await popup.locator("#password").fill(devPassword("creator"));
+    await popup.locator("#kc-login").click();
+  }
+  await expect(page.getByRole("tab", { name: "For You" })).toBeVisible();
+}
+
+test("creator signs in, posts a video, and comments on it once published", async ({ page }) => {
+  await signIn(page);
+
+  // 12 Post composer
+  await page.getByRole("button", { name: "Post a video" }).click();
+  const caption = `mobile e2e ${Date.now()} #loop`;
+  await page.getByLabel("Description").fill(caption);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Select a video" }).click()]);
+  await chooser.setFiles(fakeVideo("loop-mobile-e2e.mp4"));
+  await expect(page.getByText("loop-mobile-e2e.mp4")).toBeVisible();
+  const [started] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/v1/videos/uploads") && r.request().method() === "POST"),
+    page.getByRole("button", { name: "Post", exact: true }).click(),
+  ]);
+  const { video_id } = (await started.json()) as { video_id: string };
+  await expect(page.getByText("Uploaded.")).toBeVisible();
+  publish(video_id);
+
+  // 04 Feed: the new video is first.
+  await page.getByRole("button", { name: "Back to feed" }).click();
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "For You" })).toBeVisible().catch(() => undefined);
+  if (await page.getByRole("button", { name: "Use phone or email" }).isVisible()) await signIn(page);
+  await expect(page.getByText(caption.split(" #")[0]!).first()).toBeVisible();
+
+  // 05 Comments sheet
+  await page.getByRole("button", { name: "Comments" }).first().click();
+  await expect(page.getByText("No comments yet. Start the conversation.")).toBeVisible();
+  const comment = `nice one ${Date.now()}`;
+  await page.getByLabel("Add comment").fill(comment);
+  await page.getByRole("button", { name: "Send comment" }).click();
+  await expect(page.getByText(comment)).toBeVisible();
+});
