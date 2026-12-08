@@ -1,0 +1,117 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: [db/sqlc-schemas.sql, db/migrations/users]
+    queries: db/queries/users
+    gen:
+      go:
+        package: store
+        out: internal/users/store
+        sql_package: pgx/v5
+        emit_json_tags: false
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: {import: github.com/google/uuid, type: NullUUID}
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}
+          - db_type: text
+            nullable: true
+            go_type: {type: string, pointer: true}
+  - engine: postgresql
+    schema: [db/sqlc-schemas.sql, db/migrations/content]
+    queries: db/queries/content
+    gen:
+      go:
+        package: store
+        out: internal/content/store
+        sql_package: pgx/v5
+        emit_json_tags: false
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: {import: github.com/google/uuid, type: NullUUID}
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}
+          - db_type: text
+            nullable: true
+            go_type: {type: string, pointer: true}
+  - engine: postgresql
+    schema: [db/sqlc-schemas.sql, db/migrations/social]
+    queries: db/queries/social
+    gen:
+      go:
+        package: store
+        out: internal/social/store
+        sql_package: pgx/v5
+        emit_json_tags: false
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: {import: github.com/google/uuid, type: NullUUID}
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}
+          - db_type: text
+            nullable: true
+            go_type: {type: string, pointer: true}
+  - engine: postgresql
+    schema: [db/sqlc-schemas.sql, db/migrations/payments]
+    queries: db/queries/payments
+    gen:
+      go:
+        package: store
+        out: internal/payments/store
+        sql_package: pgx/v5
+        emit_json_tags: false
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: {import: github.com/google/uuid, type: NullUUID}
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}
+          - db_type: text
+            nullable: true
+            go_type: {type: string, pointer: true}
+  - engine: postgresql
+    schema: [db/sqlc-schemas.sql, db/migrations/integrations]
+    queries: db/queries/integrations
+    gen:
+      go:
+        package: store
+        out: internal/integrations/store
+        sql_package: pgx/v5
+        emit_json_tags: false
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: {import: github.com/google/uuid, type: NullUUID}
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}
+          - db_type: text
+            nullable: true
+            go_type: {type: string, pointer: true}

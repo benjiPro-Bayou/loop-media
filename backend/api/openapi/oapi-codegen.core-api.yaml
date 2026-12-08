@@ -1,0 +1,11 @@
+# Generates the core-api server interface and models from the 3.0 build of the
+# 3.1 source spec (oapi-codegen reads 3.0.x; see Makefile target `openapi`).
+package: api
+output: cmd/core-api/api/api.gen.go
+generate:
+  chi-server: true
+  strict-server: true
+  models: true
+  embedded-spec: true
+output-options:
+  skip-prune: false

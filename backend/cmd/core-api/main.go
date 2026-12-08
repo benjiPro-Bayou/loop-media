@@ -1,0 +1,121 @@
+// Command core-api serves the Loop public and staff API (modular monolith:
+// identity, users, content, social, moderation, admin, help desk).
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/MicahParks/keyfunc/v3"
+
+	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
+	"github.com/benjipro-bayou/loop-media/backend/internal/content"
+	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
+	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/config"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+	"github.com/benjipro-bayou/loop-media/backend/internal/social"
+	"github.com/benjipro-bayou/loop-media/backend/internal/users"
+)
+
+func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	if err := run(); err != nil {
+		slog.Error("core-api stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	cfg, err := config.LoadCoreAPI()
+	if err != nil {
+		return err
+	}
+	dsn, err := secrets.ReadFile(cfg.DBDSNFile)
+	if err != nil {
+		return err
+	}
+	pool, err := db.Open(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	ak, err := secrets.ReadFile(cfg.S3AccessKeyFile)
+	if err != nil {
+		return err
+	}
+	sk, err := secrets.ReadFile(cfg.S3SecretKeyFile)
+	if err != nil {
+		return err
+	}
+	objects, err := storage.NewMinIO(cfg.S3Endpoint, ak, sk, cfg.S3Secure)
+	if err != nil {
+		return err
+	}
+
+	// JWKS is cached and refreshed in the background; the last good keys
+	// are kept if Keycloak is unreachable.
+	jwks, err := keyfunc.NewDefaultCtx(ctx, []string{cfg.OIDCJWKSURL})
+	if err != nil {
+		return err
+	}
+	verifier := &authz.JWTVerifier{Keyfunc: jwks.Keyfunc, Issuer: cfg.OIDCIssuer, Audience: cfg.OIDCAudience, Leeway: 30 * time.Second}
+
+	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL})
+	handler, err := api.NewRouter(api.RouterDeps{
+		Services: api.Services{
+			Users:        users.New(pool),
+			Content:      videos,
+			Feed:         feed.New(videos),
+			Social:       social.New(pool, videos),
+			Payments:     payments.New(pool, authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}),
+			Integrations: integrations.New(pool),
+		},
+		Verifier:    verifier,
+		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
+		Ready:       pool.Ping,
+	})
+	if err != nil {
+		return err
+	}
+
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    32 << 10,
+	}
+	errc := make(chan error, 1)
+	go func() {
+		slog.Info("core-api listening", "addr", cfg.HTTPAddr)
+		errc <- srv.ListenAndServe()
+	}()
+	select {
+	case err := <-errc:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdown)
+}

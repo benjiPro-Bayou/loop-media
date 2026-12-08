@@ -1,0 +1,248 @@
+// Package integration runs core-api end to end against a real PostgreSQL
+// in a container (testcontainers). Object storage is faked; everything
+// else (router, validation, auth, idempotency, modules, SQL) is real.
+package integration
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/testcontainers/testcontainers-go"
+	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+	"github.com/testcontainers/testcontainers-go/wait"
+
+	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
+	"github.com/benjipro-bayou/loop-media/backend/internal/content"
+	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
+	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/migrate"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+	"github.com/benjipro-bayou/loop-media/backend/internal/social"
+	"github.com/benjipro-bayou/loop-media/backend/internal/users"
+)
+
+const issuer = "https://id.test/realms/loop"
+
+var (
+	pool    *pgxpool.Pool
+	server  *httptest.Server
+	signKey *rsa.PrivateKey
+	objects = &fakeObjects{sizes: map[string]int64{}}
+)
+
+func TestMain(m *testing.M) {
+	os.Exit(run(m))
+}
+
+func run(m *testing.M) int {
+	ctx := context.Background()
+	pg, err := tcpostgres.Run(ctx, "postgres:16-alpine",
+		tcpostgres.WithDatabase("loop"), tcpostgres.WithUsername("loop"), tcpostgres.WithPassword("loop-test-only"),
+		testcontainers.WithWaitStrategy(wait.ForLog("database system is ready to accept connections").WithOccurrence(2).WithStartupTimeout(60*time.Second)),
+	)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = pg.Terminate(ctx) }()
+	dsn, err := pg.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		panic(err)
+	}
+	if err := migrate.Up(ctx, dsn); err != nil {
+		panic(err)
+	}
+	pool, err = db.Open(ctx, dsn)
+	if err != nil {
+		panic(err)
+	}
+	defer pool.Close()
+
+	signKey, err = rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	verifier := &authz.JWTVerifier{
+		Keyfunc: func(*jwt.Token) (any, error) { return &signKey.PublicKey, nil },
+		Issuer:  issuer, Audience: "core-api",
+	}
+	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute})
+	h, err := api.NewRouter(api.RouterDeps{
+		Services: api.Services{
+			Users:        users.New(pool),
+			Content:      videos,
+			Feed:         feed.New(videos),
+			Social:       social.New(pool, videos),
+			Payments:     payments.New(pool, authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}),
+			Integrations: integrations.New(pool),
+		},
+		Verifier:    verifier,
+		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
+		Ready:       pool.Ping,
+	})
+	if err != nil {
+		panic(err)
+	}
+	server = httptest.NewServer(h)
+	defer server.Close()
+	return m.Run()
+}
+
+// fakeObjects stands in for MinIO: tests "upload" by setting a size.
+type fakeObjects struct {
+	mu    sync.Mutex
+	sizes map[string]int64
+}
+
+func (f *fakeObjects) PresignPut(_ context.Context, bucket, key, ct string, size int64, ttl time.Duration) (storage.PresignedPut, error) {
+	return storage.PresignedPut{URL: "https://minio.test/" + bucket + "/" + key, RequiredHeaders: map[string]string{"Content-Type": ct}, ExpiresAt: time.Now().Add(ttl)}, nil
+}
+
+func (f *fakeObjects) Size(_ context.Context, _, key string) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.sizes[key]
+	if !ok {
+		return 0, storage.ErrNotFound
+	}
+	return s, nil
+}
+
+func (f *fakeObjects) put(key string, size int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sizes[key] = size
+}
+
+// user is a test caller with a signed token.
+type user struct {
+	ID    uuid.UUID
+	token string
+}
+
+type userOpt func(jwt.MapClaims)
+
+func withRoles(roles ...string) userOpt {
+	return func(c jwt.MapClaims) { c["realm_access"] = map[string]any{"roles": roles} }
+}
+
+func withMFA(age time.Duration) userOpt {
+	return func(c jwt.MapClaims) { c["acr"] = "mfa"; c["auth_time"] = time.Now().Add(-age).Unix() }
+}
+
+func newUser(t *testing.T, opts ...userOpt) user {
+	t.Helper()
+	id := uuid.New()
+	c := jwt.MapClaims{
+		"iss": issuer, "aud": "core-api", "sub": id.String(),
+		"exp": time.Now().Add(10 * time.Minute).Unix(), "preferred_username": "u" + id.String()[:8], "name": "Test User",
+		"acr": "password", "auth_time": time.Now().Add(-time.Hour).Unix(),
+	}
+	for _, o := range opts {
+		o(c)
+	}
+	s, err := jwt.NewWithClaims(jwt.SigningMethodRS256, c).SignedString(signKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return user{ID: id, token: s}
+}
+
+type response struct {
+	Status int
+	Header http.Header
+	Body   []byte
+}
+
+func (r response) json(t *testing.T, v any) {
+	t.Helper()
+	if err := json.Unmarshal(r.Body, v); err != nil {
+		t.Fatalf("decode %s: %v", r.Body, err)
+	}
+}
+
+func (r response) problem(t *testing.T) httpx.Problem {
+	t.Helper()
+	if ct := r.Header.Get("Content-Type"); ct != "application/problem+json" {
+		t.Fatalf("content type %q, body %s", ct, r.Body)
+	}
+	var p httpx.Problem
+	r.json(t, &p)
+	return p
+}
+
+type req struct {
+	method, path string
+	as           *user
+	body         any
+	idem         string
+	headers      map[string]string
+}
+
+func do(t *testing.T, rq req) response {
+	t.Helper()
+	var body io.Reader
+	if rq.body != nil {
+		b, err := json.Marshal(rq.body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = bytes.NewReader(b)
+	}
+	r, err := http.NewRequest(rq.method, server.URL+rq.path, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rq.body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	if rq.as != nil {
+		r.Header.Set("Authorization", "Bearer "+rq.as.token)
+	}
+	if rq.idem != "" {
+		r.Header.Set("Idempotency-Key", rq.idem)
+	}
+	for k, v := range rq.headers {
+		r.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return response{Status: resp.StatusCode, Header: resp.Header, Body: b}
+}
+
+func expect(t *testing.T, r response, status int) {
+	t.Helper()
+	if r.Status != status {
+		t.Fatalf("status %d, want %d: %s", r.Status, status, r.Body)
+	}
+}
+
+func outboxCount(t *testing.T, subject, key, value string) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM platform.outbox WHERE subject = $1 AND payload->>$2 = $3`, subject, key, value).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
