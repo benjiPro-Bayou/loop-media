@@ -88,7 +88,10 @@ jobs:
             ref="$repo/$name:${{ github.sha }}"
             docker tag "loop/$name:dev" "$ref"
             docker push "$ref"
-            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$ref")
+            # The local image also carries a loop/<name> digest, so pick the
+            # one for the registry just pushed to.
+            digest=$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" | grep "^$repo/$name@sha256:")
+            [ -n "$digest" ] || { echo "no $repo/$name digest after push" >&2; exit 1; }
             cosign sign --yes "$digest"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy:/root/.cache/trivy" -v "$PWD:/out" \
               "$TRIVY_IMAGE" image --skip-db-update --format cyclonedx --output "/out/sbom-$name.json" "$ref"
