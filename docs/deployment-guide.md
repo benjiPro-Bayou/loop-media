@@ -1,0 +1,139 @@
+# Deployment guide
+
+Audience: operations. How to start Loop on a clean machine with Docker
+Compose, what every setting means, and what is missing for Kubernetes.
+
+## 1. Local and single-host: Docker Compose
+
+### Requirements
+
+- Linux or macOS with Docker Engine 24+ and Compose v2.27+ (Compose must
+  support `additional_contexts` and volume `subpath`).
+- 4 CPU, 8 GB RAM, 10 GB disk. OpenSearch alone wants 1 GB.
+- Outbound access to Docker Hub, gcr.io and the Go module proxy for the
+  first build (MinIO, mc and oauth2-proxy are compiled from pinned source).
+- Ports 3000 to 3002, 8080 and 9000 free on 127.0.0.1.
+
+### Start
+
+```sh
+git clone https://github.com/benjiPro-Bayou/loop-media.git && cd loop-media
+docker compose -f compose.dev.yml up -d --build --wait
+bash infra/compose/smoke-test.sh      # needs curl and jq; ends with "smoke test passed"
+```
+
+The first build takes 5 to 15 minutes. `--wait` returns when every
+container is healthy and the one-shot jobs (Vault bootstrap, migrate, MinIO
+and Keycloak setup) have finished. Start order is handled by
+`depends_on`: Vault, Vault bootstrap, Vault agent, then the data stores,
+migrate, Keycloak setup, core-api, oauth2-proxy, gateway and the web apps.
+
+### Check
+
+| Check | Expect |
+| --- | --- |
+| `docker compose -f compose.dev.yml ps` | Every long-running service `healthy`; one-shot jobs exited 0 |
+| `curl -s localhost:8080/healthz` | 200 |
+| http://localhost:3000 | Web client; sign in as `creator` |
+| http://localhost:3001, :3002 | Admin and finance portals; OTP enrolment at first staff sign-in |
+| `docker compose -f compose.dev.yml exec core-api /core-api audit-verify` | `audit chain intact` |
+
+Development user passwords:
+`docker compose -f compose.dev.yml exec vault-agent cat /secrets/keycloak-init/<user>-password`
+for `creator`, `staff`, `finance`, `finance-approver`, and `admin-user` for
+`admin`.
+
+### Stop, reset, upgrade
+
+| Task | Command |
+| --- | --- |
+| Stop, keep data | `docker compose -f compose.dev.yml down` |
+| Start again | `docker compose -f compose.dev.yml up -d --wait` |
+| Wipe everything, secrets included | `docker compose -f compose.dev.yml down -v` |
+| Upgrade to a new commit | `git pull`, then `up -d --build --wait`; `migrate` applies new migrations before core-api starts |
+| Back up and restore | [backup-and-restore.md](backup-and-restore.md) |
+
+### Building images on their own
+
+```sh
+docker build --target core-api -t loop/core-api:dev backend
+docker build --target migrate  -t loop/migrate:dev  backend
+docker build --build-context backend=backend --target web-client    -t loop/web-client:dev    frontend
+docker build --build-context backend=backend --target admin-portal  -t loop/admin-portal:dev  frontend
+docker build --build-context backend=backend --target finance-portal -t loop/finance-portal:dev frontend
+```
+
+Behind a TLS-inspecting proxy, add `--secret id=extra_ca,src=<ca-bundle>`
+(and `--network host --build-arg HTTPS_PROXY=...` if needed); the
+Dockerfiles trust that CA during the build only.
+
+Signed images from CI: `ghcr.io/benjipro-bayou/loop-media/<name>:<commit>`
+for core-api, migrate, minio, mc, oauth2-proxy, web-client, admin-portal and
+finance-portal (private packages; see the security guide to verify).
+
+## 2. Settings
+
+Secrets are never settings: every `*_FILE` setting names a file that the
+Vault agent renders.
+
+### core-api
+
+| Variable | Required | Default | Meaning |
+| --- | --- | --- | --- |
+| `LOOP_HTTP_ADDR` | | `:8080` | Listen address |
+| `LOOP_DB_DSN_FILE` | yes | | File holding the PostgreSQL DSN (role `loop_app`) |
+| `LOOP_OIDC_ISSUER` | yes | | Token issuer, e.g. `https://<host>/auth/realms/loop` |
+| `LOOP_OIDC_AUDIENCE` | | `core-api` | Required token audience |
+| `LOOP_OIDC_JWKS_URL` | yes | | Keycloak JWKS URL reachable from core-api |
+| `LOOP_S3_ENDPOINT` | yes | | MinIO host:port |
+| `LOOP_S3_SECURE` | | `true` | TLS to MinIO |
+| `LOOP_S3_REGION` | | `us-east-1` | S3 region name |
+| `LOOP_S3_PUBLIC_URL` | | | Base URL clients use for presigned uploads |
+| `LOOP_S3_ACCESS_KEY_FILE`, `LOOP_S3_SECRET_KEY_FILE` | yes | | MinIO user `core-api` |
+| `LOOP_UPLOAD_BUCKET` | | `quarantine` | Bucket for new uploads |
+| `LOOP_UPLOAD_MAX_BYTES` | | `2147483648` | Largest upload (at most 2 GiB) |
+| `LOOP_UPLOAD_URL_TTL` | | `15m` | Presigned URL lifetime |
+| `LOOP_REDIS_ADDR` | yes | | Redis host:port (TLS) |
+| `LOOP_REDIS_USER` | | `core-api` | Redis ACL user |
+| `LOOP_REDIS_PASSWORD_FILE` | yes | | Redis password |
+| `LOOP_REDIS_CA_FILE` | | | CA for Redis TLS |
+| `LOOP_RATE_LIMIT`, `LOOP_RATE_WINDOW` | | `300`, `1m` | Requests per user per window |
+| `LOOP_CORS_ORIGINS` | | | Comma-separated allowed origins |
+| `LOOP_STEPUP_ACR`, `LOOP_STEPUP_MAX_AGE` | | `mfa`, `5m` | MFA level and age required for payouts |
+
+### Admin and finance portals (static server)
+
+`LOOP_API_BASE_URL`, `LOOP_OIDC_AUTHORITY`, `LOOP_OIDC_CLIENT_ID`,
+`LOOP_CONNECT_SRC` (extra CSP `connect-src` origins), `LOOP_LISTEN`
+(default `:8080`), `LOOP_STATIC_ROOT` (default `/srv`). These are public
+values; they are served to the browser as `/config.json`.
+
+### Web client
+
+`NEXT_PUBLIC_LOOP_*` values (API base URL, Keycloak authority and client
+ID) are built into the client at build time; defaults point at the
+development stack (`frontend/apps/web-client/lib/config.ts`). At run time,
+`LOOP_UPLOAD_ORIGIN` adds the MinIO origin to the CSP `connect-src`
+(default `http://localhost:9000`).
+
+## 3. Kubernetes (RKE2): not built yet
+
+Helm charts and manifests do not exist yet (`infra/k8s/` is empty; task
+T-011, open question OQ-F2). What a deployment there must add, from the
+architecture and the ADRs:
+
+- NGINX ingress with TLS in place of the compose gateway (ADR 0001, D-04).
+- Linkerd for mTLS between pods.
+- Vault HA with TLS and auto-unseal, and the agent injector with one policy
+  per workload in place of the single development agent.
+- PostgreSQL with streaming replication and WAL archiving (see the backup
+  guide), Redis with persistence, MinIO in distributed mode (or the outcome
+  of OQ-F1), Keycloak in production mode with its own database.
+- Probes: core-api `/healthz` (liveness) and `/readyz` (readiness); portals
+  `/healthz`.
+- Remove development-only pieces: the `loop-dev-cli` password-grant
+  client, the dev users, `dev-*.sh` scripts.
+- An admission policy that only runs images signed by this repository's CI.
+
+Until then, the Compose stack is for development and single-host trials
+only, not production.
