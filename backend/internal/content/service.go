@@ -5,6 +5,7 @@ package content
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,10 +67,14 @@ type Service interface {
 	ListPublished(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
 }
 
+// MaxUploadBytes is the platform ceiling on a video upload (2 GiB), the
+// maximum in the contract. Config.MaxBytes may only lower it.
+const MaxUploadBytes = 2 << 30
+
 // Config holds upload limits.
 type Config struct {
 	Bucket   string
-	MaxBytes int64
+	MaxBytes int64 // per-environment limit, at most MaxUploadBytes
 	URLTTL   time.Duration
 }
 
@@ -98,8 +103,12 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 	if !AllowedContentTypes[in.ContentType] {
 		return UploadTicket{}, httpx.Validation("", httpx.FieldError{Field: "content_type", Message: "is not an accepted video type"})
 	}
-	if in.SizeBytes < 1 || in.SizeBytes > s.cfg.MaxBytes {
+	if in.SizeBytes < 1 || in.SizeBytes > MaxUploadBytes {
 		return UploadTicket{}, httpx.Validation("", httpx.FieldError{Field: "size_bytes", Message: "is outside the allowed size"})
+	}
+	if in.SizeBytes > s.cfg.MaxBytes {
+		return UploadTicket{}, httpx.Unprocessable("upload-too-large", "Upload too large",
+			fmt.Sprintf("this environment accepts videos up to %d bytes", s.cfg.MaxBytes))
 	}
 	id := uuid.New()
 	key := "videos/" + id.String() + "/original"

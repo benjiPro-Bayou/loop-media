@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -31,6 +32,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
@@ -54,6 +56,11 @@ var (
 	server  *httptest.Server
 	signKey *rsa.PrivateKey
 	objects = &fakeObjects{sizes: map[string]int64{}}
+	// deps is how server was built; tests that need a differently
+	// configured server (contract_test.go) start from a copy.
+	deps api.RouterDeps
+	// limiterClient is the Redis client behind deps.RateLimiter.
+	limiterClient *redis.Client
 )
 
 func TestMain(m *testing.M) {
@@ -92,6 +99,7 @@ func run(m *testing.M) int {
 	}
 	rdb := redis.NewClient(ropts)
 	defer rdb.Close()
+	limiterClient = rdb
 
 	pool, err = db.Open(ctx, dsn)
 	if err != nil {
@@ -108,7 +116,7 @@ func run(m *testing.M) int {
 		Issuer:  issuer, Audience: "core-api",
 	}
 	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute})
-	h, err := api.NewRouter(api.RouterDeps{
+	deps = api.RouterDeps{
 		Services: api.Services{
 			Users:        users.New(pool),
 			Content:      videos,
@@ -120,9 +128,11 @@ func run(m *testing.M) int {
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
 		RateLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: rateLimit, Window: time.Minute, Prefix: "rl:test:"},
+		Docs:        apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: "mfa"},
 		CORS:        httpx.NewCORS([]string{portalOrigin}),
 		Ready:       pool.Ping,
-	})
+	}
+	h, err := api.NewRouter(deps)
 	if err != nil {
 		panic(err)
 	}
@@ -218,6 +228,7 @@ type req struct {
 	method, path string
 	as           *user
 	body         any
+	raw          string // sent as-is when set, instead of body
 	idem         string
 	headers      map[string]string
 }
@@ -232,11 +243,14 @@ func do(t *testing.T, rq req) response {
 		}
 		body = bytes.NewReader(b)
 	}
+	if rq.raw != "" {
+		body = strings.NewReader(rq.raw)
+	}
 	r, err := http.NewRequest(rq.method, server.URL+rq.path, body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rq.body != nil {
+	if rq.body != nil || rq.raw != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
 	if rq.as != nil {

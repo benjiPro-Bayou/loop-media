@@ -1,8 +1,15 @@
 package httpx
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"math/big"
 	"mime"
 	"net/http"
+	"strconv"
+	"strings"
 )
 
 // DefaultMaxBodyBytes caps JSON request bodies. Video bytes never pass
@@ -10,7 +17,10 @@ import (
 const DefaultMaxBodyBytes = 1 << 20
 
 // JSONBodyMiddleware rejects request bodies that are not
-// application/json (charset utf-8 only) with 415, and caps body size.
+// application/json (charset utf-8 only) with 415, caps body size, and
+// normalises the JSON (see NormalizeJSON) before validation, so every
+// later stage (contract validation, idempotency hashing, decoding) sees
+// the same bytes.
 func JSONBodyMiddleware(maxBytes int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -23,7 +33,25 @@ func JSONBodyMiddleware(maxBytes int64) func(http.Handler) http.Handler {
 					WriteProblem(w, r, RequestTooLarge(""))
 					return
 				}
-				r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+				raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
+				if err != nil {
+					var tooBig *http.MaxBytesError
+					if errors.As(err, &tooBig) {
+						WriteProblem(w, r, RequestTooLarge(""))
+					} else {
+						WriteProblem(w, r, Validation("could not read the request body"))
+					}
+					return
+				}
+				body, err := NormalizeJSON(raw)
+				if err != nil {
+					WriteProblem(w, r, Validation(err.Error()))
+					return
+				}
+				r.Body = io.NopCloser(bytes.NewReader(body))
+				r.ContentLength = int64(len(body))
+				r.TransferEncoding = nil
+				r.Header.Set("Content-Length", strconv.Itoa(len(body)))
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -41,4 +69,93 @@ func isJSON(ct string) bool {
 	}
 	cs, ok := params["charset"]
 	return !ok || cs == "utf-8" || cs == "UTF-8"
+}
+
+// errNUL is returned for strings containing U+0000. PostgreSQL text and
+// jsonb cannot store it, and no field has a use for it.
+var errNUL = errors.New("strings must not contain the NUL character (\\u0000)")
+
+// NormalizeJSON prepares a request body for validation and decoding:
+//
+//   - Strings containing U+0000 are rejected.
+//   - Numbers written with a fraction or exponent that are whole (8.0,
+//     1e3) are rewritten as integers. JSON Schema counts them as integers,
+//     but Go's decoder refuses them for integer fields.
+//
+// A body that is not valid JSON is returned unchanged, so the contract
+// validator reports it.
+func NormalizeJSON(b []byte) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil || dec.More() {
+		return b, nil
+	}
+	changed := false
+	var walk func(any) (any, error)
+	walk = func(x any) (any, error) {
+		switch t := x.(type) {
+		case string:
+			if strings.ContainsRune(t, 0) {
+				return nil, errNUL
+			}
+		case json.Number:
+			if n, ok := wholeNumber(t); ok {
+				changed = true
+				return n, nil
+			}
+		case []any:
+			for i := range t {
+				e, err := walk(t[i])
+				if err != nil {
+					return nil, err
+				}
+				t[i] = e
+			}
+		case map[string]any:
+			for k, e := range t {
+				if strings.ContainsRune(k, 0) {
+					return nil, errNUL
+				}
+				e, err := walk(e)
+				if err != nil {
+					return nil, err
+				}
+				t[k] = e
+			}
+		}
+		return x, nil
+	}
+	v, err := walk(v)
+	if err != nil {
+		return nil, err
+	}
+	if !changed {
+		return b, nil
+	}
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return b, nil
+	}
+	return bytes.TrimRight(out.Bytes(), "\n"), nil
+}
+
+// wholeNumber rewrites a number like "8.0" or "1e3" as "8" or "1000" when
+// it is exactly a whole number of reasonable size.
+func wholeNumber(n json.Number) (json.Number, bool) {
+	s := string(n)
+	if !strings.ContainsAny(s, ".eE") || len(s) > 64 {
+		return n, false
+	}
+	f, _, err := big.ParseFloat(s, 10, 256, big.ToNearestEven)
+	if err != nil || !f.IsInt() {
+		return n, false
+	}
+	i, acc := f.Int(nil)
+	if acc != big.Exact || i.BitLen() > 63 {
+		return n, false
+	}
+	return json.Number(i.String()), true
 }

@@ -1,0 +1,23 @@
+# Schemathesis settings for the core-api contract tests
+# (test/integration/contract_test.go). Every check is on; this file only
+# records which responses are correct for schema-valid input that the
+# contract cannot express.
+
+[generation]
+# The API rejects U+0000 in every string (PostgreSQL cannot store it); the
+# contract states this in info.description.
+allow-x00 = false
+# No example database on disk; the seed makes runs repeatable.
+database = "none"
+
+[checks.positive_data_acceptance]
+# 422: the request is well formed but a business rule refuses it, for
+# example an Idempotency-Key reused with a different body (Schemathesis
+# reuses the documented example key) or a payout above the balance.
+expected-statuses = ["2xx", "3xx", "401", "403", "404", "409", "422", "429"]
+
+[[operations]]
+# Cursors are opaque: a string that matches the pattern but was not issued
+# by the server is a 400, as the contract documents.
+include-name-regex = "^GET /(feed|admin/connectors|videos/\\{video_id\\}/comments)$"
+checks.positive_data_acceptance.expected-statuses = ["2xx", "3xx", "400", "401", "403", "404", "409", "422", "429"]
