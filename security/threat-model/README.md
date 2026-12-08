@@ -30,7 +30,7 @@ Vault; the audit log.
 | 5 | Tampering | Ledger edited after the fact | Triggers reject UPDATE and DELETE; entries must balance | `TestLedgerRejectsUnbalancedAndChangedRows` | |
 | 6 | Tampering | Audit log edited or truncated | Append-only triggers, `loop_app` may only SELECT and INSERT, hash chain verified in Go | `audit_test.go`, `core-api audit-verify` | Chain head not anchored outside the database (OQ-H1) |
 | 7 | Tampering | Malicious upload (malware, wrong type, oversize) | Type allowlist, size limit, stored size checked on completion; uploads land in `quarantine` | `TestUploadFlow`, `TestUploadAboveEnvironmentLimitIs422` | No malware scan yet (ClamAV); no transcoding |
-| 8 | Tampering | Supply chain: tampered image | Base images pinned by digest; Trivy gate; cosign keyless signing and SBOM on main | security workflow | Signing fix pending (PR 7); no admission policy verifying signatures yet (needs RKE2) |
+| 8 | Tampering | Supply chain: tampered image | Base images pinned by digest; Trivy gate; cosign keyless signing and SBOM on main | security workflow | No admission policy verifying signatures yet (needs RKE2) |
 | 9 | Repudiation | Staff deny a payout or connector change | Actor recorded in the audit log in the same transaction | `TestAuditRecordsPrivilegedActions` | Sign-in events stay in Keycloak only |
 | 10 | Information disclosure | Secrets in code, images or environment | Vault-rendered files per service; smoke test scans container configs | Smoke test step 7 | Dev Vault uses one unseal key on a volume (dev only) |
 | 11 | Information disclosure | Errors leak internals | problem+json with generic detail for 500s | `TestWriteProblemRendersProblemAndHidesInternalErrors` | |

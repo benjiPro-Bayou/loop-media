@@ -16,9 +16,8 @@ from Vault, hardened distroless containers, and web, mobile, admin and
 finance apps, all started by one Docker Compose command. CI runs unit,
 integration, contract, end-to-end and security tests on every change.
 Media processing, live streaming, events delivery, bank connectors,
-Kubernetes and observability are not built. **11 of the 30 checklist items
-are ticked; one more (CI with image signing) is ticked as soon as signing
-passes on main.**
+Kubernetes and observability are not built. **12 of the 30 checklist items
+are ticked.**
 
 ## 2. Gates
 
@@ -38,7 +37,7 @@ passes on main.**
 
 | Area | Ticked | Open |
 | --- | --- | --- |
-| Foundation | Monorepo; Compose stack | RKE2 with Linkerd; CI item waits for the first signed run on main |
+| Foundation | Monorepo; Compose stack; CI with security gates and signed images | RKE2 with Linkerd |
 | Identity and security | 10-minute tokens with rotation; security headers; audit log | Keycloak service accounts; MFA on help desk and business portals (not built); ABAC policies |
 | Core API | All 5: OpenAPI source of truth; Swagger with examples and errors; Idempotency-Key; cursor pagination; problem+json | |
 | Media pipeline | Presigned upload with size and type enforced | ClamAV; FFmpeg to HLS; live over RTMPS or SRT |
@@ -99,7 +98,6 @@ product owner should confirm or change them.
 
 | Item | Owner (role) | Target |
 | --- | --- | --- |
-| First signed images on main (CI item) | Security engineer | Now (PR 7 merged; next main run) |
 | Keycloak service accounts (T-003) | Security engineer | Week 8 (M2) |
 | RKE2 manifests, Helm charts, Linkerd mTLS (T-011, OQ-F2) | Platform engineer | Week 8 (M2) |
 | Observability: traces, metrics, alerts wired to the runbooks | Platform engineer | Week 8 (M2) |

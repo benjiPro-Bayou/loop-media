@@ -87,7 +87,7 @@ yet; the steps above are the manual procedure.
   Trivy (fails on fixable HIGH or CRITICAL in our images; third-party images
   reported), Spectral, Schemathesis.
 - On main: images are pushed to GHCR, signed with cosign (keyless) and get
-  a CycloneDX SBOM attestation (ADR 0008; signing fix in PR 7).
+  a CycloneDX SBOM attestation (ADR 0008). First signed run: 8 December 2026, after the digest fix in PR 7.
 - Verify a signature:
   `cosign verify ghcr.io/benjipro-bayou/loop-media/core-api:<sha> --certificate-identity-regexp 'https://github.com/benjiPro-Bayou/loop-media/' --certificate-oidc-issuer https://token.actions.githubusercontent.com`
 
