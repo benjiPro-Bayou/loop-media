@@ -10,10 +10,14 @@ info:
     Conventions used by every operation:
     - Errors are application/problem+json (RFC 9457).
     - List endpoints use opaque cursor pagination (`cursor`, `limit`, `next_cursor`).
+      A cursor the server did not issue returns 400.
     - Create and money-moving endpoints require an `Idempotency-Key` header.
       The same key with the same body returns the first result; the same key
       with a different body returns 422.
     - Request bodies must be `application/json`; anything else returns 415.
+      Strings must not contain U+0000 (400). Whole numbers written with a
+      fraction or exponent (`8.0`, `1e3`) are accepted as integers.
+    - A method the path does not define returns 405 with an `Allow` header.
     - Every response carries the security headers of the API and security
       standard. Authenticated responses carry RateLimit-Limit,
       RateLimit-Remaining and RateLimit-Reset; 429 adds Retry-After.
@@ -148,6 +152,7 @@ paths:
       tags: [videos]
       summary: Confirm an upload
       description: Checks that the object exists and its size matches, then moves the video to `uploaded` and emits `video.uploaded` through the outbox. Calling it again on an uploaded video returns the video unchanged.
+      x-loop-idempotency: natural
       responses:
         "202":
           description: Upload confirmed; processing starts asynchronously.
@@ -674,7 +679,11 @@ components:
           type: integer
           format: int64
           minimum: 1
-          description: Exact size of the file. The upper limit is set per environment.
+          maximum: 2147483648
+          description: >-
+            Exact size of the file. 2 GiB is the platform ceiling; an
+            environment may set a lower limit, and a size above it returns
+            422 (upload-too-large).
         caption:
           type: string
           maxLength: 2200

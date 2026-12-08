@@ -21,6 +21,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/config"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
@@ -102,6 +103,7 @@ func run() error {
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
 		RateLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: cfg.RateLimit, Window: cfg.RateWindow, Prefix: "rl:core-api:"},
+		Docs:        apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: cfg.StepUpACR},
 		CORS:        httpx.NewCORS(cfg.CORSOrigins),
 		Ready:       pool.Ping,
 	})

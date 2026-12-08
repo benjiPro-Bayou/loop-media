@@ -127,3 +127,24 @@ func TestPageSizeAndBuildPage(t *testing.T) {
 		t.Fatalf("short page: %+v", p)
 	}
 }
+
+func TestNormalizeJSON(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{`{"size_bytes": 8028837.0}`, `{"size_bytes":8028837}`},
+		{`{"a": [1e3, 2.5, -0.0]}`, `{"a":[1000,2.5,0]}`},
+		{`{"a": 1, "b": "x<y"}`, `{"a": 1, "b": "x<y"}`}, // unchanged bytes
+		{`{"big": 1e300}`, `{"big": 1e300}`},             // too large to rewrite
+		{`not json`, `not json`},                         // left for the validator
+	}
+	for _, c := range cases {
+		got, err := NormalizeJSON([]byte(c.in))
+		if err != nil || string(got) != c.want {
+			t.Errorf("NormalizeJSON(%s) = %s, %v; want %s", c.in, got, err, c.want)
+		}
+	}
+	for _, in := range []string{`{"a": "x\u0000y"}`, `{"a\u0000": 1}`, `[["\u0000"]]`} {
+		if _, err := NormalizeJSON([]byte(in)); err == nil {
+			t.Errorf("NormalizeJSON(%s) accepted NUL", in)
+		}
+	}
+}

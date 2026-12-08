@@ -1,6 +1,104 @@
+# Spectral ruleset for Loop contracts. The built-in OAS rules plus the
+# house rules from the brief and the API and security standard. Any error
+# fails CI (make lint).
 extends: ["spectral:oas"]
+functionsDir: spectral-functions
+functions: [cursorPagination]
 rules:
   operation-description: error
   operation-operationId: error
   operation-tags: error
   oas3-api-servers: error
+  oas3-unused-component: error
+
+  loop-openapi-3-1:
+    description: Contracts are written in OpenAPI 3.1.
+    severity: error
+    given: $
+    then:
+      field: openapi
+      function: pattern
+      functionOptions: { match: "^3\\.1\\." }
+
+  loop-global-security:
+    description: Every operation is authenticated by default.
+    severity: error
+    given: $
+    then:
+      field: security
+      function: truthy
+
+  loop-no-anonymous-operation:
+    description: An operation may not switch authentication off with an empty security list.
+    severity: error
+    given: $.paths[*][get,put,post,patch,delete].security
+    then:
+      function: length
+      functionOptions: { min: 1 }
+
+  loop-default-error:
+    description: Every operation documents a default (problem+json) error response.
+    severity: error
+    given: $.paths[*][get,put,post,patch,delete].responses
+    then:
+      - field: default
+        function: truthy
+      - field: "401"
+        function: truthy
+      - field: "429"
+        function: truthy
+
+  loop-problem-json:
+    description: Every error response uses application/problem+json (RFC 9457).
+    severity: error
+    given: $.paths[*][get,put,post,patch,delete].responses[?(@property >= '400' || @property == 'default')].content
+    then:
+      field: "@key"
+      function: enumeration
+      functionOptions: { values: ["application/problem+json"] }
+
+  loop-success-example:
+    description: Every JSON success response has an example.
+    severity: error
+    given: $.paths[*][get,put,post,patch,delete].responses[?(@property.match(/^2/))].content.application/json
+    then:
+      field: examples
+      function: truthy
+
+  loop-post-idempotency-key:
+    description: >-
+      Every POST requires an Idempotency-Key header (create and money-moving
+      endpoints). A POST that is a pure state transition and safe to repeat
+      opts out with `x-loop-idempotency: natural`; money-moving operations
+      (tag payouts) can never opt out.
+    severity: error
+    given: $.paths[*][?(@property === 'post' && (@['x-loop-idempotency'] !== 'natural' || (@.tags && @.tags.includes('payouts'))))]
+    then:
+      field: parameters
+      function: schema
+      functionOptions:
+        schema:
+          type: array
+          contains:
+            type: object
+            required: [name, in, required]
+            properties:
+              name: { const: Idempotency-Key }
+              in: { const: header }
+              required: { const: true }
+
+  loop-cursor-pagination:
+    description: A list (a response with next_cursor) takes cursor and limit query parameters.
+    severity: error
+    given: $.paths[*].get
+    then:
+      function: cursorPagination
+
+  loop-snake-case-properties:
+    description: JSON properties are snake_case.
+    severity: error
+    given: $.components.schemas..properties
+    then:
+      field: "@key"
+      function: casing
+      functionOptions: { type: snake }
