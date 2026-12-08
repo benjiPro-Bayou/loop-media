@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -25,6 +26,12 @@ type CoreAPI struct {
 	UploadURLTTL    time.Duration
 	StepUpACR       string
 	StepUpMaxAge    time.Duration
+	RedisAddr       string
+	RedisUser       string
+	RedisPassFile   string
+	RateLimit       int
+	RateWindow      time.Duration
+	CORSOrigins     []string
 }
 
 // LoadCoreAPI reads LOOP_* variables. Required values without a safe
@@ -38,6 +45,7 @@ func LoadCoreAPI() (CoreAPI, error) {
 		}
 		return v
 	}
+	var err error
 	c := CoreAPI{
 		HTTPAddr:        envOr("LOOP_HTTP_ADDR", ":8080"),
 		DBDSNFile:       req("LOOP_DB_DSN_FILE"),
@@ -50,8 +58,17 @@ func LoadCoreAPI() (CoreAPI, error) {
 		S3SecretKeyFile: req("LOOP_S3_SECRET_KEY_FILE"),
 		UploadBucket:    envOr("LOOP_UPLOAD_BUCKET", "quarantine"),
 		StepUpACR:       envOr("LOOP_STEPUP_ACR", "mfa"),
+		RedisAddr:       req("LOOP_REDIS_ADDR"),
+		RedisUser:       envOr("LOOP_REDIS_USER", "core-api"),
+		RedisPassFile:   req("LOOP_REDIS_PASSWORD_FILE"),
+		CORSOrigins:     splitList(os.Getenv("LOOP_CORS_ORIGINS")),
 	}
-	var err error
+	if c.RateLimit, err = strconv.Atoi(envOr("LOOP_RATE_LIMIT", "300")); err != nil || c.RateLimit < 1 {
+		errs = append(errs, "LOOP_RATE_LIMIT")
+	}
+	if c.RateWindow, err = time.ParseDuration(envOr("LOOP_RATE_WINDOW", "1m")); err != nil {
+		errs = append(errs, "LOOP_RATE_WINDOW")
+	}
 	if c.UploadMaxBytes, err = strconv.ParseInt(envOr("LOOP_UPLOAD_MAX_BYTES", "2147483648"), 10, 64); err != nil {
 		errs = append(errs, "LOOP_UPLOAD_MAX_BYTES")
 	}
@@ -72,4 +89,14 @@ func envOr(k, def string) string {
 		return v
 	}
 	return def
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
