@@ -41,3 +41,24 @@ jobs:
         run: make test-unit
       - name: Integration tests (testcontainers)
         run: make test-integration
+
+  contract:
+    name: contract (Schemathesis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: astral-sh/setup-uv@v6
+      - name: Contract tests (all Schemathesis checks against core-api)
+        run: make test-contract
+      - name: Upload JUnit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: schemathesis-junit
+          path: backend/build/contract/
+          if-no-files-found: ignore

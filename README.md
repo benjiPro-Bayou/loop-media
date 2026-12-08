@@ -30,9 +30,15 @@ Requirements: Go (version in `backend/go.mod`), Node 22, Docker.
 cd backend
 make tools          # installs oapi-codegen, sqlc, Spectral, the 3.1 to 3.0 converter
 make generate       # regenerates server code and queries from the spec and SQL
-make lint           # Spectral on the OpenAPI file, go vet
-make test           # unit, architecture and integration tests (Docker required)
+make lint           # Spectral (house rules) on the OpenAPI file, go vet
+make test           # unit, architecture, integration and contract tests (Docker; uv for Schemathesis)
+make test-contract  # Schemathesis only, all checks; JUnit report in build/contract/
 ```
+
+API reference: core-api serves Swagger UI at `/docs/` and the contract at
+`/openapi/v1.json`, for staff with an MFA login only
+([ADR 0005](docs/adr/0005-api-docs-and-contract-tests.md)). The source file is
+[`backend/api/openapi/core-api.v1.yaml`](backend/api/openapi/core-api.v1.yaml).
 
 Starting the whole platform with one `docker compose` command arrives at Gate F
 (`compose.dev.yml`).

@@ -69,7 +69,8 @@ func LoadCoreAPI() (CoreAPI, error) {
 	if c.RateWindow, err = time.ParseDuration(envOr("LOOP_RATE_WINDOW", "1m")); err != nil {
 		errs = append(errs, "LOOP_RATE_WINDOW")
 	}
-	if c.UploadMaxBytes, err = strconv.ParseInt(envOr("LOOP_UPLOAD_MAX_BYTES", "2147483648"), 10, 64); err != nil {
+	// 2 GiB is the ceiling in the contract (content.MaxUploadBytes).
+	if c.UploadMaxBytes, err = strconv.ParseInt(envOr("LOOP_UPLOAD_MAX_BYTES", "2147483648"), 10, 64); err != nil || c.UploadMaxBytes < 1 || c.UploadMaxBytes > 2<<30 {
 		errs = append(errs, "LOOP_UPLOAD_MAX_BYTES")
 	}
 	if c.UploadURLTTL, err = time.ParseDuration(envOr("LOOP_UPLOAD_URL_TTL", "15m")); err != nil {

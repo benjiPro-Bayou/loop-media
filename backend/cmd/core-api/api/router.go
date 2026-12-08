@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -12,6 +14,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	validator "github.com/oapi-codegen/nethttp-middleware"
 
+	"github.com/benjipro-bayou/loop-media/backend/api/openapi"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 )
@@ -26,6 +30,9 @@ type RouterDeps struct {
 	Idempotency httpx.IdempotencyStore
 	RateLimiter httpx.RateLimiter
 	CORS        httpx.CORS
+	// Docs says who may read Swagger UI (/docs/) and the versioned
+	// OpenAPI file (/openapi/v1.json).
+	Docs apidocs.Policy
 	// Ready reports whether dependencies (database) are reachable.
 	Ready func(context.Context) error
 }
@@ -34,6 +41,7 @@ type RouterDeps struct {
 //
 // Every route: request ID, security headers, panic recovery, CORS (so
 // preflights are answered before authentication).
+// /docs/ and /openapi/v1.json: staff with an MFA login only.
 // /v1 adds: JSON-only bodies, authentication, per-user rate limit, OpenAPI
 // request validation, idempotency, then the generated strict handler.
 func NewRouter(d RouterDeps) (http.Handler, error) {
@@ -55,6 +63,10 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+
+	if err := apidocs.Mount(r, openapi.CoreAPIv1, d.Verifier, d.Docs); err != nil {
+		return nil, err
+	}
 
 	strict := NewStrictHandlerWithOptions(&Handlers{S: d.Services}, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -89,6 +101,7 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 // renders failures as problem+json. Authentication is done by
 // authz.Middleware, so the validator's security check is a no-op.
 func requestValidator(spec *openapi3.T) func(http.Handler) http.Handler {
+	allowed := allowedMethods(spec)
 	return validator.OapiRequestValidatorWithOptions(spec, &validator.Options{
 		Prefix:               BasePath,
 		DoNotValidateServers: true,
@@ -98,15 +111,52 @@ func requestValidator(spec *openapi3.T) func(http.Handler) http.Handler {
 		},
 		ErrorHandlerWithOpts: func(_ context.Context, err error, w http.ResponseWriter, r *http.Request, opts validator.ErrorHandlerOpts) {
 			switch opts.StatusCode {
-			case http.StatusNotFound:
+			case http.StatusNotFound, http.StatusMethodNotAllowed:
+				// The path exists with other methods: 405 with Allow (RFC 9110).
+				if methods := allowed(strings.TrimPrefix(r.URL.Path, BasePath)); len(methods) > 0 {
+					w.Header().Set("Allow", strings.Join(methods, ", "))
+					httpx.WriteProblem(w, r, &httpx.Problem{Type: "about:blank", Title: "Method Not Allowed", Status: http.StatusMethodNotAllowed})
+					return
+				}
 				httpx.WriteProblem(w, r, httpx.NotFound(""))
-			case http.StatusMethodNotAllowed:
-				httpx.WriteProblem(w, r, &httpx.Problem{Type: "about:blank", Title: "Method Not Allowed", Status: http.StatusMethodNotAllowed})
 			default:
 				httpx.WriteProblem(w, r, httpx.Validation(firstLine(err.Error())))
 			}
 		},
 	})
+}
+
+// allowedMethods returns a lookup from a request path (without BasePath)
+// to the methods the contract defines for it.
+func allowedMethods(spec *openapi3.T) func(path string) []string {
+	type entry struct {
+		re      *regexp.Regexp
+		params  int
+		methods []string
+	}
+	param := regexp.MustCompile(`\\\{[^/]+?\\\}`)
+	var entries []entry
+	for tmpl, item := range spec.Paths.Map() {
+		re := regexp.MustCompile("^" + param.ReplaceAllString(regexp.QuoteMeta(tmpl), "[^/]+") + "$")
+		var methods []string
+		for m := range item.Operations() {
+			methods = append(methods, m)
+		}
+		sort.Strings(methods)
+		entries = append(entries, entry{re: re, params: strings.Count(tmpl, "{"), methods: methods})
+	}
+	// Most specific first: /videos/uploads before /videos/{video_id}.
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].params < entries[j].params || (entries[i].params == entries[j].params && entries[i].re.String() < entries[j].re.String())
+	})
+	return func(path string) []string {
+		for _, e := range entries {
+			if e.re.MatchString(path) {
+				return e.methods
+			}
+		}
+		return nil
+	}
 }
 
 func firstLine(s string) string {
