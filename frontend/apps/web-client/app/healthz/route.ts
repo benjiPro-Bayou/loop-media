@@ -1,0 +1,5 @@
+// Liveness for the container healthcheck.
+export const dynamic = "force-static";
+export function GET() {
+  return new Response("ok\n", { headers: { "Content-Type": "text/plain" } });
+}

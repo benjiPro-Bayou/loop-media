@@ -1,6 +1,6 @@
 #!/bin/bash
 # One-shot job: sets the docs-proxy client secret and creates the
-# development users, with passwords from Vault. Users with a staff, admin
+# development users, with passwords from Vault, and adds new clients. Users with a staff, admin
 # or finance role must enrol an OTP app at first sign-in (MFA).
 set -euo pipefail
 KC="/opt/keycloak/bin/kcadm.sh"
@@ -12,6 +12,11 @@ for _ in $(seq 60); do
     --user admin --password "$(cat "$S/admin-password")" >/dev/null 2>&1 && break
   sleep 2
 done
+
+# Add clients and roles that are new in loop-realm.json to an existing
+# realm (Keycloak imports the file only when the realm is first created).
+"$KC" create partialImport "${CFG[@]}" -r loop -s ifResourceExists=SKIP -o \
+  -f /etc/keycloak-init/loop-realm.json >/dev/null
 
 cid=$("$KC" get clients "${CFG[@]}" -r loop -q clientId=docs-proxy --fields id --format csv --noquotes)
 "$KC" update "clients/$cid" "${CFG[@]}" -r loop -s "secret=$(cat "$S/docs-proxy-client-secret")"
@@ -36,5 +41,6 @@ user() { # name password-file roles...
 user creator creator-password
 user staff staff-password staff
 user finance finance-password finance
+user finance-approver finance-approver-password finance
 user admin admin-user-password admin staff
 echo "keycloak ready"

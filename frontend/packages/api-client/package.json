@@ -1,0 +1,24 @@
+{
+  "name": "@loop/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed client for core-api, generated from backend/api/openapi/core-api.v1.yaml.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "generate": "openapi-typescript ../../../backend/api/openapi/core-api.v1.yaml -o src/schema.ts",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "@loop/config": "*",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

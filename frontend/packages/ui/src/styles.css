@@ -1,0 +1,76 @@
+/* Loop design tokens and base styles, taken from the UI design
+   ("TikTok-like Platform Design": Loop Web, Loop App Screens, portals).
+   Fonts are self-hosted from npm packages: no CDN, so pages work on
+   premises under a strict Content-Security-Policy. */
+@import "@fontsource-variable/bricolage-grotesque/index.css";
+@import "@fontsource/instrument-sans/400.css";
+@import "@fontsource/instrument-sans/500.css";
+@import "@fontsource/instrument-sans/600.css";
+@import "@fontsource/instrument-sans/700.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "material-symbols/rounded.css";
+
+:root {
+  --lp-bg: #0f0e0d;
+  --lp-surface: #1a1917;
+  --lp-surface-2: #1f1e1c;
+  --lp-surface-3: #22211f;
+  --lp-line: #2a2826;
+  --lp-line-2: #34322f;
+  --lp-text: #f4f2ee;
+  --lp-text-2: #c9c5bc;
+  --lp-muted: #9a968d;
+  --lp-muted-2: #7f7b73;
+  --lp-accent: oklch(0.9 0.19 124);
+  --lp-accent-ink: #1a1917;
+  --lp-live: oklch(0.7 0.19 22);
+  --lp-info: oklch(0.8 0.1 200);
+  --lp-warn: oklch(0.85 0.15 85);
+  --lp-radius: 14px;
+  --lp-radius-lg: 20px;
+  --lp-font-ui: "Instrument Sans", system-ui, sans-serif;
+  --lp-font-display: "Bricolage Grotesque Variable", "Instrument Sans", sans-serif;
+  --lp-font-mono: "JetBrains Mono", ui-monospace, monospace;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: var(--lp-bg); color: var(--lp-text); font-family: var(--lp-font-ui); font-size: 14px; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--lp-accent); outline-offset: 2px; }
+
+.lp-icon { font-family: "Material Symbols Rounded"; font-weight: normal; font-style: normal; line-height: 1;
+  letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; display: inline-block;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24; user-select: none; }
+.lp-icon[data-filled="true"] { font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24; }
+
+.lp-logo { font-family: var(--lp-font-display); font-weight: 800; letter-spacing: -0.04em; font-size: 26px; }
+.lp-logo b { color: var(--lp-accent); }
+
+.lp-avatar { display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; color: #1a1917; flex: none; }
+
+.lp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; cursor: pointer;
+  height: 40px; padding: 0 18px; border-radius: 10px; font-weight: 600; font-size: 14px; background: var(--lp-surface-3); color: var(--lp-text); }
+.lp-btn:hover { background: var(--lp-line); }
+.lp-btn[data-variant="primary"] { background: var(--lp-accent); color: var(--lp-accent-ink); }
+.lp-btn[data-variant="primary"]:hover { filter: brightness(1.05); }
+.lp-btn[data-variant="ghost"] { background: transparent; color: var(--lp-muted); }
+.lp-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.lp-toggle { position: relative; width: 42px; height: 24px; border-radius: 12px; border: 0; cursor: pointer; background: var(--lp-line-2); padding: 0; flex: none; }
+.lp-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--lp-muted); transition: left .15s; }
+.lp-toggle[aria-checked="true"] { background: var(--lp-accent); }
+.lp-toggle[aria-checked="true"]::after { left: 21px; background: #1a1917; }
+
+.lp-field { background: var(--lp-surface-2); border-radius: 12px; padding: 12px 14px; }
+.lp-field label, .lp-label { display: block; font-size: 12px; color: var(--lp-muted); margin-bottom: 4px; }
+.lp-section-label { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lp-muted); margin: 0 0 8px; }
+.lp-input { width: 100%; background: transparent; border: 0; color: var(--lp-text); font: inherit; font-size: 15px; outline: none; resize: none; }
+
+.lp-video-placeholder { background: repeating-linear-gradient(135deg, #1c1b19 0 14px, #22211f 14px 28px); display: grid; place-items: center;
+  color: var(--lp-muted-2); font-family: var(--lp-font-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+
+.lp-problem { border: 1px solid var(--lp-line-2); background: var(--lp-surface); border-radius: 12px; padding: 12px 14px; color: var(--lp-text-2); }
+.lp-problem strong { color: var(--lp-live); }
+.lp-empty { color: var(--lp-muted); text-align: center; padding: 48px 16px; }

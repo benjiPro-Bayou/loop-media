@@ -1,0 +1,74 @@
+/* Staff portal theme (admin, finance, helpdesk, business), from the
+   design's "Ops portals" board: dark sidebar, light working area. Import
+   after styles.css; it reuses the fonts and the accent token. */
+:root {
+  --op-bg: #f5f4f0;
+  --op-top: #fbfaf8;
+  --op-card: #ffffff;
+  --op-ink: #171614;
+  --op-side: #151413;
+  --op-side-2: #22211f;
+  --op-line: #e6e3dc;
+  --op-line-2: #dedad3;
+  --op-row: #efece6;
+  --op-head: #faf9f6;
+  --op-muted: #6f6b63;
+  --op-muted-2: #8a867e;
+  --op-ok: oklch(0.55 0.14 140);
+  --op-ok-bg: oklch(0.95 0.05 140);
+  --op-warn: oklch(0.46 0.13 75);
+  --op-warn-bg: oklch(0.97 0.04 75);
+  --op-bad: oklch(0.55 0.18 25);
+  color-scheme: light;
+}
+html.ops, html.ops body { background: var(--op-bg); color: var(--op-ink); font: 14px/1.4 var(--lp-font-ui); }
+.op-app { display: flex; min-height: 100vh; }
+.op-side { width: 232px; flex: none; background: var(--op-side); color: #c9c5bc; padding: 16px 12px; display: flex; flex-direction: column; gap: 1px; }
+.op-brand { font: 800 22px var(--lp-font-display); color: #f4f2ee; letter-spacing: -0.03em; padding: 2px 10px 8px; display: flex; align-items: baseline; gap: 8px; }
+.op-brand i { color: var(--lp-accent); font-style: normal; }
+.op-brand small { font: 600 11px var(--lp-font-mono); color: var(--op-muted-2); letter-spacing: 0.06em; }
+.op-switch { margin: 0 4px 6px; height: 34px; border-radius: 8px; background: var(--op-side-2); display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12.5px; }
+.op-nsec { font: 600 10px var(--lp-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--op-muted); padding: 14px 10px 6px; }
+.op-ni { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; font-weight: 500; font-size: 13.5px; color: #c9c5bc; }
+.op-ni[aria-current="page"] { background: var(--op-side-2); color: #f4f2ee; }
+.op-side-foot { margin-top: auto; padding: 10px; font-size: 12.5px; display: flex; align-items: center; gap: 8px; }
+.op-side-foot button { margin-left: auto; background: none; border: 0; color: var(--op-muted-2); cursor: pointer; }
+.op-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.op-top { min-height: 60px; flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 24px; border-bottom: 1px solid var(--op-line); background: var(--op-top); }
+.op-crumb { font-size: 12px; color: var(--op-muted); }
+.op-h1 { font: 700 20px/1.2 var(--lp-font-display); letter-spacing: -0.01em; margin: 0; }
+.op-h2 { font: 700 15px/1.2 var(--lp-font-ui); margin: 0; }
+.op-pg { padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.op-card { background: var(--op-card); border: 1px solid var(--op-line); border-radius: 12px; }
+.op-card-pad { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.op-row { display: flex; align-items: center; gap: 10px; }
+.op-grow { flex: 1; min-width: 0; }
+.op-mu { color: var(--op-muted); }
+.op-mono { font-family: var(--lp-font-mono); font-size: 12px; }
+.op-num { font-family: var(--lp-font-mono); font-size: 12.5px; text-align: right; }
+.op-btn { height: 34px; padding: 0 14px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; font-size: 13px; white-space: nowrap; border: 0; cursor: pointer; background: var(--op-card); box-shadow: inset 0 0 0 1px var(--op-line-2); color: var(--op-ink); }
+.op-btn[data-variant="ink"] { background: var(--op-ink); color: #f4f2ee; box-shadow: none; }
+.op-btn[data-variant="accent"] { background: var(--lp-accent); color: var(--op-ink); box-shadow: none; }
+.op-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.op-btn:focus-visible, .op-input:focus-visible, .op-ni:focus-visible { outline: 2px solid var(--op-ink); outline-offset: 2px; }
+.op-pill { height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; background: var(--op-row); color: var(--op-muted); }
+.op-pill[data-tone="ok"] { background: var(--op-ok-bg); color: var(--op-ok); }
+.op-pill[data-tone="warn"] { background: var(--op-warn-bg); color: var(--op-warn); }
+.op-table { width: 100%; border-collapse: collapse; }
+.op-table th { font-size: 11px; font-weight: 600; color: var(--op-muted); text-transform: uppercase; letter-spacing: 0.04em; background: var(--op-head); text-align: left; height: 38px; padding: 0 16px; }
+.op-table td { border-top: 1px solid var(--op-row); height: 48px; padding: 0 16px; font-size: 13px; }
+.op-field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.op-field small { font-weight: 400; color: var(--op-muted); }
+.op-input { height: 36px; border-radius: 8px; border: 0; box-shadow: inset 0 0 0 1px var(--op-line-2); background: var(--op-card); padding: 0 10px; font: 14px var(--lp-font-ui); color: var(--op-ink); }
+.op-input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--op-bad); }
+.op-err { color: var(--op-bad); font-size: 12px; font-weight: 500; }
+.op-kpi { padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+.op-kpi .kl { font-size: 12.5px; color: var(--op-muted); }
+.op-kpi .kv { font: 700 24px var(--lp-font-display); letter-spacing: -0.02em; }
+.op-kpi[data-variant="ink"] { background: var(--op-ink); color: #f4f2ee; border-color: var(--op-ink); }
+.op-kpi[data-variant="ink"] .kl { color: #a8a49b; }
+.op-notice { border-radius: 10px; padding: 10px 12px; font-size: 13px; background: #fff4f2; color: var(--op-bad); border: 1px solid #f3d6d0; }
+.op-notice[data-tone="ok"] { background: var(--op-ok-bg); color: var(--op-ok); border-color: transparent; }
+.op-av { border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; color: var(--op-ink); width: 28px; height: 28px; font-size: 10px; }
+.op-empty { padding: 28px 16px; text-align: center; color: var(--op-muted); }
+.op-grid { display: grid; gap: 12px; }

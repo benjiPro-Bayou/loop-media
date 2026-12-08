@@ -181,6 +181,12 @@ template {
 }
 
 template {
+  destination = "/secrets/keycloak-init/finance-approver-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/dev-users-approver\" }}{{ .Data.data.finance_approver }}{{ end }}"
+}
+
+template {
   destination = "/secrets/keycloak-init/admin-user-password"
   perms       = "0444"
   contents    = "{{ with secret \"secret/data/loop/dev-users\" }}{{ .Data.data.admin }}{{ end }}"

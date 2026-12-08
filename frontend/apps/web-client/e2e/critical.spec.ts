@@ -1,0 +1,50 @@
+import { expect, test, type Page } from "@playwright/test";
+import { devPassword, fakeVideo, publish } from "./stack";
+
+async function signIn(page: Page, user: "creator") {
+  await page.goto("/");
+  await page.locator("#username").fill(user);
+  await page.locator("#password").fill(devPassword(user));
+  await page.locator("#kc-login").click();
+  await expect(page.getByRole("tab", { name: "For You" })).toBeVisible();
+}
+
+test("creator signs in, uploads, and comments once the video is published", async ({ page }) => {
+  await signIn(page, "creator");
+
+  // W5 Upload studio
+  await page.getByRole("link", { name: "Upload" }).first().click();
+  await expect(page.getByText("Select a video to upload")).toBeVisible();
+  await page.getByLabel("Choose a video").setInputFiles(fakeVideo());
+  const caption = `end to end ${Date.now()} #loop`;
+  await page.getByLabel("Description").fill(caption);
+  await page.getByRole("button", { name: "Post" }).click();
+  await expect(page.getByRole("status")).toContainText("Uploaded.");
+
+  // W2 Video page: comments stay closed until the video is published.
+  await page.getByRole("link", { name: "View video" }).click();
+  await expect(page.getByText("Comments open when the video is published.")).toBeVisible();
+  const videoId = page.url().split("/v/")[1]!;
+  publish(videoId);
+  await page.reload();
+  await page.locator("#username").waitFor({ timeout: 3000 }).catch(() => undefined);
+
+  const comment = `nice one ${Date.now()}`;
+  await page.getByLabel("Add comment").fill(comment);
+  await page.getByRole("button", { name: "Post" }).click();
+  await expect(page.getByRole("list", { name: "Comments" })).toContainText(comment);
+
+  // W1 Feed shows published videos, newest first.
+  await page.goto("/");
+  await expect(page.getByRole("article").first()).toContainText(caption.split(" #")[0]!);
+});
+
+test("security headers and a nonce-based CSP on every page", async ({ request }) => {
+  const res = await request.get("/upload");
+  const csp = res.headers()["content-security-policy"] ?? "";
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).toMatch(/script-src 'self' 'nonce-[^']+' 'strict-dynamic'/);
+  expect(csp).not.toContain("unsafe-eval");
+  expect(res.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(res.headers()["x-powered-by"]).toBeUndefined();
+});

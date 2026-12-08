@@ -17,6 +17,8 @@ order: Vault, Vault bootstrap, Vault agent, PostgreSQL, migrate, Redis,
 NATS JetStream, MinIO and its setup job, OpenSearch, Keycloak and its setup
 job, core-api, oauth2-proxy and an NGINX gateway. Only the gateway (8080)
 and MinIO (9000, for presigned uploads) listen on the host, on 127.0.0.1.
+Gate G adds the web client and the admin and finance portals on 3000 to
+3002 ([ADR 0007](0007-frontends.md)).
 
 **Images built here.** `backend/Dockerfile` builds core-api and migrate:
 the Go build runs in a pinned `golang` image, and the runtime image is

@@ -1,0 +1,30 @@
+{
+  "name": "@loop/web-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Loop web client (desktop): feed, video page with comments, upload studio.",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "tsc -p . --noEmit",
+    "e2e": "playwright test",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@loop/api-client": "*",
+    "@loop/auth": "*",
+    "@loop/ui": "*",
+    "next": "16.5.1",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@loop/config": "*",
+    "@playwright/test": "1.65.2",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}
