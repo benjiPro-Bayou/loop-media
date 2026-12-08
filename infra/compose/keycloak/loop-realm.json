@@ -9,7 +9,9 @@
   "permanentLockout": false,
   "failureFactor": 10,
   "passwordPolicy": "length(12) and notUsername",
-  "accessTokenLifespan": 300,
+  "accessTokenLifespan": 600,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,
   "attributes": {

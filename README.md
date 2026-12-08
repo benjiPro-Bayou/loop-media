@@ -79,6 +79,12 @@ curl -s http://localhost:8080/auth/realms/loop/protocol/openid-connect/token \
 `docker compose -f compose.dev.yml down` keeps data; add `-v` to start again
 from nothing. How the stack is put together: [ADR 0006](docs/adr/0006-development-stack.md).
 
+Access tokens live 10 minutes and refresh tokens rotate on every use. Staff
+actions (payouts, connectors) go to a hash-chained audit log; check the chain
+with `docker compose -f compose.dev.yml exec core-api /core-api audit-verify`.
+CI runs gosec and Trivy on every pull request and signs images on main
+([ADR 0008](docs/adr/0008-security-sprint.md)).
+
 ## Frontends
 
 Requirements: Node 22. All apps share one npm workspace in `frontend/` and

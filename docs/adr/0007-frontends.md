@@ -43,14 +43,15 @@ step-up on every call.
 
 **Security headers.** The web client sends a per-request nonce CSP
 (`script-src 'self' 'nonce-…' 'strict-dynamic'`). The portals are static
-files served by nginx-unprivileged with `script-src 'self'` and no inline
+files served by a small Go static server (`backend/cmd/static-server`,
+since [ADR 0008](0008-security-sprint.md); nginx-unprivileged at Gate G) with `script-src 'self'` and no inline
 script. All apps send `frame-ancestors 'none'`, `nosniff` and a referrer
 policy. The portals read public settings (API URL, issuer, client ID) from
-`/config.json`, rendered by nginx from `LOOP_*` variables, so one image
+`/config.json`, rendered by the static server from `LOOP_*` variables, so one image
 serves every environment.
 
 **Containers.** `frontend/Dockerfile` builds the web client on distroless
-Node.js as user 65532, and the portals on nginx-unprivileged as user 101.
+Node.js as user 65532, and the portals on distroless/static as user 65532 (ADR 0008).
 All run with a read-only root filesystem and are part of `compose.dev.yml`
 on ports 3000 to 3002. The mobile app is not a container; its web build is
 used for end-to-end tests.

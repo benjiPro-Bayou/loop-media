@@ -92,7 +92,7 @@ func (s *service) ListComments(ctx context.Context, videoID uuid.UUID, after *ht
 	if _, err := s.videos.Get(ctx, videoID); err != nil {
 		return httpx.Page[Comment]{}, err
 	}
-	arg := store.ListCommentsParams{VideoID: videoID, RowLimit: int32(limit + 1)}
+	arg := store.ListCommentsParams{VideoID: videoID, RowLimit: httpx.RowLimit(limit)}
 	if after != nil {
 		arg.AfterAt = &after.At
 		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
