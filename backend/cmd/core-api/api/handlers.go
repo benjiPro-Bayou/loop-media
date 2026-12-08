@@ -1,0 +1,193 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/benjipro-bayou/loop-media/backend/internal/content"
+	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
+	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/social"
+	"github.com/benjipro-bayou/loop-media/backend/internal/users"
+)
+
+// Services are the domain modules core-api serves. Handlers only map
+// between the generated contract types and module types; every rule,
+// including authorization, lives in the modules.
+type Services struct {
+	Users        users.Service
+	Content      content.Service
+	Feed         feed.Service
+	Social       social.Service
+	Payments     payments.Service
+	Integrations integrations.Service
+}
+
+// Handlers implements StrictServerInterface.
+type Handlers struct{ S Services }
+
+var _ StrictServerInterface = (*Handlers)(nil)
+
+func videoOut(v content.Video) Video {
+	return Video{Id: v.ID, CreatorId: v.CreatorID, State: VideoState(v.State), Caption: v.Caption,
+		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt}
+}
+
+func payoutOut(p payments.Payout) Payout {
+	return Payout{Id: p.ID, PayeeId: p.PayeeID, Amount: Money{Currency: p.Amount.Currency, MinorUnits: p.Amount.MinorUnits},
+		Reference: p.Reference, Status: PayoutStatus(p.Status), RequestedBy: p.RequestedBy, ApprovedBy: p.ApprovedBy, CreatedAt: p.CreatedAt}
+}
+
+func connectorOut(c integrations.Connector) Connector {
+	return Connector{Id: c.ID, Name: c.Name, Kind: ConnectorKind(c.Kind), ActiveVersion: c.ActiveVersion, CreatedAt: c.CreatedAt}
+}
+
+func (h *Handlers) GetCurrentUser(ctx context.Context, _ GetCurrentUserRequestObject) (GetCurrentUserResponseObject, error) {
+	u, err := h.S.Users.Me(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return GetCurrentUser200JSONResponse{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}, nil
+}
+
+func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadRequestObject) (StartVideoUploadResponseObject, error) {
+	in := content.StartUpload{ContentType: string(req.Body.ContentType), SizeBytes: req.Body.SizeBytes}
+	if req.Body.Caption != nil {
+		in.Caption = *req.Body.Caption
+	}
+	t, err := h.S.Content.StartUpload(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	return StartVideoUpload201JSONResponse{VideoId: t.VideoID, UploadUrl: t.UploadURL, UploadMethod: PUT,
+		RequiredHeaders: t.RequiredHeaders, ExpiresAt: t.ExpiresAt}, nil
+}
+
+func (h *Handlers) GetVideo(ctx context.Context, req GetVideoRequestObject) (GetVideoResponseObject, error) {
+	v, err := h.S.Content.Get(ctx, req.VideoId)
+	if err != nil {
+		return nil, err
+	}
+	return GetVideo200JSONResponse(videoOut(v)), nil
+}
+
+func (h *Handlers) CompleteVideoUpload(ctx context.Context, req CompleteVideoUploadRequestObject) (CompleteVideoUploadResponseObject, error) {
+	v, err := h.S.Content.CompleteUpload(ctx, req.VideoId)
+	if err != nil {
+		return nil, err
+	}
+	return CompleteVideoUpload202JSONResponse(videoOut(v)), nil
+}
+
+func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFeedResponseObject, error) {
+	after, err := httpx.DecodeCursor(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	page, err := h.S.Feed.Feed(ctx, after, httpx.PageSize(req.Params.Limit))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Video, len(page.Items))
+	for i, v := range page.Items {
+		items[i] = videoOut(v)
+	}
+	return GetFeed200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
+}
+
+func commentOut(c social.Comment) Comment {
+	return Comment{Id: c.ID, VideoId: c.VideoID, AuthorId: c.AuthorID, Body: c.Body, CreatedAt: c.CreatedAt}
+}
+
+func (h *Handlers) ListComments(ctx context.Context, req ListCommentsRequestObject) (ListCommentsResponseObject, error) {
+	after, err := httpx.DecodeCursor(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	page, err := h.S.Social.ListComments(ctx, req.VideoId, after, httpx.PageSize(req.Params.Limit))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Comment, len(page.Items))
+	for i, c := range page.Items {
+		items[i] = commentOut(c)
+	}
+	return ListComments200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
+}
+
+func (h *Handlers) CreateComment(ctx context.Context, req CreateCommentRequestObject) (CreateCommentResponseObject, error) {
+	c, err := h.S.Social.CreateComment(ctx, req.VideoId, req.Body.Body)
+	if err != nil {
+		return nil, err
+	}
+	return CreateComment201JSONResponse(commentOut(c)), nil
+}
+
+func (h *Handlers) RequestPayout(ctx context.Context, req RequestPayoutRequestObject) (RequestPayoutResponseObject, error) {
+	p, err := h.S.Payments.RequestPayout(ctx, payments.PayoutRequest{
+		PayeeID: req.Body.PayeeId, Reference: req.Body.Reference,
+		Amount: payments.Money{Currency: req.Body.Amount.Currency, MinorUnits: req.Body.Amount.MinorUnits},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return RequestPayout201JSONResponse(payoutOut(p)), nil
+}
+
+func (h *Handlers) ApprovePayout(ctx context.Context, req ApprovePayoutRequestObject) (ApprovePayoutResponseObject, error) {
+	p, err := h.S.Payments.ApprovePayout(ctx, req.PayoutId)
+	if err != nil {
+		return nil, err
+	}
+	return ApprovePayout200JSONResponse(payoutOut(p)), nil
+}
+
+func (h *Handlers) ListConnectors(ctx context.Context, req ListConnectorsRequestObject) (ListConnectorsResponseObject, error) {
+	after, err := httpx.DecodeCursor(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	page, err := h.S.Integrations.List(ctx, after, httpx.PageSize(req.Params.Limit))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Connector, len(page.Items))
+	for i, c := range page.Items {
+		items[i] = connectorOut(c)
+	}
+	return ListConnectors200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
+}
+
+func (h *Handlers) CreateConnector(ctx context.Context, req CreateConnectorRequestObject) (CreateConnectorResponseObject, error) {
+	c, err := h.S.Integrations.Create(ctx, req.Body.Name, string(req.Body.Kind))
+	if err != nil {
+		return nil, err
+	}
+	return CreateConnector201JSONResponse(connectorOut(c)), nil
+}
+
+func (h *Handlers) CreateConnectorVersion(ctx context.Context, req CreateConnectorVersionRequestObject) (CreateConnectorVersionResponseObject, error) {
+	settings := make(map[string]any, len(req.Body.Settings))
+	for k, v := range req.Body.Settings {
+		raw, err := v.MarshalJSON()
+		if err != nil {
+			return nil, httpx.Validation("", httpx.FieldError{Field: "settings." + k, Message: "is not a string, number or boolean"})
+		}
+		var val any
+		if err := json.Unmarshal(raw, &val); err != nil {
+			return nil, httpx.Validation("", httpx.FieldError{Field: "settings." + k, Message: "is not a string, number or boolean"})
+		}
+		settings[k] = val
+	}
+	v, err := h.S.Integrations.CreateVersion(ctx, req.ConnectorId, integrations.VersionInput{
+		BaseURL: req.Body.BaseUrl, Settings: settings, SecretRefs: req.Body.SecretRefs,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return CreateConnectorVersion201JSONResponse{Id: v.ID, ConnectorId: v.ConnectorID, Number: v.Number,
+		State: ConnectorVersionState(v.State), BaseUrl: v.BaseURL, Settings: v.Settings, SecretRefs: v.SecretRefs,
+		CreatedBy: v.CreatedBy, CreatedAt: v.CreatedAt}, nil
+}
