@@ -1,6 +1,6 @@
 # ADR 0008: Token rotation, CI security gates and the audit log
 
-- Status: Proposed (Gate H security sprint, 8 December 2026)
+- Status: Accepted (Gate H security sprint, 8 December 2026; merged in PR 6 at the product owner's request)
 - Tracker: T-010 (CI gosec, Trivy, signing), T-012 (token rotation),
   T-013 (audit log)
 

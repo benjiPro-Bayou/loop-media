@@ -1,6 +1,6 @@
 # ADR 0006: Development stack in Docker Compose, secrets from Vault
 
-- Status: Proposed (Gate F, 8 December 2026)
+- Status: Accepted (Gate F, 8 December 2026; merged in PR 4 at the product owner's request)
 
 ## Context
 
