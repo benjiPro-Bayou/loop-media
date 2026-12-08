@@ -2,7 +2,9 @@
 #
 #   docker compose -f compose.dev.yml up -d --build --wait
 #
-# Then: API http://localhost:8080/v1, docs http://localhost:8080/docs/
+# Then: web http://localhost:3000, admin portal http://localhost:3001,
+# finance portal http://localhost:3002, API http://localhost:8080/v1,
+# docs http://localhost:8080/docs/
 # (staff with MFA), Keycloak http://localhost:8080/auth, uploads go to
 # MinIO on http://localhost:9000. See README "Run the platform".
 #
@@ -14,8 +16,9 @@
 # Hardening on every service: no-new-privileges, all capabilities dropped
 # (a few added back only where an upstream image must change user at
 # start), read-only root filesystem where the image allows it, non-root
-# user for everything built in this repository. Only the gateway (8080)
-# and MinIO (9000) listen on the host, on 127.0.0.1.
+# user for everything built in this repository. Only the gateway (8080),
+# MinIO (9000), the web client (3000) and the admin (3001) and finance
+# (3002) portals listen on the host, on 127.0.0.1.
 
 name: loop
 
@@ -195,6 +198,8 @@ services:
       MINIO_ROOT_USER_FILE: root-user
       MINIO_ROOT_PASSWORD_FILE: root-password
       MINIO_BROWSER: "off"
+      # Browsers upload straight to MinIO from the web and mobile (Expo web) clients.
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:3000,http://localhost:8081
     ports:
       - "127.0.0.1:9000:9000"
     volumes:
@@ -290,7 +295,7 @@ services:
     read_only: true
     tmpfs: [/tmp]
     volumes:
-      - ./infra/compose/keycloak/init.sh:/etc/keycloak-init/init.sh:ro
+      - ./infra/compose/keycloak:/etc/keycloak-init:ro
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: keycloak-init } }
     depends_on:
       keycloak: { condition: service_healthy }
@@ -317,7 +322,7 @@ services:
       LOOP_REDIS_PASSWORD_FILE: /run/secrets/redis-password
       LOOP_REDIS_CA_FILE: /run/secrets/redis-ca.crt
       LOOP_RATE_LIMIT: "300"
-      LOOP_CORS_ORIGINS: http://localhost:3000
+      LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002
     volumes:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: core-api } }
     depends_on:
@@ -385,6 +390,44 @@ services:
     depends_on:
       core-api: { condition: service_healthy }
       oauth2-proxy: { condition: service_started }
+
+  # --- frontends -------------------------------------------------------
+  # Built from frontend/Dockerfile. Public settings only (URLs and client
+  # IDs); the browser signs in with Keycloak through the gateway.
+  web-client:
+    <<: *hardened
+    image: loop/web-client:dev
+    build: { context: frontend, target: web-client }
+    read_only: true
+    tmpfs: ["/app/apps/web-client/.next/cache:uid=65532,gid=65532"]
+    environment:
+      LOOP_UPLOAD_ORIGIN: http://localhost:9000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  admin-portal:
+    <<: *hardened
+    image: loop/admin-portal:dev
+    build: { context: frontend, target: admin-portal }
+    read_only: true
+    tmpfs: ["/tmp:uid=101,gid=101", "/etc/nginx/conf.d:uid=101,gid=101"]
+    ports:
+      - "127.0.0.1:3001:8080"
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  finance-portal:
+    <<: *hardened
+    image: loop/finance-portal:dev
+    build: { context: frontend, target: finance-portal }
+    read_only: true
+    tmpfs: ["/tmp:uid=101,gid=101", "/etc/nginx/conf.d:uid=101,gid=101"]
+    ports:
+      - "127.0.0.1:3002:8080"
+    depends_on:
+      gateway: { condition: service_healthy }
 
 volumes:
   vault-data:

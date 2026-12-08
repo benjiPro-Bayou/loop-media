@@ -1,0 +1,28 @@
+{
+  "name": "@loop/auth",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sign-in with Keycloak (OIDC authorization code + PKCE) for the browser apps.",
+  "type": "module",
+  "main": "src/index.tsx",
+  "types": "src/index.tsx",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./portal": "./src/portal.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "oidc-client-ts": "3.5.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@loop/config": "*",
+    "@types/react": "19.3.3",
+    "react": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "loop-frontend",
+  "private": true,
+  "description": "Loop frontends: web client, mobile client and staff portals, on one generated API client.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "generate": "npm run generate -w @loop/api-client",
+    "check-generated": "npm run generate && git diff --exit-code -- packages/api-client/src/schema.ts",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  }
+}

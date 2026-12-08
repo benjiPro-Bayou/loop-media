@@ -1,0 +1,76 @@
+/* Layouts for the web client, measured from the design (Loop Web: W1 Feed,
+   W2 Video detail, W5 Upload). Tokens come from @loop/ui. */
+.muted { color: var(--lp-muted); }
+.small { font-size: 12px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.between { justify-content: space-between; }
+.grow { flex: 1; min-width: 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.round { width: 44px; height: 44px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: rgba(255,255,255,.08); color: var(--lp-text); }
+.round:disabled { opacity: .35; cursor: default; }
+.link-btn { background: none; border: 0; cursor: pointer; font-weight: 600; color: var(--lp-text); padding: 0; }
+.link-btn:disabled { color: var(--lp-muted-2); cursor: default; }
+
+/* Shell: 64px top bar, 240px sidebar */
+.web-shell { display: grid; grid-template-columns: 240px 1fr; grid-template-rows: 64px 1fr; min-height: 100vh; }
+.web-top { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding: 0 24px;
+  border-bottom: 1px solid var(--lp-line); }
+.web-top-right { display: flex; align-items: center; gap: 20px; }
+.web-upload-btn { height: 40px; }
+.web-side { border-right: 1px solid var(--lp-line); padding: 20px; display: flex; flex-direction: column; gap: 4px; }
+.web-nav { display: flex; align-items: center; gap: 14px; padding: 10px 6px; border-radius: 10px; font-weight: 600; font-size: 15px; color: var(--lp-text-2); }
+.web-nav[aria-current="page"] { color: var(--lp-text); }
+.web-nav[aria-current="page"] .lp-icon { color: var(--lp-accent); }
+.web-nav:hover { background: var(--lp-surface); }
+.web-main { min-width: 0; }
+
+/* W1 Feed */
+.feed { display: flex; flex-direction: column; align-items: center; padding: 18px 24px 24px; gap: 14px; }
+.feed-tabs { display: flex; background: var(--lp-surface); border-radius: 999px; padding: 4px; }
+.feed-tab { padding: 7px 16px; border-radius: 999px; font-weight: 600; background: var(--lp-text); color: var(--lp-accent-ink); }
+.feed-stage { display: grid; grid-template-columns: 420px 64px; gap: 20px; align-items: end; position: relative; }
+.feed-card { width: 420px; height: min(720px, calc(100vh - 140px)); border-radius: 18px; overflow: hidden; }
+.video-frame { position: relative; width: 100%; height: 100%; border-radius: inherit; }
+.caption-block { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 16px 20px; text-align: left; font-family: var(--lp-font-ui);
+  font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--lp-text); background: linear-gradient(transparent, rgba(0,0,0,.55)); }
+.caption-block strong { font-size: 15px; }
+.caption-block p { margin: 6px 0 0; line-height: 1.45; }
+.feed-actions { display: flex; flex-direction: column; align-items: center; gap: 22px; padding-bottom: 12px; }
+.action { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; }
+.action-icon { width: 48px; height: 48px; border-radius: 50%; background: var(--lp-surface-3); display: grid; place-items: center; }
+.feed-nav { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 12px; }
+.feed-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* W2 Video detail: player left, 500px panel right */
+.video-page { display: grid; grid-template-columns: 1fr 500px; min-height: 100vh; }
+.video-stage { position: relative; display: grid; place-items: center; background: #0b0a09; padding: 24px; }
+.video-close { position: absolute; top: 20px; left: 20px; }
+.video-large { height: calc(100vh - 48px); aspect-ratio: 9 / 16; border-radius: 0; }
+.video-panel { border-left: 1px solid var(--lp-line); display: flex; flex-direction: column; padding: 22px 24px 0; gap: 16px; min-height: 100vh; }
+.creator-card { background: var(--lp-surface); border-radius: 16px; padding: 14px; }
+.creator-card p { margin: 12px 0 0; line-height: 1.45; }
+.copy-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--lp-surface); border-radius: 12px; padding: 10px 12px; }
+.copy-link .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.panel-tabs { border-bottom: 1px solid var(--lp-line); display: flex; gap: 24px; }
+.panel-tabs [aria-selected="true"] { font-weight: 700; padding-bottom: 10px; border-bottom: 2px solid var(--lp-text); }
+.comments { list-style: none; margin: 0; padding: 0; flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 18px; }
+.comment { display: grid; grid-template-columns: 36px 1fr; gap: 12px; line-height: 1.45; }
+.comment-input { border-top: 1px solid var(--lp-line); padding: 14px 0 18px; display: flex; flex-direction: column; gap: 8px; }
+.comment-input .lp-field { flex: 1; padding: 12px 14px; }
+
+/* W5 Upload studio: form left, phone preview right */
+.studio { display: grid; grid-template-columns: minmax(0, 796px) 300px; gap: 40px; padding: 26px 36px; }
+.studio-form { display: flex; flex-direction: column; gap: 16px; }
+.file-card { display: flex; align-items: center; gap: 14px; background: var(--lp-surface); border-radius: 14px; padding: 16px; }
+.description textarea { min-height: 72px; }
+.description .row { margin-top: 10px; }
+.progress { height: 6px; border-radius: 3px; background: var(--lp-surface-3); overflow: hidden; }
+.progress span { display: block; height: 100%; background: var(--lp-accent); }
+.done strong { color: var(--lp-accent); }
+.studio-actions { display: flex; gap: 12px; margin-top: 24px; }
+.studio-actions .lp-btn[data-variant="primary"] { width: 160px; }
+.phone { width: 282px; height: 580px; border-radius: 36px; border: 8px solid #1a1917; background: #000; padding: 0; overflow: hidden; }
+.phone-screen { position: relative; width: 100%; height: 100%; border-radius: 28px; }
+.phone-caption { position: absolute; left: 12px; right: 12px; bottom: 16px; text-align: left; font-family: var(--lp-font-ui); text-transform: none;
+  letter-spacing: 0; font-size: 11px; color: var(--lp-text); }

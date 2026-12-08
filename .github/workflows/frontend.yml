@@ -1,0 +1,41 @@
+name: frontend
+
+# Type checks, unit tests and production builds for every frontend
+# workspace, and a check that the generated API client matches the
+# OpenAPI contract.
+on:
+  pull_request:
+    paths: ["frontend/**", "backend/api/openapi/**", ".github/workflows/frontend.yml"]
+  push:
+    branches: [main]
+    paths: ["frontend/**", "backend/api/openapi/**", ".github/workflows/frontend.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: frontend
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - name: Generated API client matches the contract
+        run: npm run check-generated
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build web client and portals
+        run: npm run build -w @loop/web-client -w @loop/admin-portal -w @loop/finance-portal
+      - name: Build the mobile app for web
+        run: npm run export:web -w @loop/mobile-client
+        env:
+          EXPO_OFFLINE: "1"

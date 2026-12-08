@@ -1,0 +1,32 @@
+{
+  "name": "@loop/admin-portal",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Loop Admin portal (staff, step-up MFA).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3001 --strictPort",
+    "build": "vite build",
+    "preview": "vite preview --port 3001 --strictPort",
+    "typecheck": "tsc -p .",
+    "test": "vitest run --passWithNoTests",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@loop/api-client": "*",
+    "@loop/auth": "*",
+    "@loop/ui": "*",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@loop/config": "*",
+    "@playwright/test": "1.65.2",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}
