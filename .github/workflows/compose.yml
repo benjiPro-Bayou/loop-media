@@ -77,13 +77,13 @@ jobs:
           docker compose -f compose.dev.yml down
           docker compose -f compose.dev.yml up -d --wait --wait-timeout 600
           bash infra/compose/smoke-test.sh
+      - name: Restore drill (lose PostgreSQL and MinIO, restore from backup)
+        run: bash infra/compose/restore-drill.sh
+      - name: Restore drill (lose Vault and Keycloak, restore from encrypted backup)
+        run: bash infra/compose/secrets-drill.sh
       - name: Logs
         if: failure()
         run: docker compose -f compose.dev.yml logs --no-color --tail 200
       - name: Stop
         if: always()
         run: docker compose -f compose.dev.yml down -v
-      - name: Restore drill (lose PostgreSQL and MinIO, restore from backup)
-        run: bash infra/compose/restore-drill.sh
-      - name: Restore drill (lose Vault and Keycloak, restore from encrypted backup)
-        run: bash infra/compose/secrets-drill.sh
