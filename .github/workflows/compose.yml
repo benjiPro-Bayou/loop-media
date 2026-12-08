@@ -29,7 +29,7 @@ jobs:
         run: docker compose -f compose.dev.yml up -d --wait --wait-timeout 600
       - name: Smoke test
         run: bash infra/compose/smoke-test.sh
-      - name: Seed sample data (twice: the second run must do nothing)
+      - name: Seed sample data twice (the second run must do nothing)
         run: |
           bash infra/compose/seed.sh
           bash infra/compose/seed.sh | grep -q "already seeded"
