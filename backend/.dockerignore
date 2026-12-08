@@ -1,0 +1,6 @@
+# Only what the Go build needs goes into the build context.
+build/
+tools/node_modules/
+**/*_test.go
+test/
+.git

@@ -1,0 +1,41 @@
+# syntax=docker/dockerfile:1.7
+# Builds a third-party Go program from a pinned module version, so every
+# image the platform runs is built here and can be scanned, signed and
+# pushed to Harbor. Used for MinIO, the MinIO client and oauth2-proxy:
+# MinIO no longer publishes community images, and Quay is not reachable
+# from every build environment.
+#
+# Targets:
+#   runtime  distroless static, non-root, no shell (servers)
+#   tool     Alpine with a shell, non-root (one-shot setup jobs)
+
+ARG GO_IMAGE=golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+ARG TOOL_IMAGE=alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+
+FROM ${GO_IMAGE} AS build
+ARG MODULE
+ARG VERSION
+ARG BIN
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then cat /run/secrets/extra_ca >> /etc/ssl/certs/ca-certificates.crt; fi
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath GOBIN=/out GOTOOLCHAIN=local
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    test -n "$MODULE" && test -n "$VERSION" && test -n "$BIN" && \
+    go install -ldflags="-s -w" "${MODULE}@${VERSION}" && \
+    mv /out/* /tmp/app && mv /tmp/app /out/app && test -x /out/app && \
+    mkdir -p /empty
+
+FROM ${RUNTIME_IMAGE} AS runtime
+COPY --from=build /out/app /app
+# Owned by the runtime user, so a fresh named volume mounted here is
+# writable (MinIO keeps objects in /data).
+COPY --from=build --chown=65532:65532 /empty /data
+USER 65532:65532
+ENTRYPOINT ["/app"]
+
+FROM ${TOOL_IMAGE} AS tool
+ARG BIN
+COPY --from=build /out/app /usr/local/bin/${BIN}
+RUN adduser -D -H -u 65532 nonroot
+USER 65532:65532
