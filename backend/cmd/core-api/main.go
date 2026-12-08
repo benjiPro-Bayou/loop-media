@@ -5,9 +5,12 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -34,6 +37,11 @@ import (
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	// "core-api healthcheck" is the container health probe: the image has
+	// no shell or curl.
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
 	if err := run(); err != nil {
 		slog.Error("core-api stopped", "err", err)
 		os.Exit(1)
@@ -66,7 +74,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	objects, err := storage.NewMinIO(cfg.S3Endpoint, ak, sk, cfg.S3Secure)
+	s3 := storage.MinIOConfig{Endpoint: cfg.S3Endpoint, Secure: cfg.S3Secure, AccessKey: ak, SecretKey: sk, Region: cfg.S3Region}
+	if cfg.S3PublicURL != "" {
+		pub, err := url.Parse(cfg.S3PublicURL)
+		if err != nil || pub.Host == "" {
+			return fmt.Errorf("config: LOOP_S3_PUBLIC_URL %q", cfg.S3PublicURL)
+		}
+		s3.PublicEndpoint, s3.PublicSecure = pub.Host, pub.Scheme == "https"
+	}
+	objects, err := storage.NewMinIO(s3)
 	if err != nil {
 		return err
 	}
@@ -75,9 +91,20 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	redisTLS := &tls.Config{MinVersion: tls.VersionTLS12}
+	if cfg.RedisCAFile != "" {
+		pem, err := os.ReadFile(cfg.RedisCAFile)
+		if err != nil {
+			return err
+		}
+		redisTLS.RootCAs = x509.NewCertPool()
+		if !redisTLS.RootCAs.AppendCertsFromPEM(pem) {
+			return fmt.Errorf("config: no certificates in %s", cfg.RedisCAFile)
+		}
+	}
 	rdb := redis.NewClient(&redis.Options{
 		Addr: cfg.RedisAddr, Username: cfg.RedisUser, Password: redisPass,
-		TLSConfig:   &tls.Config{MinVersion: tls.VersionTLS12},
+		TLSConfig:   redisTLS,
 		ReadTimeout: 50 * time.Millisecond, WriteTimeout: 50 * time.Millisecond, // budget from the communication matrix
 	})
 	defer rdb.Close()
@@ -135,4 +162,25 @@ func run() error {
 	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdown)
+}
+
+// healthcheck asks the local server for /readyz. Exit 0 when ready.
+func healthcheck() int {
+	addr := os.Getenv("LOOP_HTTP_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	if addr[0] == ':' {
+		addr = "127.0.0.1" + addr
+	}
+	c := &http.Client{Timeout: 2 * time.Second}
+	resp, err := c.Get("http://" + addr + "/readyz")
+	if err != nil {
+		return 1
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		return 1
+	}
+	return 0
 }

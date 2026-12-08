@@ -1,0 +1,38 @@
+name: compose
+
+# Builds every image, starts the whole development stack with one
+# docker compose command, and runs the end-to-end smoke test.
+on:
+  pull_request:
+    paths: ["compose.dev.yml", "infra/**", "backend/**", ".github/workflows/compose.yml"]
+  push:
+    branches: [main]
+    paths: ["compose.dev.yml", "infra/**", "backend/**", ".github/workflows/compose.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build images
+        run: docker compose -f compose.dev.yml build
+      - name: Start the stack (one command)
+        run: docker compose -f compose.dev.yml up -d --wait --wait-timeout 600
+      - name: Smoke test
+        run: bash infra/compose/smoke-test.sh
+      - name: Restart without wiping volumes, then smoke test again
+        run: |
+          docker compose -f compose.dev.yml down
+          docker compose -f compose.dev.yml up -d --wait --wait-timeout 600
+          bash infra/compose/smoke-test.sh
+      - name: Logs
+        if: failure()
+        run: docker compose -f compose.dev.yml logs --no-color --tail 200
+      - name: Stop
+        if: always()
+        run: docker compose -f compose.dev.yml down -v

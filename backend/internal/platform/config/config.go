@@ -19,6 +19,8 @@ type CoreAPI struct {
 	OIDCJWKSURL     string
 	S3Endpoint      string
 	S3Secure        bool
+	S3PublicURL     string // e.g. http://localhost:9000; empty = S3Endpoint
+	S3Region        string
 	S3AccessKeyFile string
 	S3SecretKeyFile string
 	UploadBucket    string
@@ -29,6 +31,7 @@ type CoreAPI struct {
 	RedisAddr       string
 	RedisUser       string
 	RedisPassFile   string
+	RedisCAFile     string // PEM CA for Redis TLS; empty = system roots
 	RateLimit       int
 	RateWindow      time.Duration
 	CORSOrigins     []string
@@ -54,6 +57,8 @@ func LoadCoreAPI() (CoreAPI, error) {
 		OIDCJWKSURL:     req("LOOP_OIDC_JWKS_URL"),
 		S3Endpoint:      req("LOOP_S3_ENDPOINT"),
 		S3Secure:        envOr("LOOP_S3_SECURE", "true") == "true",
+		S3PublicURL:     os.Getenv("LOOP_S3_PUBLIC_URL"),
+		S3Region:        envOr("LOOP_S3_REGION", "us-east-1"),
 		S3AccessKeyFile: req("LOOP_S3_ACCESS_KEY_FILE"),
 		S3SecretKeyFile: req("LOOP_S3_SECRET_KEY_FILE"),
 		UploadBucket:    envOr("LOOP_UPLOAD_BUCKET", "quarantine"),
@@ -61,6 +66,7 @@ func LoadCoreAPI() (CoreAPI, error) {
 		RedisAddr:       req("LOOP_REDIS_ADDR"),
 		RedisUser:       envOr("LOOP_REDIS_USER", "core-api"),
 		RedisPassFile:   req("LOOP_REDIS_PASSWORD_FILE"),
+		RedisCAFile:     os.Getenv("LOOP_REDIS_CA_FILE"),
 		CORSOrigins:     splitList(os.Getenv("LOOP_CORS_ORIGINS")),
 	}
 	if c.RateLimit, err = strconv.Atoi(envOr("LOOP_RATE_LIMIT", "300")); err != nil || c.RateLimit < 1 {

@@ -34,19 +34,38 @@ type ObjectStore interface {
 
 // MinIO implements ObjectStore with the S3 API.
 type MinIO struct {
-	client *minio.Client
+	client  *minio.Client // server-side calls
+	presign *minio.Client // signs URLs for clients; may use a public host
 }
 
-// NewMinIO connects to an S3-compatible endpoint over TLS.
-func NewMinIO(endpoint, accessKey, secretKey string, secure bool) (*MinIO, error) {
-	c, err := minio.New(endpoint, &minio.Options{
-		Creds:  credentials.NewStaticV4(accessKey, secretKey, ""),
-		Secure: secure,
-	})
+// MinIOConfig says how to reach object storage.
+type MinIOConfig struct {
+	Endpoint  string // host:port core-api uses
+	Secure    bool   // TLS to Endpoint
+	AccessKey string
+	SecretKey string
+	// PublicEndpoint and PublicSecure, when set, are the host clients use
+	// for presigned uploads (the signature covers the host). Region is
+	// required with them so signing needs no network call.
+	PublicEndpoint string
+	PublicSecure   bool
+	Region         string
+}
+
+// NewMinIO connects to an S3-compatible endpoint.
+func NewMinIO(cfg MinIOConfig) (*MinIO, error) {
+	creds := credentials.NewStaticV4(cfg.AccessKey, cfg.SecretKey, "")
+	c, err := minio.New(cfg.Endpoint, &minio.Options{Creds: creds, Secure: cfg.Secure, Region: cfg.Region})
 	if err != nil {
 		return nil, err
 	}
-	return &MinIO{client: c}, nil
+	m := &MinIO{client: c, presign: c}
+	if cfg.PublicEndpoint != "" {
+		if m.presign, err = minio.New(cfg.PublicEndpoint, &minio.Options{Creds: creds, Secure: cfg.PublicSecure, Region: cfg.Region}); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
 }
 
 // PresignPut implements ObjectStore.
@@ -54,7 +73,7 @@ func (m *MinIO) PresignPut(ctx context.Context, bucket, key, contentType string,
 	h := http.Header{}
 	h.Set("Content-Type", contentType)
 	h.Set("Content-Length", strconv.FormatInt(size, 10))
-	u, err := m.client.PresignHeader(ctx, http.MethodPut, bucket, key, ttl, url.Values{}, h)
+	u, err := m.presign.PresignHeader(ctx, http.MethodPut, bucket, key, ttl, url.Values{}, h)
 	if err != nil {
 		return PresignedPut{}, err
 	}

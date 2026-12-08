@@ -1,0 +1,199 @@
+# Vault agent for local development. It logs in with AppRole and renders
+# every secret file the stack reads into the "secrets" volume, one folder
+# per service. Each service mounts only its own folder, read-only. Nothing
+# secret is put in compose.dev.yml, an image or an environment variable.
+#
+# In production each workload has its own agent (Vault agent injector on
+# RKE2) and a policy for its own paths only.
+
+vault {
+  address = "http://vault:8200"
+}
+
+auto_auth {
+  method "approle" {
+    config = {
+      role_id_file_path                   = "/agent-auth/role-id"
+      secret_id_file_path                 = "/agent-auth/secret-id"
+      remove_secret_id_file_after_reading = false
+    }
+  }
+}
+
+template_config {
+  exit_on_retry_failure = true
+}
+
+template {
+  destination = "/secrets/postgres/superuser-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/postgres\" }}{{ .Data.data.superuser }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/postgres/migrator-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/postgres\" }}{{ .Data.data.migrator }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/postgres/app-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/postgres\" }}{{ .Data.data.app }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/migrate/db-dsn"
+  perms       = "0444"
+  contents    = "postgres://loop_migrator:{{ with secret \"secret/data/loop/postgres\" }}{{ .Data.data.migrator }}{{ end }}@postgres:5432/loop?sslmode=disable"
+}
+
+template {
+  destination = "/secrets/core-api/db-dsn"
+  perms       = "0444"
+  contents    = "postgres://loop_app:{{ with secret \"secret/data/loop/postgres\" }}{{ .Data.data.app }}{{ end }}@postgres:5432/loop?sslmode=disable"
+}
+
+template {
+  destination = "/secrets/core-api/s3-access-key"
+  perms       = "0444"
+  contents    = "core-api"
+}
+
+template {
+  destination = "/secrets/core-api/s3-secret-key"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/minio\" }}{{ .Data.data.core_api_secret_key }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/core-api/redis-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/redis\" }}{{ .Data.data.core_api }}{{ end }}"
+}
+
+# One certificate request writes the Redis key pair and CA together (a
+# separate pkiCert call per file would issue different certificates). The
+# destination keeps the whole bundle (root only) so a restart reuses it.
+template {
+  destination = "/secrets/.pki/redis.issued"
+  perms       = "0400"
+  contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=redis\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/redis/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/redis/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/redis/ca.crt\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/core-api/redis-ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/redis/users.acl"
+  perms       = "0444"
+  contents    = <<EOT
+user default off
+user core-api on >{{ with secret "secret/data/loop/redis" }}{{ .Data.data.core_api }}{{ end }} ~rl:* resetchannels -@all +@connection +@read +@write +@scripting -@dangerous
+EOT
+}
+
+template {
+  destination = "/secrets/nats/nats.conf"
+  perms       = "0444"
+  contents    = <<EOT
+port: 4222
+http_port: 8222
+jetstream {
+  store_dir: /data
+  max_file_store: 1G
+}
+authorization {
+  users = [
+    { user: "core-api", password: "{{ with secret "secret/data/loop/nats" }}{{ .Data.data.core_api }}{{ end }}" }
+  ]
+}
+EOT
+}
+
+template {
+  destination = "/secrets/minio/root-user"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/minio\" }}{{ .Data.data.root_user }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/minio/root-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/minio\" }}{{ .Data.data.root_password }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/minio-init/root-user"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/minio\" }}{{ .Data.data.root_user }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/minio-init/root-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/minio\" }}{{ .Data.data.root_password }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/minio-init/core-api-secret-key"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/minio\" }}{{ .Data.data.core_api_secret_key }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/opensearch/admin-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/opensearch\" }}{{ .Data.data.admin_password }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/keycloak/admin-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/keycloak\" }}{{ .Data.data.admin_password }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/keycloak-init/admin-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/keycloak\" }}{{ .Data.data.admin_password }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/keycloak-init/docs-proxy-client-secret"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/keycloak\" }}{{ .Data.data.docs_proxy_client_secret }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/keycloak-init/creator-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/dev-users\" }}{{ .Data.data.creator }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/keycloak-init/staff-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/dev-users\" }}{{ .Data.data.staff }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/keycloak-init/finance-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/dev-users\" }}{{ .Data.data.finance }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/keycloak-init/admin-user-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/dev-users\" }}{{ .Data.data.admin }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/oauth2-proxy/client-secret"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/keycloak\" }}{{ .Data.data.docs_proxy_client_secret }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/oauth2-proxy/cookie-secret"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/oauth2-proxy\" }}{{ .Data.data.cookie_secret }}{{ end }}"
+}
