@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/MicahParks/keyfunc/v3"
+	"github.com/redis/go-redis/v9"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
@@ -68,6 +70,17 @@ func run() error {
 		return err
 	}
 
+	redisPass, err := secrets.ReadFile(cfg.RedisPassFile)
+	if err != nil {
+		return err
+	}
+	rdb := redis.NewClient(&redis.Options{
+		Addr: cfg.RedisAddr, Username: cfg.RedisUser, Password: redisPass,
+		TLSConfig:   &tls.Config{MinVersion: tls.VersionTLS12},
+		ReadTimeout: 50 * time.Millisecond, WriteTimeout: 50 * time.Millisecond, // budget from the communication matrix
+	})
+	defer rdb.Close()
+
 	// JWKS is cached and refreshed in the background; the last good keys
 	// are kept if Keycloak is unreachable.
 	jwks, err := keyfunc.NewDefaultCtx(ctx, []string{cfg.OIDCJWKSURL})
@@ -88,6 +101,8 @@ func run() error {
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
+		RateLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: cfg.RateLimit, Window: cfg.RateWindow, Prefix: "rl:core-api:"},
+		CORS:        httpx.NewCORS(cfg.CORSOrigins),
 		Ready:       pool.Ping,
 	})
 	if err != nil {

@@ -20,8 +20,10 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
+	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
@@ -38,7 +40,14 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
 
-const issuer = "https://id.test/realms/loop"
+const (
+	issuer = "https://id.test/realms/loop"
+	// rateLimit is low enough for a test to exhaust, high enough for the
+	// heaviest single-user test.
+	rateLimit = 40
+	// portalOrigin is the one browser origin allowed by CORS in tests.
+	portalOrigin = "https://admin.loop.test"
+)
 
 var (
 	pool    *pgxpool.Pool
@@ -68,6 +77,22 @@ func run(m *testing.M) int {
 	if err := migrate.Up(ctx, dsn); err != nil {
 		panic(err)
 	}
+	rc, err := tcredis.Run(ctx, "redis:7-alpine")
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = rc.Terminate(ctx) }()
+	redisURL, err := rc.ConnectionString(ctx)
+	if err != nil {
+		panic(err)
+	}
+	ropts, err := redis.ParseURL(redisURL)
+	if err != nil {
+		panic(err)
+	}
+	rdb := redis.NewClient(ropts)
+	defer rdb.Close()
+
 	pool, err = db.Open(ctx, dsn)
 	if err != nil {
 		panic(err)
@@ -94,6 +119,8 @@ func run(m *testing.M) int {
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
+		RateLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: rateLimit, Window: time.Minute, Prefix: "rl:test:"},
+		CORS:        httpx.NewCORS([]string{portalOrigin}),
 		Ready:       pool.Ping,
 	})
 	if err != nil {
@@ -136,7 +163,7 @@ type user struct {
 	token string
 }
 
-type userOpt func(jwt.MapClaims)
+type userOpt = func(jwt.MapClaims)
 
 func withRoles(roles ...string) userOpt {
 	return func(c jwt.MapClaims) { c["realm_access"] = map[string]any{"roles": roles} }
