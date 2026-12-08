@@ -1,0 +1,9 @@
+{
+  "name": "loop-backend-tools",
+  "private": true,
+  "description": "Pinned Node tools for the backend contract workflow.",
+  "devDependencies": {
+    "@apiture/openapi-down-convert": "0.14.1",
+    "@stoplight/spectral-cli": "6.15.0"
+  }
+}

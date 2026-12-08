@@ -1,0 +1,29 @@
+-- name: InsertVideo :one
+INSERT INTO content.videos (id, creator_id, state, caption, content_type, size_bytes, object_key)
+VALUES (sqlc.arg(id), sqlc.arg(creator_id), 'awaiting_upload', sqlc.arg(caption), sqlc.arg(content_type), sqlc.arg(size_bytes), sqlc.arg(object_key))
+RETURNING *;
+
+-- name: GetVideo :one
+SELECT * FROM content.videos WHERE id = sqlc.arg(id);
+
+-- name: GetVideoForUpdate :one
+SELECT * FROM content.videos WHERE id = sqlc.arg(id) FOR UPDATE;
+
+-- name: MarkUploaded :one
+UPDATE content.videos SET state = 'uploaded', uploaded_at = now()
+WHERE id = sqlc.arg(id) AND state = 'awaiting_upload'
+RETURNING *;
+
+-- name: ListPublished :many
+SELECT * FROM content.videos
+WHERE state = 'published'
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (published_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY published_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: PublishVideo :one
+-- Used by the moderation gate (later sprint) and by tests.
+UPDATE content.videos SET state = 'published', published_at = sqlc.arg(published_at)
+WHERE id = sqlc.arg(id)
+RETURNING *;

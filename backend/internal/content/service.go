@@ -1,0 +1,202 @@
+// Package content owns videos: uploads, states and publishing. Other
+// modules use Service, never the content schema.
+package content
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/benjipro-bayou/loop-media/backend/internal/content/store"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+)
+
+// State is a video's lifecycle state.
+type State string
+
+// Video states.
+const (
+	StateAwaitingUpload State = "awaiting_upload"
+	StateUploaded       State = "uploaded"
+	StatePublished      State = "published"
+)
+
+// AllowedContentTypes are the upload types accepted.
+var AllowedContentTypes = map[string]bool{"video/mp4": true, "video/quicktime": true, "video/webm": true}
+
+// Video is the public view of a video.
+type Video struct {
+	ID          uuid.UUID
+	CreatorID   uuid.UUID
+	State       State
+	Caption     string
+	CreatedAt   time.Time
+	PublishedAt *time.Time
+}
+
+// UploadTicket is returned when an upload starts.
+type UploadTicket struct {
+	VideoID         uuid.UUID
+	UploadURL       string
+	RequiredHeaders map[string]string
+	ExpiresAt       time.Time
+}
+
+// StartUpload is the input to Service.StartUpload.
+type StartUpload struct {
+	ContentType string
+	SizeBytes   int64
+	Caption     string
+}
+
+// Service is the content module's public interface.
+type Service interface {
+	StartUpload(ctx context.Context, in StartUpload) (UploadTicket, error)
+	CompleteUpload(ctx context.Context, id uuid.UUID) (Video, error)
+	// Get returns a video the caller may see: published, or their own.
+	Get(ctx context.Context, id uuid.UUID) (Video, error)
+	ListPublished(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
+}
+
+// Config holds upload limits.
+type Config struct {
+	Bucket   string
+	MaxBytes int64
+	URLTTL   time.Duration
+}
+
+// New returns the PostgreSQL-backed service.
+func New(pool *pgxpool.Pool, objects storage.ObjectStore, cfg Config) Service {
+	return &service{pool: pool, q: store.New(pool), objects: objects, cfg: cfg}
+}
+
+type service struct {
+	pool    *pgxpool.Pool
+	q       *store.Queries
+	objects storage.ObjectStore
+	cfg     Config
+}
+
+func toVideo(v store.ContentVideo) Video {
+	return Video{ID: v.ID, CreatorID: v.CreatorID, State: State(v.State), Caption: v.Caption,
+		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt}
+}
+
+func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return UploadTicket{}, err
+	}
+	if !AllowedContentTypes[in.ContentType] {
+		return UploadTicket{}, httpx.Validation("", httpx.FieldError{Field: "content_type", Message: "is not an accepted video type"})
+	}
+	if in.SizeBytes < 1 || in.SizeBytes > s.cfg.MaxBytes {
+		return UploadTicket{}, httpx.Validation("", httpx.FieldError{Field: "size_bytes", Message: "is outside the allowed size"})
+	}
+	id := uuid.New()
+	key := "videos/" + id.String() + "/original"
+	put, err := s.objects.PresignPut(ctx, s.cfg.Bucket, key, in.ContentType, in.SizeBytes, s.cfg.URLTTL)
+	if err != nil {
+		return UploadTicket{}, err
+	}
+	if _, err := s.q.InsertVideo(ctx, store.InsertVideoParams{
+		ID: id, CreatorID: p.UserID, Caption: in.Caption, ContentType: in.ContentType,
+		SizeBytes: in.SizeBytes, ObjectKey: key,
+	}); err != nil {
+		return UploadTicket{}, err
+	}
+	return UploadTicket{VideoID: id, UploadURL: put.URL, RequiredHeaders: put.RequiredHeaders, ExpiresAt: put.ExpiresAt}, nil
+}
+
+func (s *service) CompleteUpload(ctx context.Context, id uuid.UUID) (Video, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return Video{}, err
+	}
+	var out Video
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		v, err := q.GetVideoForUpdate(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && v.CreatorID != p.UserID) {
+			return httpx.NotFound("")
+		}
+		if err != nil {
+			return err
+		}
+		if v.State != store.ContentVideoStateAwaitingUpload {
+			if v.State == store.ContentVideoStateUploaded {
+				out = toVideo(v) // repeated call: no second event
+				return nil
+			}
+			return httpx.Conflict("the upload is already being processed")
+		}
+		size, err := s.objects.Size(ctx, s.cfg.Bucket, v.ObjectKey)
+		if errors.Is(err, storage.ErrNotFound) {
+			return httpx.Conflict("the file has not been uploaded yet")
+		}
+		if err != nil {
+			return err
+		}
+		if size != v.SizeBytes {
+			return httpx.Conflict("the uploaded file size does not match the declared size")
+		}
+		v, err = q.MarkUploaded(ctx, id)
+		if err != nil {
+			return err
+		}
+		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoUploaded, Payload: map[string]any{
+			"video_id": v.ID, "creator_id": v.CreatorID, "object_key": v.ObjectKey, "content_type": v.ContentType,
+		}}); err != nil {
+			return err
+		}
+		out = toVideo(v)
+		return nil
+	})
+	return out, err
+}
+
+func (s *service) Get(ctx context.Context, id uuid.UUID) (Video, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return Video{}, err
+	}
+	v, err := s.q.GetVideo(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Video{}, httpx.NotFound("")
+	}
+	if err != nil {
+		return Video{}, err
+	}
+	if v.State != store.ContentVideoStatePublished && v.CreatorID != p.UserID {
+		return Video{}, httpx.NotFound("")
+	}
+	return toVideo(v), nil
+}
+
+func (s *service) ListPublished(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Video], error) {
+	if _, err := authz.FromContext(ctx); err != nil {
+		return httpx.Page[Video]{}, err
+	}
+	arg := store.ListPublishedParams{RowLimit: int32(limit + 1)}
+	if after != nil {
+		arg.AfterAt = &after.At
+		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.ListPublished(ctx, arg)
+	if err != nil {
+		return httpx.Page[Video]{}, err
+	}
+	vs := make([]Video, len(rows))
+	for i, r := range rows {
+		vs[i] = toVideo(r)
+	}
+	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} }), nil
+}

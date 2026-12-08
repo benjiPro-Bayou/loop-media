@@ -1,0 +1,1012 @@
+openapi: 3.1.0
+info:
+  title: Loop core API
+  version: 1.0.0-alpha.1
+  summary: Public and staff API served by core-api.
+  description: |
+    Source of truth for the core-api contract. Server stubs and the frontend
+    client are generated from this file (see backend/Makefile).
+
+    Conventions used by every operation:
+    - Errors are application/problem+json (RFC 9457).
+    - List endpoints use opaque cursor pagination (`cursor`, `limit`, `next_cursor`).
+    - Create and money-moving endpoints require an `Idempotency-Key` header.
+      The same key with the same body returns the first result; the same key
+      with a different body returns 422.
+    - Request bodies must be `application/json`; anything else returns 415.
+  contact:
+    name: Loop platform team
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://api.loop.example/v1
+    description: Placeholder host. The real host is set per environment.
+security:
+  - bearerAuth: []
+tags:
+  - name: users
+  - name: videos
+  - name: feed
+  - name: comments
+  - name: payouts
+  - name: connectors
+paths:
+  /users/me:
+    get:
+      operationId: getCurrentUser
+      tags: [users]
+      summary: Current user profile
+      description: Returns the profile of the caller. The profile is created on first call from the identity token.
+      responses:
+        "200":
+          description: The caller's profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              examples:
+                user:
+                  value:
+                    id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    handle: mei.l
+                    display_name: Mei L.
+                    created_at: "2026-12-08T10:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /videos/uploads:
+    post:
+      operationId: startVideoUpload
+      tags: [videos]
+      summary: Start an upload
+      description: Creates a video in state `awaiting_upload` and returns a presigned PUT URL. The size and content type are fixed in the URL.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartUploadRequest"
+            examples:
+              mp4:
+                value:
+                  content_type: video/mp4
+                  size_bytes: 48213504
+      responses:
+        "201":
+          description: Upload created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UploadTicket"
+              examples:
+                ticket:
+                  value:
+                    video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    upload_url: https://media.loop.example/quarantine/5d6f0a8e?X-Amz-Signature=abc
+                    upload_method: PUT
+                    required_headers:
+                      Content-Type: video/mp4
+                    expires_at: "2026-12-08T10:15:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /videos/{video_id}:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    get:
+      operationId: getVideo
+      tags: [videos]
+      summary: Get a video
+      description: Published videos are visible to every signed-in user. Unpublished videos are visible only to their creator.
+      responses:
+        "200":
+          description: The video.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+              examples:
+                published:
+                  $ref: "#/components/examples/PublishedVideo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /videos/{video_id}/complete:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    post:
+      operationId: completeVideoUpload
+      tags: [videos]
+      summary: Confirm an upload
+      description: Checks that the object exists and its size matches, then moves the video to `uploaded` and emits `video.uploaded` through the outbox. Calling it again on an uploaded video returns the video unchanged.
+      responses:
+        "202":
+          description: Upload confirmed; processing starts asynchronously.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+              examples:
+                uploaded:
+                  value:
+                    id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    state: uploaded
+                    caption: ""
+                    created_at: "2026-12-08T10:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /feed:
+    get:
+      operationId: getFeed
+      tags: [feed]
+      summary: Feed of published videos
+      description: Newest published videos first. Ranking is added by feed-service in a later sprint; the contract does not change.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of the feed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        state: published
+                        caption: First loop
+                        created_at: "2026-12-08T10:00:00Z"
+                        published_at: "2026-12-08T10:05:00Z"
+                    next_cursor: eyJ0IjoiMjAyNi0xMi0wOFQxMDowNTowMFoiLCJpZCI6IjVkNmYifQ
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /videos/{video_id}/comments:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    get:
+      operationId: listComments
+      tags: [comments]
+      summary: List comments on a video
+      description: Oldest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of comments.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                        video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        body: Love this
+                        created_at: "2026-12-08T10:06:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createComment
+      tags: [comments]
+      summary: Add a comment
+      description: Only published videos accept comments. Emits `comment.created` through the outbox.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCommentRequest"
+            examples:
+              comment:
+                value:
+                  body: Love this
+      responses:
+        "201":
+          description: Comment created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+              examples:
+                created:
+                  value:
+                    id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    body: Love this
+                    created_at: "2026-12-08T10:06:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /payouts:
+    post:
+      operationId: requestPayout
+      tags: [payouts]
+      summary: Request a payout
+      description: |
+        Finance role and step-up MFA required. Writes balanced pending ledger
+        entries and a payout in `pending_approval` in one transaction. Nothing
+        is sent to a bank until a different finance user approves it.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PayoutRequest"
+            examples:
+              payout:
+                value:
+                  payee_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                  amount:
+                    currency: USD
+                    minor_units: 128460
+                  reference: Weekly creator payout
+      responses:
+        "201":
+          description: Payout created, awaiting approval.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payout"
+              examples:
+                pending:
+                  $ref: "#/components/examples/PendingPayout"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /payouts/{payout_id}/approve:
+    parameters:
+      - name: payout_id
+        in: path
+        required: true
+        description: Payout ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: approvePayout
+      tags: [payouts]
+      summary: Approve a payout (checker)
+      description: Finance role and step-up MFA required. The approver must differ from the requester. Emits `payout.approved` through the outbox.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Payout approved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payout"
+              examples:
+                approved:
+                  value:
+                    id: 2f4e6a8c-0b1d-4e3f-a5b7-c9d1e3f5a7b9
+                    payee_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    amount:
+                      currency: USD
+                      minor_units: 128460
+                    reference: Weekly creator payout
+                    status: approved
+                    requested_by: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+                    approved_by: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+                    created_at: "2026-12-08T10:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/connectors:
+    get:
+      operationId: listConnectors
+      tags: [connectors]
+      summary: List connector instances
+      description: Admin role required.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of connectors.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectorPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 3e5c7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1b
+                        name: Bank A payouts
+                        kind: bank
+                        active_version: null
+                        created_at: "2026-12-08T09:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createConnector
+      tags: [connectors]
+      summary: Create a connector instance
+      description: Admin role required. The instance has no active version until a draft is approved.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateConnectorRequest"
+            examples:
+              bank:
+                value:
+                  name: Bank A payouts
+                  kind: bank
+      responses:
+        "201":
+          description: Connector created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connector"
+              examples:
+                created:
+                  value:
+                    id: 3e5c7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1b
+                    name: Bank A payouts
+                    kind: bank
+                    active_version: null
+                    created_at: "2026-12-08T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/connectors/{connector_id}/versions:
+    parameters:
+      - name: connector_id
+        in: path
+        required: true
+        description: Connector ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: createConnectorVersion
+      tags: [connectors]
+      summary: Save a draft connector version
+      description: Admin role required. Secrets are Vault references only and are never stored as values.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectorVersionRequest"
+            examples:
+              draft:
+                value:
+                  base_url: https://sandbox.bank-a.example/api
+                  settings:
+                    timeout_seconds: 20
+                  secret_refs:
+                    oauth_client: vault:kv/connectors/bank-a#client_secret
+      responses:
+        "201":
+          description: Draft version saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectorVersion"
+              examples:
+                draft:
+                  value:
+                    id: 6b8d0f2a-4c6e-4a1b-9d3f-5a7c9e1b3d5f
+                    connector_id: 3e5c7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1b
+                    number: 1
+                    state: draft
+                    base_url: https://sandbox.bank-a.example/api
+                    settings:
+                      timeout_seconds: 20
+                    secret_refs:
+                      oauth_client: vault:kv/connectors/bank-a#client_secret
+                    created_by: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+                    created_at: "2026-12-08T09:10:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        default:
+          $ref: "#/components/responses/Error"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Keycloak access token, validated against cached JWKS.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated UUID. Same key and same body return the first result.
+      schema:
+        type: string
+        format: uuid
+      example: 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor from a previous page's `next_cursor`.
+      schema:
+        type: string
+        maxLength: 512
+        pattern: "^[A-Za-z0-9_-]+$"
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    VideoId:
+      name: video_id
+      in: path
+      required: true
+      description: Video ID.
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          examples: ["https://loop.example/problems/validation"]
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 100
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          description: Request ID of the failing request.
+        errors:
+          type: array
+          description: Field-level validation errors.
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    User:
+      type: object
+      required: [id, handle, display_name, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        handle:
+          type: string
+        display_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    StartUploadRequest:
+      type: object
+      additionalProperties: false
+      required: [content_type, size_bytes]
+      properties:
+        content_type:
+          type: string
+          enum: [video/mp4, video/quicktime, video/webm]
+        size_bytes:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Exact size of the file. The upper limit is set per environment.
+        caption:
+          type: string
+          maxLength: 2200
+
+    UploadTicket:
+      type: object
+      required: [video_id, upload_url, upload_method, required_headers, expires_at]
+      properties:
+        video_id:
+          type: string
+          format: uuid
+        upload_url:
+          type: string
+          format: uri
+        upload_method:
+          type: string
+          enum: [PUT]
+        required_headers:
+          type: object
+          additionalProperties:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
+
+    VideoState:
+      type: string
+      enum: [awaiting_upload, uploaded, processing, published, rejected, removed]
+
+    Video:
+      type: object
+      required: [id, creator_id, state, caption, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        creator_id:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/VideoState"
+        caption:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        published_at:
+          type: string
+          format: date-time
+
+    VideoPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Video"
+        next_cursor:
+          type: [string, "null"]
+
+    CreateCommentRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    Comment:
+      type: object
+      required: [id, video_id, author_id, body, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        video_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        body:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    CommentPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Comment"
+        next_cursor:
+          type: [string, "null"]
+
+    Money:
+      type: object
+      additionalProperties: false
+      required: [currency, minor_units]
+      properties:
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+          description: ISO 4217 code.
+        minor_units:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Amount in the currency's minor unit (cents for USD).
+
+    PayoutRequest:
+      type: object
+      additionalProperties: false
+      required: [payee_id, amount, reference]
+      properties:
+        payee_id:
+          type: string
+          format: uuid
+        amount:
+          $ref: "#/components/schemas/Money"
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 140
+
+    PayoutStatus:
+      type: string
+      enum: [pending_approval, approved, sent, settled, failed]
+
+    Payout:
+      type: object
+      required: [id, payee_id, amount, reference, status, requested_by, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        payee_id:
+          type: string
+          format: uuid
+        amount:
+          $ref: "#/components/schemas/Money"
+        reference:
+          type: string
+        status:
+          $ref: "#/components/schemas/PayoutStatus"
+        requested_by:
+          type: string
+          format: uuid
+        approved_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+
+    ConnectorKind:
+      type: string
+      enum: [bank, mobile_money, sms, kyc]
+
+    CreateConnectorRequest:
+      type: object
+      additionalProperties: false
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        kind:
+          $ref: "#/components/schemas/ConnectorKind"
+
+    Connector:
+      type: object
+      required: [id, name, kind, active_version, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ConnectorKind"
+        active_version:
+          type: [integer, "null"]
+        created_at:
+          type: string
+          format: date-time
+
+    ConnectorPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Connector"
+        next_cursor:
+          type: [string, "null"]
+
+    ConnectorVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [base_url, settings, secret_refs]
+      properties:
+        base_url:
+          type: string
+          format: uri
+          pattern: "^https://"
+          maxLength: 2048
+        settings:
+          type: object
+          description: Non-secret settings. Keys that look like secrets are rejected.
+          maxProperties: 50
+          additionalProperties:
+            oneOf:
+              - type: string
+                maxLength: 1024
+              - type: number
+              - type: boolean
+        secret_refs:
+          type: object
+          description: Vault references only, in the form vault:<path>#<key>.
+          maxProperties: 20
+          additionalProperties:
+            type: string
+            pattern: "^vault:[a-z0-9/_-]+#[a-z0-9_]+$"
+
+    ConnectorVersion:
+      type: object
+      required: [id, connector_id, number, state, base_url, settings, secret_refs, created_by, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        connector_id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        state:
+          type: string
+          enum: [draft, submitted, approved, active, retired]
+        base_url:
+          type: string
+        settings:
+          type: object
+          additionalProperties: true
+        secret_refs:
+          type: object
+          additionalProperties:
+            type: string
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+
+  examples:
+    PublishedVideo:
+      value:
+        id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        state: published
+        caption: First loop
+        created_at: "2026-12-08T10:00:00Z"
+        published_at: "2026-12-08T10:05:00Z"
+    PendingPayout:
+      value:
+        id: 2f4e6a8c-0b1d-4e3f-a5b7-c9d1e3f5a7b9
+        payee_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        amount:
+          currency: USD
+          minor_units: 128460
+        reference: Weekly creator payout
+        status: pending_approval
+        requested_by: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+        created_at: "2026-12-08T10:00:00Z"
+
+  responses:
+    BadRequest:
+      description: The request is malformed or fails validation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://loop.example/problems/validation
+            title: Request validation failed
+            status: 400
+            instance: req_01HZX
+            errors:
+              - field: size_bytes
+                message: must be at least 1
+    Unauthorized:
+      description: Missing or invalid access token.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://loop.example/problems/unauthorized
+            title: Authentication required
+            status: 401
+            instance: req_01HZX
+    Forbidden:
+      description: The caller lacks the role, MFA level or relationship required.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://loop.example/problems/forbidden
+            title: Forbidden
+            status: 403
+            instance: req_01HZX
+    NotFound:
+      description: The resource does not exist or is not visible to the caller.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://loop.example/problems/not-found
+            title: Not found
+            status: 404
+            instance: req_01HZX
+    Conflict:
+      description: The resource is in a state that does not allow this action, or a request with the same Idempotency-Key is still in progress.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://loop.example/problems/conflict
+            title: Conflict
+            status: 409
+            instance: req_01HZX
+    UnsupportedMediaType:
+      description: The request body is not application/json.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://loop.example/problems/unsupported-media-type
+            title: Unsupported media type
+            status: 415
+            instance: req_01HZX
+    Unprocessable:
+      description: The request is valid but cannot be processed, for example an Idempotency-Key reused with a different body, or insufficient balance.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: https://loop.example/problems/idempotency-key-reused
+            title: Idempotency-Key reused with a different request
+            status: 422
+            instance: req_01HZX
+    Error:
+      description: Unexpected error.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            instance: req_01HZX
