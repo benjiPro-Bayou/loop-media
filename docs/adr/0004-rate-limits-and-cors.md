@@ -1,6 +1,6 @@
 # ADR 0004: Per-user rate limits in Redis, CORS allowlist per portal
 
-- Status: Accepted for Gate D; limits to be tuned with the load test (sprint S12)
+- Status: Accepted. The product owner approved 300 requests a minute per user on 8 December 2026; revisit after the load test (sprint S12)
 
 ## Context
 
@@ -12,9 +12,9 @@ gives the limit values.
 ## Decision
 
 - core-api counts requests per user in a fixed window in Redis, shared by all
-  replicas. Defaults: 300 requests a minute (`LOOP_RATE_LIMIT`,
-  `LOOP_RATE_WINDOW`). These are placeholders until the SLO targets (OQ-01)
-  are set.
+  replicas. The approved limit is 300 requests a minute per user, the
+  default of `LOOP_RATE_LIMIT` and `LOOP_RATE_WINDOW`. Operators change it
+  through config, not code.
 - Requests that fail authentication carry no RateLimit headers from core-api,
   because there is no user to count against; the edge per-IP limit covers
   them. `/healthz` and `/readyz` are not limited.
