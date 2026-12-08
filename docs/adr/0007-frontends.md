@@ -1,6 +1,6 @@
 # ADR 0007: Frontends on one generated client, screens the API supports
 
-- Status: Proposed (Gate G, 8 December 2026)
+- Status: Accepted (Gate G, 8 December 2026; merged in PR 5 at the product owner's request)
 
 ## Context
 

@@ -4,8 +4,10 @@ On-premises short-video social platform. Go backend, React and React Native
 frontends, PostgreSQL, Redis, NATS JetStream, MinIO, OpenSearch, Keycloak and
 Vault, run in Docker and Kubernetes (RKE2).
 
-The work is delivered in gates (A to I). Decisions so far are in
-[docs/adr](docs/adr).
+The work is delivered in gates (A to I). Start with the handover index in
+[docs/README.md](docs/README.md): architecture, API, security, deployment,
+runbooks, backup and restore, manuals, test reports and the close report.
+Decisions are in [docs/adr](docs/adr/README.md).
 
 ## Layout
 
@@ -77,7 +79,9 @@ curl -s http://localhost:8080/auth/realms/loop/protocol/openid-connect/token \
 ```
 
 `docker compose -f compose.dev.yml down` keeps data; add `-v` to start again
-from nothing. How the stack is put together: [ADR 0006](docs/adr/0006-development-stack.md).
+from nothing. Back up and restore PostgreSQL and MinIO with
+`bash infra/compose/backup.sh` and `bash infra/compose/restore.sh <dir>`
+([guide](docs/backup-and-restore.md)). How the stack is put together: [ADR 0006](docs/adr/0006-development-stack.md).
 
 Access tokens live 10 minutes and refresh tokens rotate on every use. Staff
 actions (payouts, connectors) go to a hash-chained audit log; check the chain

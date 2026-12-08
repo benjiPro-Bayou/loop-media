@@ -1,6 +1,6 @@
 # ADR 0005: Staff-only API docs, house Spectral rules, Schemathesis in CI
 
-- Status: Proposed (Gate E, 8 December 2026)
+- Status: Accepted (Gate E, 8 December 2026; merged in PR 3 at the product owner's request)
 
 ## Context
 
