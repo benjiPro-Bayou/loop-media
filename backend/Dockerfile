@@ -24,6 +24,17 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     go build -ldflags="-s -w" -o /out/core-api ./cmd/core-api && \
     go build -ldflags="-s -w" -o /out/migrate ./cmd/migrate
 
+# Development-only seeding tool (infra/compose/seed.sh). Built in its own
+# stage so the core-api and migrate images never contain it.
+FROM build AS build-dev-seed
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go build -ldflags="-s -w" -o /out/dev-seed ./cmd/dev-seed
+
+FROM ${RUNTIME_IMAGE} AS dev-seed
+COPY --from=build-dev-seed /out/dev-seed /dev-seed
+USER 65532:65532
+ENTRYPOINT ["/dev-seed"]
+
 FROM ${RUNTIME_IMAGE} AS migrate
 COPY --from=build /out/migrate /migrate
 USER 65532:65532

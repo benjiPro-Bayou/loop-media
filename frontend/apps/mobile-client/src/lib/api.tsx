@@ -1,7 +1,7 @@
 import { createLoopClient, unwrap, type LoopClient, type Schemas } from "@loop/api-client";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "./auth";
-import { config } from "./config";
+import { useServer } from "./server";
 
 interface ApiState {
   api: LoopClient;
@@ -12,7 +12,11 @@ const Ctx = createContext<ApiState | null>(null);
 /** The generated core-api client, authenticated with the current user's token. */
 export function ApiProvider({ children }: { children: ReactNode }) {
   const { accessToken, signedIn } = useAuth();
-  const api = useMemo(() => createLoopClient({ baseUrl: config.apiBaseUrl, getAccessToken: accessToken }), [accessToken]);
+  const { server } = useServer();
+  const api = useMemo(
+    () => createLoopClient({ baseUrl: server.apiBaseUrl, getAccessToken: accessToken }),
+    [server.apiBaseUrl, accessToken],
+  );
   const [me, setMe] = useState<Schemas["User"] | null>(null);
   useEffect(() => {
     if (!signedIn) return setMe(null);

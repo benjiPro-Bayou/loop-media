@@ -74,3 +74,49 @@
 .phone-screen { position: relative; width: 100%; height: 100%; border-radius: 28px; }
 .phone-caption { position: absolute; left: 12px; right: 12px; bottom: 16px; text-align: left; font-family: var(--lp-font-ui); text-transform: none;
   letter-spacing: 0; font-size: 11px; color: var(--lp-text); }
+
+/* Smaller screens. The design is drawn for a 1440px desktop; these rules
+   keep the same parts and order and only change how they are arranged.
+   Tablet (1100px and below): the sidebar becomes a 72px icon rail, the
+   video page stacks its panel under the player, and the upload studio
+   puts the preview under the form.
+   Phone (640px and below): the sidebar becomes a bottom tab bar, the feed
+   card fills the width with its actions over the video, and the Upload
+   button in the top bar shows its icon only. */
+@media (max-width: 1100px) {
+  .web-shell { grid-template-columns: 72px 1fr; }
+  .web-side { padding: 20px 10px; align-items: center; }
+  .web-nav { padding: 10px; }
+  .web-nav > span:not(.lp-icon) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .video-page { grid-template-columns: minmax(0, 1fr); }
+  .video-panel, .creator-card, .copy-link { min-width: 0; }
+  .creator-card p { overflow-wrap: anywhere; }
+  .video-large { height: min(70vh, calc(100vh - 48px)); }
+  .video-panel { border-left: 0; border-top: 1px solid var(--lp-line); min-height: 0; }
+  .studio { grid-template-columns: minmax(0, 1fr); padding: 24px; }
+  .studio-preview { justify-self: center; }
+}
+@media (max-width: 640px) {
+  .web-shell { grid-template-columns: 1fr; grid-template-rows: 56px 1fr 60px; min-height: 100dvh; }
+  .web-top { padding: 0 16px; }
+  .web-top-right { gap: 12px; }
+  .web-upload-btn { width: 40px; padding: 0; justify-content: center; font-size: 0; }
+  .web-upload-btn .lp-icon { font-size: 22px; }
+  .web-side { position: fixed; left: 0; right: 0; bottom: 0; height: 60px; z-index: 10; flex-direction: row; justify-content: space-around;
+    padding: 0 0 env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--lp-line); background: var(--lp-bg); }
+  .web-main { grid-row: 2; }
+  .feed { padding: 10px 10px 72px; gap: 10px; }
+  .feed-stage { grid-template-columns: 1fr; width: 100%; }
+  .feed-card { width: 100%; height: calc(100dvh - 56px - 60px - 64px); }
+  .feed-actions { position: absolute; right: 10px; bottom: 96px; padding: 0; }
+  .feed-nav { right: 14px; top: 76px; transform: none; flex-direction: row; }
+  .caption-block { padding-right: 76px; }
+  .video-stage { padding: 12px; }
+  .video-large { height: 56vh; width: auto; max-width: 100%; }
+  .video-panel { padding: 16px 16px 0; }
+  .studio { padding: 16px 16px 84px; gap: 24px; }
+  .studio-actions { flex-wrap: wrap; }
+  .studio-actions .lp-btn { flex: 1; }
+  .studio-actions .lp-btn[data-variant="primary"] { width: auto; }
+  .phone { width: 240px; height: 494px; }
+}

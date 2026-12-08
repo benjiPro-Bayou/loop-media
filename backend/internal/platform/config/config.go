@@ -13,6 +13,7 @@ import (
 // CoreAPI is core-api's configuration.
 type CoreAPI struct {
 	HTTPAddr        string
+	MetricsAddr     string // Prometheus /metrics, private network only
 	DBDSNFile       string
 	OIDCIssuer      string
 	OIDCAudience    string
@@ -51,6 +52,7 @@ func LoadCoreAPI() (CoreAPI, error) {
 	var err error
 	c := CoreAPI{
 		HTTPAddr:        envOr("LOOP_HTTP_ADDR", ":8080"),
+		MetricsAddr:     envOr("LOOP_METRICS_ADDR", ":9090"),
 		DBDSNFile:       req("LOOP_DB_DSN_FILE"),
 		OIDCIssuer:      req("LOOP_OIDC_ISSUER"),
 		OIDCAudience:    envOr("LOOP_OIDC_AUDIENCE", "core-api"),

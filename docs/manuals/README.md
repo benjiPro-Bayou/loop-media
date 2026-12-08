@@ -7,6 +7,7 @@ Audience: support and operations. One manual per portal that exists today.
 | Creators and viewers (web and mobile) | [creators.md](creators.md) | Feed, video page with comments, upload |
 | Finance staff | [finance.md](finance.md) | Payout requests and approvals |
 | Administrators | [admin.md](admin.md) | Connectors |
+| Testers | [testers.md](testers.md) | Test APK of the mobile app, sample data, phone and tablet checks |
 | Moderators | | Not built: moderation arrives with the media pipeline |
 | Help desk | | Not built: help desk portal (T-014) |
 | Business (ads) | | Not built: business portal (T-014) |

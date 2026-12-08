@@ -54,6 +54,7 @@ MinIO, mc and oauth2-proxy from source and takes a few minutes.
 ```sh
 docker compose -f compose.dev.yml up -d --build --wait
 bash infra/compose/smoke-test.sh      # optional end-to-end check
+bash infra/compose/seed.sh             # optional sample data (creators, videos, payouts)
 ```
 
 | URL | What |

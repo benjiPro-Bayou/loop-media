@@ -2,21 +2,26 @@
 
 One runbook per alert: symptoms, checks, fix, escalation.
 
-There is no monitoring or alerting stack yet (checklist item "Traces show
-one request across gateway, service and database"; `infra/observability`
-is empty). Until there is, each runbook is triggered by the signal named in
-its "Signal" line: a failing container health check, the smoke test, or
-`core-api audit-verify`. When alerting is added, give each alert the name
-in the first column and link it here.
+Prometheus (in the Compose stack, no host port) scrapes core-api's private
+metrics listener and evaluates the rules in
+`infra/observability/prometheus/alerts.yml`; each rule's `runbook`
+annotation points here. The rules have unit tests
+(`bash infra/observability/test-alerts.sh`, also in CI). Alert routing
+(Alertmanager to a pager or chat) is not set up yet: see open question
+OQ-I1. Until it is, check firing alerts with
+`$DC exec prometheus /bin/promtool query instant http://localhost:9090 ALERTS`.
 
-| Alert name (planned) | Signal today | Runbook |
+| Alert | Fires when | Runbook |
 | --- | --- | --- |
-| `CoreAPINotReady` | core-api health check fails; gateway returns 502 | [core-api-not-ready.md](core-api-not-ready.md) |
-| `SecretsNotRendered` | vault-agent unhealthy; services stuck in "created" | [vault-sealed-or-secrets-missing.md](vault-sealed-or-secrets-missing.md) |
-| `AuditChainBroken` | `core-api audit-verify` exits 1 | [audit-chain-broken.md](audit-chain-broken.md) |
-| `LedgerUnbalanced` | Balance query returns rows; payout requests fail with 500 | [ledger-unbalanced.md](ledger-unbalanced.md) |
-| `SignInFailing` | Users cannot sign in; 401 on every API call | [sign-in-failing.md](sign-in-failing.md) |
-| `UploadsFailing` | Upload start or complete fails; presigned PUT errors | [uploads-failing.md](uploads-failing.md) |
+| `CoreAPINotReady` | core-api cannot be scraped for 2 minutes | [core-api-not-ready.md](core-api-not-ready.md) |
+| `CoreAPIHighErrorRate` | more than 5% of requests return 5xx for 5 minutes | [core-api-not-ready.md](core-api-not-ready.md) |
+| `CoreAPIHighLatency` | p95 latency above 500 ms for 10 minutes | [core-api-not-ready.md](core-api-not-ready.md) |
+| `SignInFailing` | more than half of API calls are 401 for 5 minutes | [sign-in-failing.md](sign-in-failing.md) |
+| `UploadsFailing` | upload start or complete fails with 5xx for 10 minutes | [uploads-failing.md](uploads-failing.md) |
+| `AuditChainBroken` | the 5-minute audit verification finds a broken chain | [audit-chain-broken.md](audit-chain-broken.md) |
+| `AuditChainNotVerified` | no successful audit verification for 30 minutes | [audit-chain-broken.md](audit-chain-broken.md) |
+| `LedgerUnbalanced` | any journal entry does not sum to zero | [ledger-unbalanced.md](ledger-unbalanced.md) |
+| (no alert yet) | vault-agent unhealthy; services stuck in "created" | [vault-sealed-or-secrets-missing.md](vault-sealed-or-secrets-missing.md) |
 
 All commands assume the repository root and
 `DC="docker compose -f compose.dev.yml"`.

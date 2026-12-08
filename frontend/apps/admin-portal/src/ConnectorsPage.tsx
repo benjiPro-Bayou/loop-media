@@ -70,7 +70,7 @@ export function ConnectorsPage() {
       }
     >
       {error ? <OpsNotice>Could not load connectors: {error}</OpsNotice> : null}
-      <div className="op-grid" style={{ gridTemplateColumns: panel ? "1fr 380px" : "1fr", alignItems: "start" }}>
+      <div className={panel ? "op-grid op-split op-split-wide" : "op-grid"}>
         <section className="op-card" aria-labelledby="list-h">
           <div className="op-row" style={{ padding: "12px 16px", justifyContent: "space-between" }}>
             <h2 id="list-h" className="op-h2">

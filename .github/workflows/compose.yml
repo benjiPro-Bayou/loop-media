@@ -2,7 +2,8 @@ name: compose
 
 # Builds every image, starts the whole development stack with one
 # docker compose command, runs the smoke test and the browser end-to-end
-# tests of the web client, mobile app (web build) and staff portals.
+# tests of the web client, mobile app (web build) and staff portals, then
+# the OWASP ZAP API scan, the k6 load test and the restore drills.
 on:
   pull_request:
     paths: ["compose.dev.yml", "infra/**", "backend/**", "frontend/**", ".github/workflows/compose.yml"]
@@ -16,16 +17,22 @@ permissions:
 jobs:
   stack:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
+      - name: Alert rules and Prometheus config (promtool)
+        run: bash infra/observability/test-alerts.sh
       - name: Build images
         run: docker compose -f compose.dev.yml build
       - name: Start the stack (one command)
         run: docker compose -f compose.dev.yml up -d --wait --wait-timeout 600
       - name: Smoke test
         run: bash infra/compose/smoke-test.sh
+      - name: Seed sample data (twice: the second run must do nothing)
+        run: |
+          bash infra/compose/seed.sh
+          bash infra/compose/seed.sh | grep -q "already seeded"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -53,6 +60,18 @@ jobs:
           name: playwright-results
           path: frontend/apps/*/test-results
           retention-days: 7
+      - name: DAST (OWASP ZAP API scan, signed in)
+        run: bash security/scan/zap-api-scan.sh
+      - name: Load test (k6, proposed SLO thresholds)
+        run: LOOP_DURATION=30s bash infra/compose/load-test.sh
+      - name: ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: backups/zap/zap-report.html
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Restart without wiping volumes, then smoke test again
         run: |
           docker compose -f compose.dev.yml down
@@ -64,3 +83,7 @@ jobs:
       - name: Stop
         if: always()
         run: docker compose -f compose.dev.yml down -v
+      - name: Restore drill (lose PostgreSQL and MinIO, restore from backup)
+        run: bash infra/compose/restore-drill.sh
+      - name: Restore drill (lose Vault and Keycloak, restore from encrypted backup)
+        run: bash infra/compose/secrets-drill.sh

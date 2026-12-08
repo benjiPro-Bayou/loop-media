@@ -35,6 +35,8 @@ type RouterDeps struct {
 	Docs apidocs.Policy
 	// Ready reports whether dependencies (database) are reachable.
 	Ready func(context.Context) error
+	// Observe, when set, wraps every request (Prometheus metrics).
+	Observe func(http.Handler) http.Handler
 }
 
 // NewRouter builds core-api's HTTP handler.
@@ -51,6 +53,9 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 	}
 
 	r := chi.NewRouter()
+	if d.Observe != nil {
+		r.Use(d.Observe)
+	}
 	r.Use(httpx.RequestIDMiddleware, httpx.SecurityHeadersMiddleware, recoverer, d.CORS.Middleware)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	r.Get("/readyz", func(w http.ResponseWriter, req *http.Request) {

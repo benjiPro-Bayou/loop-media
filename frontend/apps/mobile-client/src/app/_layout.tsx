@@ -7,6 +7,7 @@ import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ApiProvider } from "../lib/api";
 import { AuthProvider } from "../lib/auth";
+import { ServerProvider } from "../lib/server";
 import { color } from "../lib/theme";
 
 export default function RootLayout() {
@@ -14,14 +15,22 @@ export default function RootLayout() {
   if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: color.bg }} />;
   return (
     <SafeAreaProvider>
-      <AuthProvider>
-        <ApiProvider>
-          <StatusBar style="light" />
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: "fade" }}>
-            <Stack.Screen name="post" options={{ animation: "slide_from_bottom" }} />
-          </Stack>
-        </ApiProvider>
-      </AuthProvider>
+      <ServerProvider>
+        <AuthProvider>
+          <ApiProvider>
+            <StatusBar style="light" />
+            {/* Phones use the full screen. Tablets and desktop browsers show
+                the app as a centred phone-width column, like the design. */}
+            <View style={{ flex: 1, backgroundColor: color.bg }}>
+              <View style={{ flex: 1, width: "100%", maxWidth: 520, alignSelf: "center" }}>
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: "fade" }}>
+                  <Stack.Screen name="post" options={{ animation: "slide_from_bottom" }} />
+                </Stack>
+              </View>
+            </View>
+          </ApiProvider>
+        </AuthProvider>
+      </ServerProvider>
     </SafeAreaProvider>
   );
 }

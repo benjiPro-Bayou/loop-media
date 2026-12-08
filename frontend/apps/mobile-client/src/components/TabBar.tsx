@@ -11,8 +11,8 @@ export function TabBar() {
   const insets = useSafeAreaInsets();
   const home = path === "/feed";
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]} accessibilityRole="tablist">
-      <Pressable accessibilityRole="tab" accessibilityState={{ selected: home }} accessibilityLabel="Home" style={styles.tab} onPress={() => router.replace("/feed")}>
+    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]} accessibilityLabel="Main">
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: home }} accessibilityLabel="Home" style={styles.tab} onPress={() => router.replace("/feed")}>
         <Icon name="home" tint={home ? color.text : color.muted} />
         <Text style={[styles.label, { color: home ? color.text : color.muted }]}>Home</Text>
       </Pressable>

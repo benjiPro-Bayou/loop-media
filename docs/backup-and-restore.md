@@ -26,19 +26,18 @@ and `manifest.txt` (row counts, object count and the audit chain head).
 It fails if any object was not copied. The folder is created with owner-only
 permissions; copy it off the host.
 
-Vault and Keycloak, with the stack stopped:
+Vault and Keycloak, encrypted, with their own passphrase file:
 
 ```sh
-docker compose -f compose.dev.yml stop vault keycloak
-for v in vault-data vault-init keycloak-data; do
-  docker run --rm -v loop_$v:/v:ro -v "$PWD/secrets-backup:/b" alpine \
-    tar czf /b/$v.tgz -C /v .
-done
-docker compose -f compose.dev.yml up -d --wait
+LOOP_BACKUP_PASSPHRASE_FILE=~/loop-backup.pass bash infra/compose/backup-secrets.sh
 ```
 
-`vault-init.tgz` holds the unseal key and root token in clear text: store
-it encrypted and separately from the data backups.
+It stops Vault and Keycloak for a consistent copy, writes
+`vault-data`, `vault-init` and `keycloak-data` archives encrypted with
+AES-256 (openssl, PBKDF2, 600,000 iterations) to `secrets-backup/<time>/`,
+and starts the stack again. `vault-init` holds the unseal key and root
+token: keep these archives apart from the data backups and the passphrase
+apart from both.
 
 ## Restore
 
@@ -57,9 +56,15 @@ buckets and the core-api user, copies the objects back, starts everything
 else, then checks the audit chain and compares row counts and the audit
 head with the manifest.
 
-To restore Vault or Keycloak volumes: stop the stack, empty the volume,
-untar the archive into it with the same `docker run` pattern (`tar xzf`),
-start the stack.
+To restore Vault and Keycloak:
+`LOOP_BACKUP_PASSPHRASE_FILE=... bash infra/compose/restore-secrets.sh secrets-backup/<folder>`.
+It checks every archive decrypts before replacing anything.
+
+Drill for both (`bash infra/compose/secrets-drill.sh`), run 8 December 2026:
+backup, delete the three volumes, restore. The secrets (compared by hash),
+the realm signing keys and the issuer were unchanged and the smoke test
+passed; **RTO 93 s**. A full drill of data and secrets together is
+`restore-drill.sh` followed by `secrets-drill.sh`.
 
 ## Drill, 8 December 2026
 
