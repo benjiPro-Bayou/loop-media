@@ -24,12 +24,17 @@ type RouterDeps struct {
 	Services    Services
 	Verifier    authz.Verifier
 	Idempotency httpx.IdempotencyStore
+	RateLimiter httpx.RateLimiter
+	CORS        httpx.CORS
 	// Ready reports whether dependencies (database) are reachable.
 	Ready func(context.Context) error
 }
 
-// NewRouter builds core-api's HTTP handler. Middleware order on /v1:
-// request ID, panic recovery, JSON-only bodies, authentication, OpenAPI
+// NewRouter builds core-api's HTTP handler.
+//
+// Every route: request ID, security headers, panic recovery, CORS (so
+// preflights are answered before authentication).
+// /v1 adds: JSON-only bodies, authentication, per-user rate limit, OpenAPI
 // request validation, idempotency, then the generated strict handler.
 func NewRouter(d RouterDeps) (http.Handler, error) {
 	spec, err := GetSwagger()
@@ -38,11 +43,12 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 	}
 
 	r := chi.NewRouter()
-	r.Use(httpx.RequestIDMiddleware, recoverer)
+	r.Use(httpx.RequestIDMiddleware, httpx.SecurityHeadersMiddleware, recoverer, d.CORS.Middleware)
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	r.Get("/readyz", func(w http.ResponseWriter, req *http.Request) {
 		if d.Ready != nil {
 			if err := d.Ready(req.Context()); err != nil {
+				w.Header().Set("Retry-After", "5")
 				httpx.WriteProblem(w, req, &httpx.Problem{Type: "about:blank", Title: "Not ready", Status: http.StatusServiceUnavailable})
 				return
 			}
@@ -61,6 +67,7 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 		v1.Use(
 			httpx.JSONBodyMiddleware(httpx.DefaultMaxBodyBytes),
 			authz.Middleware(d.Verifier),
+			httpx.RateLimitMiddleware(d.RateLimiter, authz.Scope),
 			requestValidator(spec),
 			httpx.IdempotencyMiddleware(d.Idempotency, authz.Scope),
 		)
