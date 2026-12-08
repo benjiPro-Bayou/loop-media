@@ -12,11 +12,22 @@ status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 secret() { "${COMPOSE[@]}" exec -T vault-agent cat "/secrets/$1"; }
 
 # 1. Sign in as the development creator (password from Vault).
-token=$(curl -sf "$BASE/auth/realms/loop/protocol/openid-connect/token" \
-  -d grant_type=password -d client_id=loop-dev-cli -d username=creator \
-  --data-urlencode "password=$(secret keycloak-init/creator-password)" | jq -r .access_token)
+TOKEN_URL="$BASE/auth/realms/loop/protocol/openid-connect/token"
+signin=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=loop-dev-cli -d username=creator \
+  --data-urlencode "password=$(secret keycloak-init/creator-password)")
+token=$(jq -r .access_token <<<"$signin")
 [ -n "$token" ] && [ "$token" != null ] || fail "sign in through Keycloak"
 pass "sign in through Keycloak (gateway /auth)"
+
+# 1b. Token policy: 10-minute access tokens, refresh tokens rotate and
+# cannot be used twice.
+ttl=$(jq -r .expires_in <<<"$signin")
+[ "$ttl" -ge 590 ] && [ "$ttl" -le 600 ] || fail "access token lifetime is ${ttl}s, want 600s"
+rt1=$(jq -r .refresh_token <<<"$signin")
+rt2=$(curl -sf "$TOKEN_URL" -d grant_type=refresh_token -d client_id=loop-dev-cli -d "refresh_token=$rt1" | jq -r .refresh_token)
+[ -n "$rt2" ] && [ "$rt2" != null ] && [ "$rt2" != "$rt1" ] || fail "refresh did not return a new refresh token"
+[ "$(status "$TOKEN_URL" -d grant_type=refresh_token -d client_id=loop-dev-cli -d "refresh_token=$rt1")" = 400 ] || fail "a used refresh token was accepted again"
+pass "access tokens last 10 minutes; refresh tokens rotate and are single-use"
 auth=(-H "Authorization: Bearer $token")
 
 # 2. Authenticated call, security and rate-limit headers.
@@ -80,5 +91,16 @@ for url in http://127.0.0.1:3000/ http://127.0.0.1:3001/ http://127.0.0.1:3002/;
   grep -qi '^x-content-type-options: nosniff' <<<"$h" || fail "$url has no nosniff"
 done
 pass "web client and portals serve with a strict CSP"
+
+# 9. The audit log's hash chain verifies, and the app role can only read and
+#    append to it.
+"${COMPOSE[@]}" exec -T core-api /core-api audit-verify >/dev/null || fail "audit chain verification"
+grants=$("${COMPOSE[@]}" exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d loop -At' <<'SQL'
+SELECT string_agg(privilege_type, ',' ORDER BY privilege_type) FROM information_schema.role_table_grants
+WHERE table_schema = 'audit' AND table_name = 'events' AND grantee = 'loop_app';
+SQL
+)
+[ "$grants" = "INSERT,SELECT" ] || fail "loop_app has $grants on audit.events (want INSERT,SELECT)"
+pass "audit chain intact; loop_app may only read and append"
 
 echo "smoke test passed"

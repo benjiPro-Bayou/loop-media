@@ -5,6 +5,7 @@ package secrets
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -13,7 +14,9 @@ func ReadFile(path string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("secrets: no file path configured")
 	}
-	b, err := os.ReadFile(path)
+	// The path comes from deployment configuration (a Vault agent file),
+	// never from a request.
+	b, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- operator-configured secret file path
 	if err != nil {
 		return "", fmt.Errorf("secrets: read %s: %w", path, err)
 	}

@@ -18,6 +18,11 @@ done
 "$KC" create partialImport "${CFG[@]}" -r loop -s ifResourceExists=SKIP -o \
   -f /etc/keycloak-init/loop-realm.json >/dev/null
 
+# Token policy (also in loop-realm.json, which only applies to a new
+# realm): 10-minute access tokens; a refresh token works once and each
+# refresh returns a new one, so a stolen refresh token is caught on reuse.
+"$KC" update realms/loop "${CFG[@]}" -s accessTokenLifespan=600 -s revokeRefreshToken=true -s refreshTokenMaxReuse=0
+
 cid=$("$KC" get clients "${CFG[@]}" -r loop -q clientId=docs-proxy --fields id --format csv --noquotes)
 "$KC" update "clients/$cid" "${CFG[@]}" -r loop -s "secret=$(cat "$S/docs-proxy-client-secret")"
 

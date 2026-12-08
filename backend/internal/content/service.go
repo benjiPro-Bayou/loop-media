@@ -194,7 +194,7 @@ func (s *service) ListPublished(ctx context.Context, after *httpx.Cursor, limit 
 	if _, err := authz.FromContext(ctx); err != nil {
 		return httpx.Page[Video]{}, err
 	}
-	arg := store.ListPublishedParams{RowLimit: int32(limit + 1)}
+	arg := store.ListPublishedParams{RowLimit: httpx.RowLimit(limit)}
 	if after != nil {
 		arg.AfterAt = &after.At
 		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}

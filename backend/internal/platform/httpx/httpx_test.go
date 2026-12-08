@@ -148,3 +148,14 @@ func TestNormalizeJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestRowLimitIsPageSizePlusOneAndClamped(t *testing.T) {
+	for _, c := range []struct {
+		in   int
+		want int32
+	}{{1, 2}, {20, 21}, {MaxPageSize, MaxPageSize + 1}, {MaxPageSize + 5, MaxPageSize + 1}, {0, MaxPageSize + 1}, {-3, MaxPageSize + 1}} {
+		if got := RowLimit(c.in); got != c.want {
+			t.Errorf("RowLimit(%d) = %d, want %d", c.in, got, c.want)
+		}
+	}
+}

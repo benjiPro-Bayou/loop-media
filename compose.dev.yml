@@ -191,6 +191,14 @@ services:
         MODULE: github.com/minio/minio
         VERSION: v0.0.0-20260212201848-7aac2a2c5b7c
         BIN: minio
+        # Security fixes the pinned MinIO source has not taken (Trivy). x/net
+        # also raises x/crypto and x/text; gRPC raises the OpenTelemetry SDK.
+        UPGRADE: >-
+          golang.org/x/net@v0.62.0
+          google.golang.org/grpc@v1.83.2 github.com/klauspost/compress@v1.18.7
+          github.com/prometheus/prometheus@v0.311.3
+          github.com/rabbitmq/amqp091-go@v1.13.0 github.com/apache/thrift@v0.24.0
+          github.com/buger/jsonparser@v1.1.2 github.com/go-jose/go-jose/v4@v4.1.6
     read_only: true
     command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
     environment:
@@ -218,6 +226,10 @@ services:
         MODULE: github.com/minio/mc
         VERSION: v0.0.0-20251106162529-77f82e18b540
         BIN: mc
+        UPGRADE: >-
+          golang.org/x/net@v0.62.0
+          google.golang.org/grpc@v1.83.2 github.com/klauspost/compress@v1.18.7
+          github.com/prometheus/prometheus@v0.311.3
     read_only: true
     tmpfs: [/tmp]
     entrypoint: ["/bin/sh", "/etc/minio-init/init.sh"]
@@ -410,9 +422,8 @@ services:
   admin-portal:
     <<: *hardened
     image: loop/admin-portal:dev
-    build: { context: frontend, target: admin-portal }
+    build: { context: frontend, target: admin-portal, additional_contexts: { backend: ./backend } }
     read_only: true
-    tmpfs: ["/tmp:uid=101,gid=101", "/etc/nginx/conf.d:uid=101,gid=101"]
     ports:
       - "127.0.0.1:3001:8080"
     depends_on:
@@ -421,9 +432,8 @@ services:
   finance-portal:
     <<: *hardened
     image: loop/finance-portal:dev
-    build: { context: frontend, target: finance-portal }
+    build: { context: frontend, target: finance-portal, additional_contexts: { backend: ./backend } }
     read_only: true
-    tmpfs: ["/tmp:uid=101,gid=101", "/etc/nginx/conf.d:uid=101,gid=101"]
     ports:
       - "127.0.0.1:3002:8080"
     depends_on:

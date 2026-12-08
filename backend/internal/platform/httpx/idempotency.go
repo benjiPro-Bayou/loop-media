@@ -77,7 +77,9 @@ func IdempotencyMiddleware(store IdempotencyStore, scope func(*http.Request) str
 				w.Header().Set("Content-Type", stored.ContentType)
 				w.Header().Set("Idempotent-Replayed", "true")
 				w.WriteHeader(stored.Status)
-				_, _ = w.Write(stored.Body)
+				// Replays this API's own stored JSON response with its stored
+				// Content-Type; nosniff is set on every response.
+				_, _ = w.Write(stored.Body) // #nosec G705 -- our own stored JSON, not user-controlled markup
 				return
 			}
 

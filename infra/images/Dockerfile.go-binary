@@ -11,20 +11,30 @@
 
 ARG GO_IMAGE=golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
-ARG TOOL_IMAGE=alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+ARG TOOL_IMAGE=alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
 
 FROM ${GO_IMAGE} AS build
 ARG MODULE
 ARG VERSION
 ARG BIN
+# Optional: dependency versions to raise before building, to pick up
+# security fixes that the pinned upstream version has not taken yet
+# (space separated, module@version). Trivy in CI shows when this is needed.
+ARG UPGRADE=""
 RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then cat /run/secrets/extra_ca >> /etc/ssl/certs/ca-certificates.crt; fi
 ENV CGO_ENABLED=0 GOFLAGS=-trimpath GOBIN=/out GOTOOLCHAIN=local
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     test -n "$MODULE" && test -n "$VERSION" && test -n "$BIN" && \
-    go install -ldflags="-s -w" "${MODULE}@${VERSION}" && \
-    mv /out/* /tmp/app && mv /tmp/app /out/app && test -x /out/app && \
-    mkdir -p /empty
+    if [ -z "$UPGRADE" ]; then \
+      go install -ldflags="-s -w" "${MODULE}@${VERSION}" && mv /out/* /tmp/app && mv /tmp/app /out/app; \
+    else \
+      dir=$(go mod download -json "${MODULE}@${VERSION}" | sed -n 's/^[[:space:]]*"Dir": "\(.*\)",$/\1/p') && \
+      cp -r "$dir" /src && chmod -R u+w /src && cd /src && \
+      go get $UPGRADE && \
+      go build -mod=mod -ldflags="-s -w" -o /out/app . ; \
+    fi && \
+    test -x /out/app && mkdir -p /empty
 
 FROM ${RUNTIME_IMAGE} AS runtime
 COPY --from=build /out/app /app
@@ -36,6 +46,11 @@ ENTRYPOINT ["/app"]
 
 FROM ${TOOL_IMAGE} AS tool
 ARG BIN
+# Take Alpine's security fixes published after the pinned base image (CI
+# scans the result with Trivy). Set to false only where the Alpine
+# mirrors cannot be reached.
+ARG APK_UPGRADE=true
 COPY --from=build /out/app /usr/local/bin/${BIN}
-RUN adduser -D -H -u 65532 nonroot
+RUN if [ "$APK_UPGRADE" = true ]; then apk upgrade --no-cache; fi && \
+    adduser -D -H -u 65532 nonroot
 USER 65532:65532
