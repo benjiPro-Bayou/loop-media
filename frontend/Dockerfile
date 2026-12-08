@@ -1,19 +1,21 @@
 # syntax=docker/dockerfile:1.7
 # Frontend images. Build context: frontend/.
 #
-#   docker build --target web-client     -t loop/web-client     frontend
-#   docker build --target admin-portal   -t loop/admin-portal   frontend
-#   docker build --target finance-portal -t loop/finance-portal frontend
+#   docker build --target web-client -t loop/web-client frontend
+#   docker build --build-context backend=backend --target admin-portal   -t loop/admin-portal   frontend
+#   docker build --build-context backend=backend --target finance-portal -t loop/finance-portal frontend
 #
-# web-client runs the Next.js standalone server on distroless Node.js as
-# the non-root user (65532). The portals are static files on
-# nginx-unprivileged (user 101) with their runtime settings and security
-# headers rendered from LOOP_* variables. Run with a read-only root
-# filesystem (see compose.dev.yml for the tmpfs paths).
+# Every image runs on distroless as the non-root user 65532 with a
+# read-only root filesystem. web-client is the Next.js standalone server on
+# distroless Node.js. The portals are static files served by
+# backend/cmd/static-server on distroless static (no OS packages), which
+# also renders their public settings and security headers from LOOP_*
+# variables.
 
-ARG NODE_IMAGE=node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
-ARG NODE_RUNTIME_IMAGE=gcr.io/distroless/nodejs22-debian12:nonroot@sha256:13593b7570658e8477de39e2f4a1dd25db2f836d68a0ba771251572d23bb4f8e
-ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+ARG NODE_IMAGE=node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+ARG NODE_RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian13:nonroot@sha256:205ca5a5517c7c6177471aa27774daa918e87e291796688877eded3b01e3f8b6
+ARG GO_IMAGE=golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+ARG STATIC_IMAGE=gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 
 FROM ${NODE_IMAGE} AS build
 # A build behind a TLS-inspecting proxy can pass its CA as a build secret
@@ -51,21 +53,31 @@ FROM build AS portals-build
 RUN npm run build -w @loop/admin-portal && npm run build -w @loop/finance-portal && \
     rm apps/admin-portal/dist/config.json apps/finance-portal/dist/config.json
 
-FROM ${NGINX_IMAGE} AS portal-base
-COPY packages/config/nginx/portal.conf.template /etc/nginx/templates/default.conf.template
-ENV LOOP_API_BASE_URL=http://localhost:8080/v1 \
+# The portals' file server, from the backend module (build context
+# "backend"). Standard library only, so no download is needed.
+FROM ${GO_IMAGE} AS static-server
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath GOTOOLCHAIN=local
+WORKDIR /src
+COPY --from=backend go.mod go.sum ./
+COPY --from=backend cmd/static-server ./cmd/static-server
+RUN go build -ldflags="-s -w" -o /out/static-server ./cmd/static-server
+
+FROM ${STATIC_IMAGE} AS portal-base
+COPY --from=static-server /out/static-server /static-server
+USER 65532:65532
+ENV LOOP_STATIC_ROOT=/srv \
+    LOOP_LISTEN=:8080 \
+    LOOP_API_BASE_URL=http://localhost:8080/v1 \
     LOOP_OIDC_AUTHORITY=http://localhost:8080/auth/realms/loop \
-    LOOP_OIDC_ORIGIN=http://localhost:8080 \
-    LOOP_CONNECT_SRC=http://localhost:8080 \
-    NGINX_ENVSUBST_FILTER=^LOOP_
+    LOOP_CONNECT_SRC=http://localhost:8080
 EXPOSE 8080
-HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-  CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 CMD ["/static-server", "healthcheck"]
+ENTRYPOINT ["/static-server"]
 
 FROM portal-base AS admin-portal
 ENV LOOP_OIDC_CLIENT_ID=admin-portal
-COPY --from=portals-build /src/apps/admin-portal/dist /usr/share/nginx/html
+COPY --from=portals-build /src/apps/admin-portal/dist /srv
 
 FROM portal-base AS finance-portal
 ENV LOOP_OIDC_CLIENT_ID=finance-portal
-COPY --from=portals-build /src/apps/finance-portal/dist /usr/share/nginx/html
+COPY --from=portals-build /src/apps/finance-portal/dist /srv

@@ -55,6 +55,16 @@ func PageSize(limit *int) int {
 	return *limit
 }
 
+// RowLimit is the SQL LIMIT for a page: one row more than the page size,
+// to tell whether another page follows. The size is clamped to
+// MaxPageSize, so the conversion cannot overflow.
+func RowLimit(size int) int32 {
+	if size < 1 || size > MaxPageSize {
+		size = MaxPageSize
+	}
+	return int32(size) + 1
+}
+
 // Page is one page of results with the cursor for the next one.
 type Page[T any] struct {
 	Items      []T

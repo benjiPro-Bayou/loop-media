@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments/store"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
@@ -153,6 +154,12 @@ func (s *service) RequestPayout(ctx context.Context, in PayoutRequest) (Payout, 
 		}}); err != nil {
 			return err
 		}
+		if err := audit.Record(ctx, tx, audit.Entry{
+			ActorID: p.UserID, Action: audit.ActionPayoutRequested, SubjectType: "payout", SubjectID: po.ID,
+			Details: map[string]any{"payee_id": po.PayeeID, "currency": po.Currency, "amount_minor": po.AmountMinor, "reference": po.Reference},
+		}); err != nil {
+			return err
+		}
 		out = toPayout(po)
 		return nil
 	})
@@ -187,6 +194,12 @@ func (s *service) ApprovePayout(ctx context.Context, id uuid.UUID) (Payout, erro
 		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectPayoutApproved, Payload: map[string]any{
 			"payout_id": po.ID, "payee_id": po.PayeeID, "currency": po.Currency, "amount_minor": po.AmountMinor,
 		}}); err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, tx, audit.Entry{
+			ActorID: p.UserID, Action: audit.ActionPayoutApproved, SubjectType: "payout", SubjectID: po.ID,
+			Details: map[string]any{"payee_id": po.PayeeID, "currency": po.Currency, "amount_minor": po.AmountMinor, "requested_by": po.RequestedBy},
+		}); err != nil {
 			return err
 		}
 		out = toPayout(po)

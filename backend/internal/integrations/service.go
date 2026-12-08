@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations/store"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
@@ -121,7 +122,7 @@ func (s *service) List(ctx context.Context, after *httpx.Cursor, limit int) (htt
 	if _, err := authz.RequireRole(ctx, authz.RoleAdmin); err != nil {
 		return httpx.Page[Connector]{}, err
 	}
-	arg := store.ListConnectorsParams{RowLimit: int32(limit + 1)}
+	arg := store.ListConnectorsParams{RowLimit: httpx.RowLimit(limit)}
 	if after != nil {
 		arg.AfterAt = &after.At
 		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
@@ -145,17 +146,28 @@ func (s *service) Create(ctx context.Context, name, kind string) (Connector, err
 	if !Kinds[kind] {
 		return Connector{}, httpx.Validation("", httpx.FieldError{Field: "kind", Message: "is not a known connector kind"})
 	}
-	c, err := s.q.InsertConnector(ctx, store.InsertConnectorParams{
-		ID: uuid.New(), Name: name, Kind: store.IntegrationsConnectorKind(kind), CreatedBy: p.UserID,
+	var out Connector
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		c, err := s.q.WithTx(tx).InsertConnector(ctx, store.InsertConnectorParams{
+			ID: uuid.New(), Name: name, Kind: store.IntegrationsConnectorKind(kind), CreatedBy: p.UserID,
+		})
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return httpx.Conflict("a connector with this name already exists")
+		}
+		if err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, tx, audit.Entry{
+			ActorID: p.UserID, Action: audit.ActionConnectorCreated, SubjectType: "connector", SubjectID: c.ID,
+			Details: map[string]any{"name": c.Name, "kind": c.Kind},
+		}); err != nil {
+			return err
+		}
+		out = toConnector(c)
+		return nil
 	})
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-		return Connector{}, httpx.Conflict("a connector with this name already exists")
-	}
-	if err != nil {
-		return Connector{}, err
-	}
-	return toConnector(c), nil
+	return out, err
 }
 
 func (s *service) CreateVersion(ctx context.Context, connectorID uuid.UUID, in VersionInput) (Version, error) {
@@ -191,6 +203,14 @@ func (s *service) CreateVersion(ctx context.Context, connectorID uuid.UUID, in V
 			Settings: settings, SecretRefs: refs, CreatedBy: p.UserID,
 		})
 		if err != nil {
+			return err
+		}
+		// Secret references are Vault paths, not secret values, so they are
+		// safe to record and let an auditor see which secrets a version uses.
+		if err := audit.Record(ctx, tx, audit.Entry{
+			ActorID: p.UserID, Action: audit.ActionConnectorVersionCreated, SubjectType: "connector", SubjectID: connectorID,
+			Details: map[string]any{"version_id": v.ID, "number": v.Number, "base_url": v.BaseUrl, "secret_refs": in.SecretRefs},
+		}); err != nil {
 			return err
 		}
 		out = Version{ID: v.ID, ConnectorID: v.ConnectorID, Number: int(v.Number), State: string(v.State),

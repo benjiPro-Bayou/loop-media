@@ -9,10 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
+	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
@@ -41,6 +44,11 @@ func main() {
 	// no shell or curl.
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
+	}
+	// "core-api audit-verify" walks the audit hash chain and exits 1 if it
+	// is broken (run it from a scheduled job in the core-api container).
+	if len(os.Args) > 1 && os.Args[1] == "audit-verify" {
+		os.Exit(auditVerify())
 	}
 	if err := run(); err != nil {
 		slog.Error("core-api stopped", "err", err)
@@ -170,11 +178,19 @@ func healthcheck() int {
 	if addr == "" {
 		addr = ":8080"
 	}
-	if addr[0] == ':' {
-		addr = "127.0.0.1" + addr
+	// Only the port is taken from the setting; the probe always goes to
+	// this container's loopback address.
+	_, portText, err := net.SplitHostPort(addr)
+	if err != nil {
+		return 1
 	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port < 1 || port > 65535 {
+		return 1
+	}
+	u := url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), Path: "/readyz"}
 	c := &http.Client{Timeout: 2 * time.Second}
-	resp, err := c.Get("http://" + addr + "/readyz")
+	resp, err := c.Get(u.String())
 	if err != nil {
 		return 1
 	}
@@ -182,5 +198,32 @@ func healthcheck() int {
 	if resp.StatusCode != http.StatusNoContent {
 		return 1
 	}
+	return 0
+}
+
+func auditVerify() int {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	dsn, err := secrets.ReadFile(os.Getenv("LOOP_DB_DSN_FILE"))
+	if err != nil {
+		slog.Error("audit-verify", "err", err)
+		return 2
+	}
+	pool, err := db.Open(ctx, dsn)
+	if err != nil {
+		slog.Error("audit-verify", "err", err)
+		return 2
+	}
+	defer pool.Close()
+	rep, err := audit.Verify(ctx, pool)
+	if err != nil {
+		slog.Error("audit-verify", "err", err)
+		return 2
+	}
+	if !rep.Intact {
+		slog.Error("audit chain broken", "rows", rep.Rows, "broken_at", rep.BrokenAt, "reason", rep.Reason)
+		return 1
+	}
+	slog.Info("audit chain intact", "rows", rep.Rows, "head", fmt.Sprintf("%x", rep.Head))
 	return 0
 }
