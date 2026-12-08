@@ -1,0 +1,398 @@
+# Loop development stack. One command starts everything:
+#
+#   docker compose -f compose.dev.yml up -d --build --wait
+#
+# Then: API http://localhost:8080/v1, docs http://localhost:8080/docs/
+# (staff with MFA), Keycloak http://localhost:8080/auth, uploads go to
+# MinIO on http://localhost:9000. See README "Run the platform".
+#
+# Secrets: Vault generates them on first start and the Vault agent renders
+# them as files into the "secrets" volume. Each service mounts only its own
+# folder, read-only. No secret is written in this file, in an image or in
+# an environment variable.
+#
+# Hardening on every service: no-new-privileges, all capabilities dropped
+# (a few added back only where an upstream image must change user at
+# start), read-only root filesystem where the image allows it, non-root
+# user for everything built in this repository. Only the gateway (8080)
+# and MinIO (9000) listen on the host, on 127.0.0.1.
+
+name: loop
+
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  restart: unless-stopped
+
+x-oneshot: &oneshot
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  restart: "no"
+
+x-build: &go-binary
+  context: infra/images
+  dockerfile: Dockerfile.go-binary
+
+services:
+  # --- secrets ---------------------------------------------------------
+  vault:
+    <<: *hardened
+    image: hashicorp/vault:1.21@sha256:4e33b126a59c0c333b76fb4e894722462659a6bec7c48c9ee8cea56fccfd2569
+    user: "100:1000"
+    entrypoint: ["vault", "server", "-config=/etc/vault/vault.hcl"]
+    read_only: true
+    volumes:
+      - vault-data:/vault/file
+      - ./infra/compose/vault/vault.hcl:/etc/vault/vault.hcl:ro
+    healthcheck:
+      # 0 = unsealed, 2 = sealed: both mean the server is up.
+      test: ["CMD-SHELL", "VAULT_ADDR=http://127.0.0.1:8200 vault status >/dev/null 2>&1; [ $$? -ne 1 ]"]
+      interval: 2s
+      retries: 30
+
+  vault-bootstrap:
+    <<: *oneshot
+    image: hashicorp/vault:1.21@sha256:4e33b126a59c0c333b76fb4e894722462659a6bec7c48c9ee8cea56fccfd2569
+    # Root without capabilities: it only writes to its own new volumes.
+    user: "0:0"
+    entrypoint: ["/bin/sh", "/etc/vault/bootstrap.sh"]
+    read_only: true
+    tmpfs: [/tmp, /home/vault]
+    environment:
+      HOME: /home/vault
+    volumes:
+      - vault-init:/vault-init
+      - vault-agent-auth:/agent-auth
+      - ./infra/compose/vault/bootstrap.sh:/etc/vault/bootstrap.sh:ro
+    depends_on:
+      vault: { condition: service_healthy }
+
+  vault-agent:
+    <<: *hardened
+    image: hashicorp/vault:1.21@sha256:4e33b126a59c0c333b76fb4e894722462659a6bec7c48c9ee8cea56fccfd2569
+    # Root without capabilities: it only writes to the new secrets volume.
+    user: "0:0"
+    entrypoint: ["vault", "agent", "-config=/etc/vault-agent/agent.hcl"]
+    read_only: true
+    tmpfs: [/tmp, /home/vault]
+    environment:
+      HOME: /home/vault
+    volumes:
+      - secrets:/secrets
+      - vault-agent-auth:/agent-auth:ro
+      - ./infra/compose/vault/agent.hcl:/etc/vault-agent/agent.hcl:ro
+      - ./infra/compose/vault/agent-files.txt:/etc/vault-agent/agent-files.txt:ro
+      - ./infra/compose/vault/agent-healthcheck.sh:/etc/vault-agent/healthcheck.sh:ro
+    healthcheck:
+      test: ["CMD", "/bin/sh", "/etc/vault-agent/healthcheck.sh"]
+      interval: 2s
+      retries: 60
+    depends_on:
+      vault-bootstrap: { condition: service_completed_successfully }
+
+  # --- data stores -----------------------------------------------------
+  postgres:
+    <<: *hardened
+    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    # The entrypoint starts as root to prepare the data directory, then
+    # runs PostgreSQL as the postgres user.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    read_only: true
+    tmpfs: [/tmp, /var/run/postgresql]
+    environment:
+      POSTGRES_DB: loop
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/superuser-password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/compose/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: postgres } }
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "loop"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      vault-agent: { condition: service_healthy }
+
+  migrate:
+    <<: *oneshot
+    image: loop/migrate:dev
+    build: { context: backend, target: migrate }
+    read_only: true
+    environment:
+      LOOP_DB_DSN_FILE: /run/secrets/db-dsn
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: migrate } }
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  redis:
+    <<: *hardened
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    user: "999:1000"
+    read_only: true
+    tmpfs: [/data, /tmp]
+    entrypoint: ["redis-server"]
+    command:
+      - --port
+      - "0"
+      - --tls-port
+      - "6379"
+      - --tls-cert-file
+      - /run/secrets/tls.crt
+      - --tls-key-file
+      - /run/secrets/tls.key
+      - --tls-ca-cert-file
+      - /run/secrets/ca.crt
+      - --tls-auth-clients
+      - "no"
+      - --aclfile
+      - /run/secrets/users.acl
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: redis } }
+    healthcheck:
+      # The default user is disabled, so an unauthenticated PING answering
+      # NOAUTH proves Redis is up and speaking TLS.
+      test: ["CMD-SHELL", "redis-cli --tls --cacert /run/secrets/ca.crt -h redis ping 2>&1 | grep -q NOAUTH"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      vault-agent: { condition: service_healthy }
+
+  nats:
+    <<: *hardened
+    image: nats:2.12-alpine@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6
+    read_only: true
+    command: ["-c", "/run/secrets/nats.conf"]
+    volumes:
+      - nats-data:/data
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: nats } }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8222/healthz?js-enabled-only=true"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      vault-agent: { condition: service_healthy }
+
+  minio:
+    <<: *hardened
+    image: loop/minio:dev
+    build:
+      <<: *go-binary
+      target: runtime
+      args:
+        MODULE: github.com/minio/minio
+        VERSION: v0.0.0-20260212201848-7aac2a2c5b7c
+        BIN: minio
+    read_only: true
+    command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
+    environment:
+      # Read from files in /run/secrets (MinIO's Docker secrets support).
+      MINIO_ROOT_USER_FILE: root-user
+      MINIO_ROOT_PASSWORD_FILE: root-password
+      MINIO_BROWSER: "off"
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - minio-data:/data
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: minio } }
+    depends_on:
+      vault-agent: { condition: service_healthy }
+
+  minio-init:
+    <<: *oneshot
+    image: loop/mc:dev
+    build:
+      <<: *go-binary
+      target: tool
+      args:
+        MODULE: github.com/minio/mc
+        VERSION: v0.0.0-20251106162529-77f82e18b540
+        BIN: mc
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: ["/bin/sh", "/etc/minio-init/init.sh"]
+    volumes:
+      - ./infra/compose/minio:/etc/minio-init:ro
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: minio-init } }
+    depends_on:
+      minio: { condition: service_started }
+
+  opensearch:
+    <<: *hardened
+    image: opensearchproject/opensearch:3.3.2@sha256:798cf28e226a32f5c928dd1ed9478dd3a33d2212176aad3679020088ad3afa1a
+    # The image's entrypoint takes the first admin password only from an
+    # environment variable, so it is read from the secret file at start
+    # and exported to that process alone.
+    entrypoint:
+      - /bin/bash
+      - -c
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD="$$(cat /run/secrets/admin-password)" exec ./opensearch-docker-entrypoint.sh opensearch
+    environment:
+      discovery.type: single-node
+      bootstrap.memory_lock: "false"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: opensearch } }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sfk -u \"admin:$$(cat /run/secrets/admin-password)\" https://localhost:9200/_cluster/health | grep -Eq '\"status\":\"(green|yellow)\"'"]
+      interval: 5s
+      retries: 60
+      start_period: 30s
+    depends_on:
+      vault-agent: { condition: service_healthy }
+
+  # --- identity --------------------------------------------------------
+  keycloak:
+    <<: *hardened
+    image: keycloak/keycloak:26.4@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+    # Development mode (embedded database). Production uses PostgreSQL,
+    # TLS and an optimised build. The bootstrap admin password is read
+    # from its secret file at start.
+    entrypoint:
+      - /bin/bash
+      - -c
+      - >-
+        KC_BOOTSTRAP_ADMIN_USERNAME=admin
+        KC_BOOTSTRAP_ADMIN_PASSWORD="$$(cat /run/secrets/admin-password)"
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+        --http-relative-path=/auth
+        --hostname=http://localhost:8080/auth
+        --hostname-backchannel-dynamic=true
+        --proxy-headers=xforwarded
+        --health-enabled=true
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+      - ./infra/compose/keycloak/loop-realm.json:/opt/keycloak/data/import/loop-realm.json:ro
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: keycloak } }
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /auth/health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"UP"' <&3
+      interval: 5s
+      retries: 60
+      start_period: 20s
+    depends_on:
+      vault-agent: { condition: service_healthy }
+
+  keycloak-init:
+    <<: *oneshot
+    image: keycloak/keycloak:26.4@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+    entrypoint: ["/bin/bash", "/etc/keycloak-init/init.sh"]
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./infra/compose/keycloak/init.sh:/etc/keycloak-init/init.sh:ro
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: keycloak-init } }
+    depends_on:
+      keycloak: { condition: service_healthy }
+
+  # --- application -----------------------------------------------------
+  core-api:
+    <<: *hardened
+    image: loop/core-api:dev
+    build: { context: backend, target: core-api }
+    read_only: true
+    environment:
+      LOOP_DB_DSN_FILE: /run/secrets/db-dsn
+      LOOP_OIDC_ISSUER: http://localhost:8080/auth/realms/loop
+      LOOP_OIDC_AUDIENCE: core-api
+      LOOP_OIDC_JWKS_URL: http://keycloak:8080/auth/realms/loop/protocol/openid-connect/certs
+      LOOP_S3_ENDPOINT: minio:9000
+      LOOP_S3_SECURE: "false"
+      LOOP_S3_PUBLIC_URL: http://localhost:9000
+      LOOP_S3_ACCESS_KEY_FILE: /run/secrets/s3-access-key
+      LOOP_S3_SECRET_KEY_FILE: /run/secrets/s3-secret-key
+      LOOP_UPLOAD_BUCKET: quarantine
+      LOOP_REDIS_ADDR: redis:6379
+      LOOP_REDIS_USER: core-api
+      LOOP_REDIS_PASSWORD_FILE: /run/secrets/redis-password
+      LOOP_REDIS_CA_FILE: /run/secrets/redis-ca.crt
+      LOOP_RATE_LIMIT: "300"
+      LOOP_CORS_ORIGINS: http://localhost:3000
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: core-api } }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      nats: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+      keycloak-init: { condition: service_completed_successfully }
+
+  oauth2-proxy:
+    <<: *hardened
+    image: loop/oauth2-proxy:dev
+    build:
+      <<: *go-binary
+      target: runtime
+      args:
+        MODULE: github.com/oauth2-proxy/oauth2-proxy/v7
+        VERSION: v7.15.6
+        BIN: oauth2-proxy
+    read_only: true
+    command:
+      - --http-address=0.0.0.0:4180
+      - --reverse-proxy=true
+      - --provider=keycloak-oidc
+      - --client-id=docs-proxy
+      - --client-secret-file=/run/secrets/client-secret
+      - --cookie-secret-file=/run/secrets/cookie-secret
+      - --cookie-name=_loop_docs
+      - --cookie-secure=false # plain HTTP on localhost in development only
+      - --cookie-refresh=4m
+      - --oidc-issuer-url=http://localhost:8080/auth/realms/loop
+      # The browser reaches Keycloak through the gateway; this container
+      # reaches it directly, so discovery is replaced by explicit URLs.
+      - --skip-oidc-discovery=true
+      - --login-url=http://localhost:8080/auth/realms/loop/protocol/openid-connect/auth
+      - --redeem-url=http://keycloak:8080/auth/realms/loop/protocol/openid-connect/token
+      - --oidc-jwks-url=http://keycloak:8080/auth/realms/loop/protocol/openid-connect/certs
+      - --redirect-url=http://localhost:8080/oauth2/callback
+      - --scope=openid profile email
+      - --acr-values=mfa
+      - --code-challenge-method=S256
+      - --email-domain=*
+      - --set-xauthrequest=true
+      - --pass-access-token=true
+      - --skip-provider-button=true
+      - --upstream=static://202
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: oauth2-proxy } }
+    depends_on:
+      keycloak-init: { condition: service_completed_successfully }
+
+  gateway:
+    <<: *hardened
+    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    read_only: true
+    tmpfs: [/tmp]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./infra/compose/gateway/default.conf:/etc/nginx/conf.d/default.conf:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      core-api: { condition: service_healthy }
+      oauth2-proxy: { condition: service_started }
+
+volumes:
+  vault-data:
+  vault-init:
+  vault-agent-auth:
+  secrets:
+  postgres-data:
+  nats-data:
+  minio-data:
+  opensearch-data:
+  keycloak-data:
