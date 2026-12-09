@@ -32,7 +32,8 @@ flowchart LR
   C --> R[(Redis<br/>rate limits)]
   C -->|presign, size check| S3
   C -.JWKS.-> K
-  P -.outbox rows, relay not built.-> N[(NATS JetStream)]
+  C -->|outbox relay, TLS| N[(NATS JetStream<br/>stream LOOP)]
+  N -->|consumer notifications| C
   V[Vault + agent] -.secret files.-> C & P & R & S3 & K & O
   OS[(OpenSearch<br/>running, not used yet)]
 ```
@@ -44,15 +45,18 @@ flowchart LR
 | users | `users` | Profile created on first call from the Keycloak subject (`GET /v1/users/me`) |
 | content | `content` | Upload tickets (presigned PUT to MinIO, type and size enforced), upload completion, video lookup |
 | feed | (reads content through its Service) | Cursor-paged feed of published videos |
-| social | `social` | Comments on published videos, cursor-paged |
+| social | `social` | Comments, follows, blocks, likes, saves, profile and video counts |
+| moderation | `moderation` | Reports from users; moderator queue and decisions (ADR 0012) |
+| notifications | `notifications` | Activity (follows, likes, comments, report outcomes), filled from JetStream (ADR 0013) |
+| messages | `messages` | One-to-one direct messages (ADR 0013) |
 | payments | `payments` | Double-entry ledger; payout request and approval (maker-checker, step-up MFA, Idempotency-Key) |
 | integrations | `integrations` | Connector registry and draft versions; secrets only as Vault references |
 | audit | `audit` | Append-only, hash-chained log of staff actions (ADR 0008) |
-| platform | `platform` | Shared: outbox, idempotency keys, HTTP middleware, auth, config, secrets |
+| platform | `platform` | Shared: outbox and its relay to NATS, idempotency keys, HTTP middleware, auth, config, secrets |
 
-Not built yet: identity (beyond Keycloak), moderation, messaging, admin
-(beyond connectors), help desk, notifications, search, media processing
-(scan, transcode, playback), live.
+Not built yet: identity (beyond Keycloak), admin (beyond connectors), help
+desk, search, push notifications and real-time delivery (the apps poll),
+media processing (scan, transcode, playback), live.
 
 ## Main flows
 

@@ -138,3 +138,49 @@ sql:
           - db_type: text
             nullable: true
             go_type: {type: string, pointer: true}
+  - engine: postgresql
+    schema: [db/sqlc-schemas.sql, db/migrations/notifications]
+    queries: db/queries/notifications
+    gen:
+      go:
+        package: store
+        out: internal/notifications/store
+        sql_package: pgx/v5
+        emit_json_tags: false
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: {import: github.com/google/uuid, type: NullUUID}
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}
+          - db_type: text
+            nullable: true
+            go_type: {type: string, pointer: true}
+  - engine: postgresql
+    schema: [db/sqlc-schemas.sql, db/migrations/messages]
+    queries: db/queries/messages
+    gen:
+      go:
+        package: store
+        out: internal/messages/store
+        sql_package: pgx/v5
+        emit_json_tags: false
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: {import: github.com/google/uuid, type: NullUUID}
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type: {import: time, type: Time, pointer: true}
+          - db_type: text
+            nullable: true
+            go_type: {type: string, pointer: true}

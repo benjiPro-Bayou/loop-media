@@ -45,6 +45,9 @@ type Service interface {
 	ProfileStats(ctx context.Context, userID uuid.UUID) (ProfileStats, error)
 	VideoStats(ctx context.Context, videoID uuid.UUID) (VideoStats, error)
 	CommentExists(ctx context.Context, id uuid.UUID) error
+	// Blocked reports whether either user has blocked the other. For other
+	// modules' own checks; it reveals nothing to a caller by itself.
+	Blocked(ctx context.Context, a, b uuid.UUID) (bool, error)
 }
 
 // New returns the PostgreSQL-backed service.

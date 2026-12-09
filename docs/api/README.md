@@ -42,6 +42,14 @@ role and MFA again.
 | `POST /v1/reports` | Report a video, user or comment; optional block. A repeat while open returns the open report. Idempotency-Key | Any signed-in user |
 | `GET /v1/reports/mine` | The caller's reports and their outcomes, cursor-paged | Any signed-in user |
 | `GET /v1/moderation/reports?status=` | Report queue (default `open`), oldest first, with reporter | `moderator` role, OTP within 5 minutes |
+| `GET /v1/notifications` | The caller's activity (follows, likes and comments on their videos, report outcomes), cursor-paged. Filled from events, so an item can take a moment | Any signed-in user |
+| `GET /v1/notifications/unread` | Unread count, for the Inbox badge | Any signed-in user |
+| `POST /v1/notifications/read` | Mark all read. Repeat-safe | Any signed-in user |
+| `GET /v1/conversations` | The caller's conversations with messages, most recent first, with the last message and unread flag | Any signed-in user |
+| `POST /v1/conversations` | Open (or get) the conversation with a user. Refused if either blocked the other. Repeat-safe | Any signed-in user |
+| `GET /v1/conversations/{id}/messages` | Messages, newest first, cursor-paged | Members only (others get 404) |
+| `POST /v1/conversations/{id}/messages` | Send a message (1 to 1000 characters). Idempotency-Key | Members only; refused if either blocked the other |
+| `POST /v1/conversations/{id}/read` | Mark the conversation read. Repeat-safe | Members only |
 | `POST /v1/moderation/reports/{report_id}/decision` | Decide `action_taken` or `no_violation`; a video is removed on `action_taken`. Audited. Idempotency-Key | `moderator` role, OTP within 5 minutes |
 
 ## Rules every operation follows

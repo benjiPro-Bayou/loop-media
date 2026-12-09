@@ -68,8 +68,9 @@ here runs as non-root.
 - PostgreSQL and MinIO without TLS on the private network, and Keycloak in
   `start-dev` mode with its embedded database. oauth2-proxy cookies are not
   `Secure`, because the stack runs on plain HTTP on localhost.
-- NATS and OpenSearch run, but nothing uses them until the outbox relay
-  (S5) and search (feed sprint).
+- OpenSearch runs, but nothing uses it until search. NATS is used by the
+  outbox relay and the notifications consumer (ADR 0013), over TLS with a
+  certificate from Vault's internal CA.
 
 ## Open questions (for the tracker, with OQ-01 onwards)
 

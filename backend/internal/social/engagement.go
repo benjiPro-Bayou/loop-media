@@ -170,3 +170,7 @@ func (s *service) CommentExists(ctx context.Context, id uuid.UUID) error {
 	}
 	return err
 }
+
+func (s *service) Blocked(ctx context.Context, a, b uuid.UUID) (bool, error) {
+	return s.q.IsBlockedEitherWay(ctx, store.IsBlockedEitherWayParams{A: a, B: b})
+}

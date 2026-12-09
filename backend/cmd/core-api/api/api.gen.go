@@ -74,6 +74,30 @@ func (e ConnectorVersionState) Valid() bool {
 	}
 }
 
+// Defines values for NotificationKind.
+const (
+	NotificationKindComment       NotificationKind = "comment"
+	NotificationKindFollow        NotificationKind = "follow"
+	NotificationKindLike          NotificationKind = "like"
+	NotificationKindReportDecided NotificationKind = "report_decided"
+)
+
+// Valid indicates whether the value is a known member of the NotificationKind enum.
+func (e NotificationKind) Valid() bool {
+	switch e {
+	case NotificationKindComment:
+		return true
+	case NotificationKindFollow:
+		return true
+	case NotificationKindLike:
+		return true
+	case NotificationKindReportDecided:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PayoutStatus.
 const (
 	PayoutStatusApproved        PayoutStatus = "approved"
@@ -322,6 +346,23 @@ type ConnectorVersionRequest_Settings_AdditionalProperties struct {
 	union json.RawMessage
 }
 
+// Conversation defines model for Conversation.
+type Conversation struct {
+	Id          openapi_types.UUID `json:"id"`
+	LastMessage *Message           `json:"last_message,omitempty"`
+	OtherUserId openapi_types.UUID `json:"other_user_id"`
+
+	// Unread The last message is from the other user and the caller has not read it.
+	Unread    bool      `json:"unread"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ConversationPage defines model for ConversationPage.
+type ConversationPage struct {
+	Items      []Conversation `json:"items"`
+	NextCursor *string        `json:"next_cursor"`
+}
+
 // CreateCommentRequest defines model for CreateCommentRequest.
 type CreateCommentRequest struct {
 	Body string `json:"body"`
@@ -345,6 +386,21 @@ type CreateReportRequest struct {
 	SubReason  *string            `json:"sub_reason,omitempty"`
 	TargetId   openapi_types.UUID `json:"target_id"`
 	TargetType ReportTargetType   `json:"target_type"`
+}
+
+// Message defines model for Message.
+type Message struct {
+	Body           string             `json:"body"`
+	ConversationId openapi_types.UUID `json:"conversation_id"`
+	CreatedAt      time.Time          `json:"created_at"`
+	Id             openapi_types.UUID `json:"id"`
+	SenderId       openapi_types.UUID `json:"sender_id"`
+}
+
+// MessagePage defines model for MessagePage.
+type MessagePage struct {
+	Items      []Message `json:"items"`
+	NextCursor *string   `json:"next_cursor"`
 }
 
 // ModerationReport A report as moderators see it.
@@ -376,6 +432,36 @@ type Money struct {
 
 	// MinorUnits Amount in the currency's minor unit (cents for USD).
 	MinorUnits int64 `json:"minor_units"`
+}
+
+// Notification defines model for Notification.
+type Notification struct {
+	// ActorId Who did it. Null for report outcomes.
+	ActorId   *openapi_types.UUID `json:"actor_id"`
+	CommentId *openapi_types.UUID `json:"comment_id"`
+	CreatedAt time.Time           `json:"created_at"`
+	Id        openapi_types.UUID  `json:"id"`
+	Kind      NotificationKind    `json:"kind"`
+	Read      bool                `json:"read"`
+	ReportId  *openapi_types.UUID `json:"report_id"`
+
+	// Status For report_decided, the outcome (action_taken or no_violation); otherwise empty.
+	Status  string              `json:"status"`
+	VideoId *openapi_types.UUID `json:"video_id"`
+}
+
+// NotificationKind defines model for NotificationKind.
+type NotificationKind string
+
+// NotificationPage defines model for NotificationPage.
+type NotificationPage struct {
+	Items      []Notification `json:"items"`
+	NextCursor *string        `json:"next_cursor"`
+}
+
+// OpenConversationRequest defines model for OpenConversationRequest.
+type OpenConversationRequest struct {
+	UserId openapi_types.UUID `json:"user_id"`
 }
 
 // Payout defines model for Payout.
@@ -455,6 +541,11 @@ type ReportStatus string
 // ReportTargetType defines model for ReportTargetType.
 type ReportTargetType string
 
+// SendMessageRequest defines model for SendMessageRequest.
+type SendMessageRequest struct {
+	Body string `json:"body"`
+}
+
 // StartUploadRequest defines model for StartUploadRequest.
 type StartUploadRequest struct {
 	Caption     *string                       `json:"caption,omitempty"`
@@ -466,6 +557,11 @@ type StartUploadRequest struct {
 
 // StartUploadRequestContentType defines model for StartUploadRequest.ContentType.
 type StartUploadRequestContentType string
+
+// UnreadCount defines model for UnreadCount.
+type UnreadCount struct {
+	Count int64 `json:"count"`
+}
 
 // UploadTicket defines model for UploadTicket.
 type UploadTicket struct {
@@ -530,6 +626,9 @@ type VideoStats struct {
 	SavesCount    int64 `json:"saves_count"`
 }
 
+// ConversationId defines model for ConversationId.
+type ConversationId = openapi_types.UUID
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -593,6 +692,30 @@ type CreateConnectorVersionParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListConversationsParams defines parameters for ListConversations.
+type ListConversationsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListMessagesParams defines parameters for ListMessages.
+type ListMessagesParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SendMessageParams defines parameters for SendMessage.
+type SendMessageParams struct {
+	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // GetFeedParams defines parameters for GetFeed.
 type GetFeedParams struct {
 	// Cursor Opaque cursor from a previous page's `next_cursor`.
@@ -621,6 +744,15 @@ type ListReportQueueParamsStatus string
 type DecideReportParams struct {
 	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListNotificationsParams defines parameters for ListNotifications.
+type ListNotificationsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // RequestPayoutParams defines parameters for RequestPayout.
@@ -685,6 +817,12 @@ type CreateConnectorJSONRequestBody = CreateConnectorRequest
 
 // CreateConnectorVersionJSONRequestBody defines body for CreateConnectorVersion for application/json ContentType.
 type CreateConnectorVersionJSONRequestBody = ConnectorVersionRequest
+
+// OpenConversationJSONRequestBody defines body for OpenConversation for application/json ContentType.
+type OpenConversationJSONRequestBody = OpenConversationRequest
+
+// SendMessageJSONRequestBody defines body for SendMessage for application/json ContentType.
+type SendMessageJSONRequestBody = SendMessageRequest
 
 // DecideReportJSONRequestBody defines body for DecideReport for application/json ContentType.
 type DecideReportJSONRequestBody = ReportDecision
@@ -830,6 +968,21 @@ type ServerInterface interface {
 	// CreateConnectorVersion Save a draft connector version
 	// (POST /admin/connectors/{connector_id}/versions)
 	CreateConnectorVersion(w http.ResponseWriter, r *http.Request, connectorId openapi_types.UUID, params CreateConnectorVersionParams)
+	// ListConversations The caller's conversations
+	// (GET /conversations)
+	ListConversations(w http.ResponseWriter, r *http.Request, params ListConversationsParams)
+	// OpenConversation Open a conversation with a user
+	// (POST /conversations)
+	OpenConversation(w http.ResponseWriter, r *http.Request)
+	// ListMessages Messages in a conversation
+	// (GET /conversations/{conversation_id}/messages)
+	ListMessages(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params ListMessagesParams)
+	// SendMessage Send a message
+	// (POST /conversations/{conversation_id}/messages)
+	SendMessage(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params SendMessageParams)
+	// MarkConversationRead Mark a conversation read
+	// (POST /conversations/{conversation_id}/read)
+	MarkConversationRead(w http.ResponseWriter, r *http.Request, conversationId ConversationId)
 	// GetFeed Feed of published videos
 	// (GET /feed)
 	GetFeed(w http.ResponseWriter, r *http.Request, params GetFeedParams)
@@ -839,6 +992,15 @@ type ServerInterface interface {
 	// DecideReport Decide a report
 	// (POST /moderation/reports/{report_id}/decision)
 	DecideReport(w http.ResponseWriter, r *http.Request, reportId openapi_types.UUID, params DecideReportParams)
+	// ListNotifications The caller's activity
+	// (GET /notifications)
+	ListNotifications(w http.ResponseWriter, r *http.Request, params ListNotificationsParams)
+	// MarkNotificationsRead Mark every notification read
+	// (POST /notifications/read)
+	MarkNotificationsRead(w http.ResponseWriter, r *http.Request)
+	// GetUnreadNotifications Count of unread notifications
+	// (GET /notifications/unread)
+	GetUnreadNotifications(w http.ResponseWriter, r *http.Request)
 	// RequestPayout Request a payout
 	// (POST /payouts)
 	RequestPayout(w http.ResponseWriter, r *http.Request, params RequestPayoutParams)
@@ -925,6 +1087,36 @@ func (_ Unimplemented) CreateConnectorVersion(w http.ResponseWriter, r *http.Req
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListConversations The caller's conversations
+// (GET /conversations)
+func (_ Unimplemented) ListConversations(w http.ResponseWriter, r *http.Request, params ListConversationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// OpenConversation Open a conversation with a user
+// (POST /conversations)
+func (_ Unimplemented) OpenConversation(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMessages Messages in a conversation
+// (GET /conversations/{conversation_id}/messages)
+func (_ Unimplemented) ListMessages(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params ListMessagesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SendMessage Send a message
+// (POST /conversations/{conversation_id}/messages)
+func (_ Unimplemented) SendMessage(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params SendMessageParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// MarkConversationRead Mark a conversation read
+// (POST /conversations/{conversation_id}/read)
+func (_ Unimplemented) MarkConversationRead(w http.ResponseWriter, r *http.Request, conversationId ConversationId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetFeed Feed of published videos
 // (GET /feed)
 func (_ Unimplemented) GetFeed(w http.ResponseWriter, r *http.Request, params GetFeedParams) {
@@ -940,6 +1132,24 @@ func (_ Unimplemented) ListReportQueue(w http.ResponseWriter, r *http.Request, p
 // DecideReport Decide a report
 // (POST /moderation/reports/{report_id}/decision)
 func (_ Unimplemented) DecideReport(w http.ResponseWriter, r *http.Request, reportId openapi_types.UUID, params DecideReportParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListNotifications The caller's activity
+// (GET /notifications)
+func (_ Unimplemented) ListNotifications(w http.ResponseWriter, r *http.Request, params ListNotificationsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// MarkNotificationsRead Mark every notification read
+// (POST /notifications/read)
+func (_ Unimplemented) MarkNotificationsRead(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetUnreadNotifications Count of unread notifications
+// (GET /notifications/unread)
+func (_ Unimplemented) GetUnreadNotifications(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1223,6 +1433,201 @@ func (siw *ServerInterfaceWrapper) CreateConnectorVersion(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// ListConversations operation middleware
+func (siw *ServerInterfaceWrapper) ListConversations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListConversationsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConversations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OpenConversation operation middleware
+func (siw *ServerInterfaceWrapper) OpenConversation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenConversation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMessages operation middleware
+func (siw *ServerInterfaceWrapper) ListMessages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", chi.URLParam(r, "conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMessagesParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMessages(w, r, conversationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendMessage operation middleware
+func (siw *ServerInterfaceWrapper) SendMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", chi.URLParam(r, "conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SendMessageParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendMessage(w, r, conversationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MarkConversationRead operation middleware
+func (siw *ServerInterfaceWrapper) MarkConversationRead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", chi.URLParam(r, "conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkConversationRead(w, r, conversationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetFeed operation middleware
 func (siw *ServerInterfaceWrapper) GetFeed(w http.ResponseWriter, r *http.Request) {
 
@@ -1373,6 +1778,80 @@ func (siw *ServerInterfaceWrapper) DecideReport(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DecideReport(w, r, reportId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNotifications operation middleware
+func (siw *ServerInterfaceWrapper) ListNotifications(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListNotificationsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNotifications(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MarkNotificationsRead operation middleware
+func (siw *ServerInterfaceWrapper) MarkNotificationsRead(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MarkNotificationsRead(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetUnreadNotifications operation middleware
+func (siw *ServerInterfaceWrapper) GetUnreadNotifications(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUnreadNotifications(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2302,6 +2781,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/moderation/reports/{report_id}/decision", wrapper.DecideReport)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/notifications", wrapper.ListNotifications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/notifications/unread", wrapper.GetUnreadNotifications)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/notifications/read", wrapper.MarkNotificationsRead)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/conversations", wrapper.ListConversations)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/conversations", wrapper.OpenConversation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/conversations/{conversation_id}/messages", wrapper.ListMessages)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/conversations/{conversation_id}/messages", wrapper.SendMessage)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/conversations/{conversation_id}/read", wrapper.MarkConversationRead)
+	})
 
 	return r
 }
@@ -2866,6 +3369,778 @@ func (response CreateConnectorVersiondefaultApplicationProblemPlusJSONResponse) 
 	return err
 }
 
+type ListConversationsRequestObject struct {
+	Params ListConversationsParams
+}
+
+type ListConversationsResponseObject interface {
+	VisitListConversationsResponse(w http.ResponseWriter) error
+}
+
+type ListConversations200JSONResponse ConversationPage
+
+func (response ListConversations200JSONResponse) VisitListConversationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListConversations400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListConversations400ApplicationProblemPlusJSONResponse) VisitListConversationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListConversations401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListConversations401ApplicationProblemPlusJSONResponse) VisitListConversationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListConversations429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListConversations429ApplicationProblemPlusJSONResponse) VisitListConversationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListConversationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListConversationsdefaultApplicationProblemPlusJSONResponse) VisitListConversationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenConversationRequestObject struct {
+	Body *OpenConversationJSONRequestBody
+}
+
+type OpenConversationResponseObject interface {
+	VisitOpenConversationResponse(w http.ResponseWriter) error
+}
+
+type OpenConversation200JSONResponse Conversation
+
+func (response OpenConversation200JSONResponse) VisitOpenConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenConversation400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response OpenConversation400ApplicationProblemPlusJSONResponse) VisitOpenConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenConversation401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response OpenConversation401ApplicationProblemPlusJSONResponse) VisitOpenConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenConversation403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response OpenConversation403ApplicationProblemPlusJSONResponse) VisitOpenConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenConversation404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response OpenConversation404ApplicationProblemPlusJSONResponse) VisitOpenConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenConversation415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response OpenConversation415ApplicationProblemPlusJSONResponse) VisitOpenConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenConversation422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response OpenConversation422ApplicationProblemPlusJSONResponse) VisitOpenConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenConversation429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response OpenConversation429ApplicationProblemPlusJSONResponse) VisitOpenConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenConversationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response OpenConversationdefaultApplicationProblemPlusJSONResponse) VisitOpenConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessagesRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+	Params         ListMessagesParams
+}
+
+type ListMessagesResponseObject interface {
+	VisitListMessagesResponse(w http.ResponseWriter) error
+}
+
+type ListMessages200JSONResponse MessagePage
+
+func (response ListMessages200JSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListMessages400ApplicationProblemPlusJSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListMessages401ApplicationProblemPlusJSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListMessages404ApplicationProblemPlusJSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessages429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListMessages429ApplicationProblemPlusJSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMessagesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMessagesdefaultApplicationProblemPlusJSONResponse) VisitListMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessageRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+	Params         SendMessageParams
+	Body           *SendMessageJSONRequestBody
+}
+
+type SendMessageResponseObject interface {
+	VisitSendMessageResponse(w http.ResponseWriter) error
+}
+
+type SendMessage201JSONResponse Message
+
+func (response SendMessage201JSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response SendMessage400ApplicationProblemPlusJSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response SendMessage401ApplicationProblemPlusJSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response SendMessage403ApplicationProblemPlusJSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response SendMessage404ApplicationProblemPlusJSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response SendMessage409ApplicationProblemPlusJSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response SendMessage415ApplicationProblemPlusJSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response SendMessage422ApplicationProblemPlusJSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessage429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response SendMessage429ApplicationProblemPlusJSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SendMessagedefaultApplicationProblemPlusJSONResponse) VisitSendMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkConversationReadRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+}
+
+type MarkConversationReadResponseObject interface {
+	VisitMarkConversationReadResponse(w http.ResponseWriter) error
+}
+
+type MarkConversationRead204Response struct {
+}
+
+func (response MarkConversationRead204Response) VisitMarkConversationReadResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type MarkConversationRead401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response MarkConversationRead401ApplicationProblemPlusJSONResponse) VisitMarkConversationReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkConversationRead404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response MarkConversationRead404ApplicationProblemPlusJSONResponse) VisitMarkConversationReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkConversationRead429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response MarkConversationRead429ApplicationProblemPlusJSONResponse) VisitMarkConversationReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkConversationReaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MarkConversationReaddefaultApplicationProblemPlusJSONResponse) VisitMarkConversationReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetFeedRequestObject struct {
 	Params GetFeedParams
 }
@@ -3322,6 +4597,335 @@ type DecideReportdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DecideReportdefaultApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationsRequestObject struct {
+	Params ListNotificationsParams
+}
+
+type ListNotificationsResponseObject interface {
+	VisitListNotificationsResponse(w http.ResponseWriter) error
+}
+
+type ListNotifications200JSONResponse NotificationPage
+
+func (response ListNotifications200JSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotifications400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListNotifications400ApplicationProblemPlusJSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotifications401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListNotifications401ApplicationProblemPlusJSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotifications429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListNotifications429ApplicationProblemPlusJSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNotificationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListNotificationsdefaultApplicationProblemPlusJSONResponse) VisitListNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNotificationsReadRequestObject struct {
+}
+
+type MarkNotificationsReadResponseObject interface {
+	VisitMarkNotificationsReadResponse(w http.ResponseWriter) error
+}
+
+type MarkNotificationsRead204Response struct {
+}
+
+func (response MarkNotificationsRead204Response) VisitMarkNotificationsReadResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type MarkNotificationsRead401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response MarkNotificationsRead401ApplicationProblemPlusJSONResponse) VisitMarkNotificationsReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNotificationsRead429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response MarkNotificationsRead429ApplicationProblemPlusJSONResponse) VisitMarkNotificationsReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkNotificationsReaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response MarkNotificationsReaddefaultApplicationProblemPlusJSONResponse) VisitMarkNotificationsReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnreadNotificationsRequestObject struct {
+}
+
+type GetUnreadNotificationsResponseObject interface {
+	VisitGetUnreadNotificationsResponse(w http.ResponseWriter) error
+}
+
+type GetUnreadNotifications200JSONResponse UnreadCount
+
+func (response GetUnreadNotifications200JSONResponse) VisitGetUnreadNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnreadNotifications401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetUnreadNotifications401ApplicationProblemPlusJSONResponse) VisitGetUnreadNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnreadNotifications429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetUnreadNotifications429ApplicationProblemPlusJSONResponse) VisitGetUnreadNotificationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUnreadNotificationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetUnreadNotificationsdefaultApplicationProblemPlusJSONResponse) VisitGetUnreadNotificationsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -6382,6 +7986,21 @@ type StrictServerInterface interface {
 	// CreateConnectorVersion Save a draft connector version
 	// (POST /admin/connectors/{connector_id}/versions)
 	CreateConnectorVersion(ctx context.Context, request CreateConnectorVersionRequestObject) (CreateConnectorVersionResponseObject, error)
+	// ListConversations The caller's conversations
+	// (GET /conversations)
+	ListConversations(ctx context.Context, request ListConversationsRequestObject) (ListConversationsResponseObject, error)
+	// OpenConversation Open a conversation with a user
+	// (POST /conversations)
+	OpenConversation(ctx context.Context, request OpenConversationRequestObject) (OpenConversationResponseObject, error)
+	// ListMessages Messages in a conversation
+	// (GET /conversations/{conversation_id}/messages)
+	ListMessages(ctx context.Context, request ListMessagesRequestObject) (ListMessagesResponseObject, error)
+	// SendMessage Send a message
+	// (POST /conversations/{conversation_id}/messages)
+	SendMessage(ctx context.Context, request SendMessageRequestObject) (SendMessageResponseObject, error)
+	// MarkConversationRead Mark a conversation read
+	// (POST /conversations/{conversation_id}/read)
+	MarkConversationRead(ctx context.Context, request MarkConversationReadRequestObject) (MarkConversationReadResponseObject, error)
 	// GetFeed Feed of published videos
 	// (GET /feed)
 	GetFeed(ctx context.Context, request GetFeedRequestObject) (GetFeedResponseObject, error)
@@ -6391,6 +8010,15 @@ type StrictServerInterface interface {
 	// DecideReport Decide a report
 	// (POST /moderation/reports/{report_id}/decision)
 	DecideReport(ctx context.Context, request DecideReportRequestObject) (DecideReportResponseObject, error)
+	// ListNotifications The caller's activity
+	// (GET /notifications)
+	ListNotifications(ctx context.Context, request ListNotificationsRequestObject) (ListNotificationsResponseObject, error)
+	// MarkNotificationsRead Mark every notification read
+	// (POST /notifications/read)
+	MarkNotificationsRead(ctx context.Context, request MarkNotificationsReadRequestObject) (MarkNotificationsReadResponseObject, error)
+	// GetUnreadNotifications Count of unread notifications
+	// (GET /notifications/unread)
+	GetUnreadNotifications(ctx context.Context, request GetUnreadNotificationsRequestObject) (GetUnreadNotificationsResponseObject, error)
 	// RequestPayout Request a payout
 	// (POST /payouts)
 	RequestPayout(ctx context.Context, request RequestPayoutRequestObject) (RequestPayoutResponseObject, error)
@@ -6591,6 +8219,150 @@ func (sh *strictHandler) CreateConnectorVersion(w http.ResponseWriter, r *http.R
 	}
 }
 
+// ListConversations operation middleware
+func (sh *strictHandler) ListConversations(w http.ResponseWriter, r *http.Request, params ListConversationsParams) {
+	var request ListConversationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListConversations(ctx, request.(ListConversationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListConversations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListConversationsResponseObject); ok {
+		if err := validResponse.VisitListConversationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenConversation operation middleware
+func (sh *strictHandler) OpenConversation(w http.ResponseWriter, r *http.Request) {
+	var request OpenConversationRequestObject
+
+	var body OpenConversationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OpenConversation(ctx, request.(OpenConversationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenConversation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenConversationResponseObject); ok {
+		if err := validResponse.VisitOpenConversationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMessages operation middleware
+func (sh *strictHandler) ListMessages(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params ListMessagesParams) {
+	var request ListMessagesRequestObject
+
+	request.ConversationId = conversationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMessages(ctx, request.(ListMessagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMessages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMessagesResponseObject); ok {
+		if err := validResponse.VisitListMessagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendMessage operation middleware
+func (sh *strictHandler) SendMessage(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params SendMessageParams) {
+	var request SendMessageRequestObject
+
+	request.ConversationId = conversationId
+	request.Params = params
+
+	var body SendMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SendMessage(ctx, request.(SendMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendMessageResponseObject); ok {
+		if err := validResponse.VisitSendMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MarkConversationRead operation middleware
+func (sh *strictHandler) MarkConversationRead(w http.ResponseWriter, r *http.Request, conversationId ConversationId) {
+	var request MarkConversationReadRequestObject
+
+	request.ConversationId = conversationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MarkConversationRead(ctx, request.(MarkConversationReadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkConversationRead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MarkConversationReadResponseObject); ok {
+		if err := validResponse.VisitMarkConversationReadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetFeed operation middleware
 func (sh *strictHandler) GetFeed(w http.ResponseWriter, r *http.Request, params GetFeedParams) {
 	var request GetFeedRequestObject
@@ -6670,6 +8442,80 @@ func (sh *strictHandler) DecideReport(w http.ResponseWriter, r *http.Request, re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DecideReportResponseObject); ok {
 		if err := validResponse.VisitDecideReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNotifications operation middleware
+func (sh *strictHandler) ListNotifications(w http.ResponseWriter, r *http.Request, params ListNotificationsParams) {
+	var request ListNotificationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListNotifications(ctx, request.(ListNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNotificationsResponseObject); ok {
+		if err := validResponse.VisitListNotificationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MarkNotificationsRead operation middleware
+func (sh *strictHandler) MarkNotificationsRead(w http.ResponseWriter, r *http.Request) {
+	var request MarkNotificationsReadRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MarkNotificationsRead(ctx, request.(MarkNotificationsReadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkNotificationsRead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MarkNotificationsReadResponseObject); ok {
+		if err := validResponse.VisitMarkNotificationsReadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUnreadNotifications operation middleware
+func (sh *strictHandler) GetUnreadNotifications(w http.ResponseWriter, r *http.Request) {
+	var request GetUnreadNotificationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetUnreadNotifications(ctx, request.(GetUnreadNotificationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUnreadNotifications")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUnreadNotificationsResponseObject); ok {
+		if err := validResponse.VisitGetUnreadNotificationsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -7258,128 +9104,148 @@ func (sh *strictHandler) GetVideoStats(w http.ResponseWriter, r *http.Request, v
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"X++Jy63xHnk1/Lyn9Yo//uvuCoGb9zf/PwAA//8=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

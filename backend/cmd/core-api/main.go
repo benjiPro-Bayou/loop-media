@@ -20,6 +20,8 @@ import (
 
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
@@ -27,12 +29,15 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
+	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/config"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
@@ -120,6 +125,29 @@ func run() error {
 	})
 	defer rdb.Close()
 
+	// Events: the outbox relay publishes to JetStream, and in-process
+	// consumers (notifications) read from it.
+	natsPass, err := secrets.ReadFile(cfg.NATSPassFile)
+	if err != nil {
+		return err
+	}
+	natsOpts := []nats.Option{nats.Name("core-api"), nats.UserInfo(cfg.NATSUser, natsPass), nats.MaxReconnects(-1)}
+	if cfg.NATSCAFile != "" {
+		natsOpts = append(natsOpts, nats.RootCAs(cfg.NATSCAFile))
+	}
+	nc, err := nats.Connect(cfg.NATSURL, natsOpts...)
+	if err != nil {
+		return fmt.Errorf("nats: %w", err)
+	}
+	defer nc.Drain() //nolint:errcheck // best effort on shutdown
+	js, err := jetstream.New(nc)
+	if err != nil {
+		return err
+	}
+	if _, err := events.EnsureStream(ctx, js); err != nil {
+		return fmt.Errorf("nats stream: %w", err)
+	}
+
 	// JWKS is cached and refreshed in the background; the last good keys
 	// are kept if Keycloak is unreachable.
 	jwks, err := keyfunc.NewDefaultCtx(ctx, []string{cfg.OIDCJWKSURL})
@@ -135,15 +163,24 @@ func run() error {
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
 	people := users.New(pool)
 	soc := social.New(pool, videos, people)
+	notes := notifications.New(pool)
+	go (&events.Relay{Pool: pool, JS: js}).Run(ctx)
+	go func() {
+		if err := events.Consume(ctx, js, "notifications", notifications.Subjects, notes.Handle); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("notifications consumer stopped", "err", err)
+		}
+	}()
 	handler, err := api.NewRouter(api.RouterDeps{
 		Services: api.Services{
-			Users:        people,
-			Content:      videos,
-			Feed:         feed.New(videos),
-			Social:       soc,
-			Moderation:   moderation.New(pool, videos, people, soc, stepUp),
-			Payments:     payments.New(pool, stepUp),
-			Integrations: integrations.New(pool),
+			Users:         people,
+			Content:       videos,
+			Feed:          feed.New(videos),
+			Social:        soc,
+			Moderation:    moderation.New(pool, videos, people, soc, stepUp),
+			Notifications: notes,
+			Messages:      messages.New(pool, people, soc),
+			Payments:      payments.New(pool, stepUp),
+			Integrations:  integrations.New(pool),
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
