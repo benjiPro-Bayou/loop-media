@@ -22,8 +22,14 @@ PR 6. Re-run any of them with the commands given.
 | Go dependency vulnerabilities | govulncheck | Passed (CI, backend workflow) | backend workflow |
 | Image scan, images built here | Trivy 0.77.0, HIGH and CRITICAL with a fix | **0 findings** in all 8 images | security workflow |
 | Restore drill | backup.sh, restore.sh | **Passed**, RTO 85 s | [restore-drill-2026-12-08.md](restore-drill-2026-12-08.md) |
-| Load test | | **Not run** (no load test exists yet) | |
-| Penetration test / DAST | | **Not run** | |
+| Load test | k6 1.4.2, read path, 15 req/s for 60 s over 5 users | **Passed**: p95 3.4 ms, 0% errors; burst of 400 past the limit got only 200/429 | `bash infra/compose/load-test.sh` |
+| DAST | OWASP ZAP 2.17.0 API scan from the OpenAPI contract, signed in | **0 failures**, 113 rules passed, 1 warning triaged as a false positive | `bash security/scan/zap-api-scan.sh` |
+| Penetration test (manual, third party) | | **Not run**; still needed before production | |
+| Accessibility | axe-core 4.14 (WCAG 2.0 to 2.2 A and AA) at phone, tablet and desktop widths | **0 serious or critical** after 5 fixes | the `responsive.spec.ts` end-to-end tests |
+| Layout at phone, tablet and desktop widths | Playwright | **Passed** in all four apps (no sideways scrolling) | the `responsive.spec.ts` end-to-end tests |
+| Alert rules | promtool | **Passed** | `bash infra/observability/test-alerts.sh` |
+| Helm chart | helm lint, kubeconform (Kubernetes 1.33) | **28 of 28 objects valid** | `bash infra/k8s/validate.sh` |
+| Vault and Keycloak restore drill | backup-secrets.sh, restore-secrets.sh | **Passed**, RTO 93 s, secrets and realm keys unchanged | `bash infra/compose/secrets-drill.sh` |
 
 ## Backend tests by area
 
@@ -79,3 +85,11 @@ These counts are why risk R-04 stays open.
 Load and soak tests against the SLO targets; DAST and penetration test;
 accessibility (keyboard and WCAG 2.2 AA); media scanning and transcoding,
 live, outbox relay and consumers, bank connectors (not built).
+
+## Added in the Gate I review
+
+The rows above for load, DAST, accessibility, layout, alert rules, the
+Helm chart and the Vault and Keycloak drill were added on 8 December 2026
+by the Gate I review ([gate-i-review.md](gate-i-review.md)); details and
+triage are in the
+[security assessment](security-assessment-2026-12-08.md).

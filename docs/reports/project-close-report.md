@@ -99,8 +99,8 @@ product owner should confirm or change them.
 | Item | Owner (role) | Target |
 | --- | --- | --- |
 | Keycloak service accounts (T-003) | Security engineer | Week 8 (M2) |
-| RKE2 manifests, Helm charts, Linkerd mTLS (T-011, OQ-F2) | Platform engineer | Week 8 (M2) |
-| Observability: traces, metrics, alerts wired to the runbooks | Platform engineer | Week 8 (M2) |
+| Run the Helm chart (`infra/k8s/charts/loop`, statically validated) on an RKE2 cluster with Linkerd, Vault injector and ingress; platform service charts (T-011, OQ-F2) | Platform engineer | Week 8 (M2) |
+| Observability: tracing (OpenTelemetry) and alert routing (OQ-I1); metrics and 8 alert rules exist | Platform engineer | Week 8 (M2) |
 | ABAC policy set in OPA | Security engineer | Week 12 (M3) |
 | Audit chain anchoring, retention, audited actions; GHCR until Harbor (T-015, OQ-H1 to H3) | Security engineer | Week 12 (M3) |
 | ClamAV, FFmpeg to HLS, playback | Go engineer (media) | Week 14 (M4) |
@@ -109,9 +109,10 @@ product owner should confirm or change them.
 | Bank connector in sandbox; webhook signatures | Go engineer (integrations) | Week 23 (M6) |
 | Live streaming (D-03 decision first) | Architect, Go engineer (media) | Separate phase |
 | Production backups (WAL archiving, second site), agreed RPO and RTO | Platform engineer | Week 24 |
-| Load test against agreed SLOs; penetration test | QA automation; security engineer | Weeks 24 to 27 |
+| Agree SLOs (OQ-I4; k6 test uses proposed targets); capacity test on production-like hardware; third-party penetration test (ZAP API scan done) | QA automation; security engineer | Weeks 24 to 27 |
 | MinIO keep, buy or replace (OQ-F1) | Product owner | Before production |
 | Update third-party images with critical findings (test report) | Platform engineer | Next sprint |
+| Phone on the LAN against the Compose stack without USB (OQ-I2); web client URLs fixed at image build (OQ-I3) | Platform engineer | Week 8 (M2) |
 
 ## 8. Open risks
 

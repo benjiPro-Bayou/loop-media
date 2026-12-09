@@ -241,7 +241,7 @@ services:
 
   opensearch:
     <<: *hardened
-    image: opensearchproject/opensearch:3.3.2@sha256:798cf28e226a32f5c928dd1ed9478dd3a33d2212176aad3679020088ad3afa1a
+    image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
     # The image's entrypoint takes the first admin password only from an
     # environment variable, so it is read from the secret file at start
     # and exported to that process alone.
@@ -267,7 +267,7 @@ services:
   # --- identity --------------------------------------------------------
   keycloak:
     <<: *hardened
-    image: keycloak/keycloak:26.4@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+    image: keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
     # Development mode (embedded database). Production uses PostgreSQL,
     # TLS and an optimised build. The bootstrap admin password is read
     # from its secret file at start.
@@ -302,7 +302,7 @@ services:
 
   keycloak-init:
     <<: *oneshot
-    image: keycloak/keycloak:26.4@sha256:9409c59bdfb65dbffa20b11e6f18b8abb9281d480c7ca402f51ed3d5977e6007
+    image: keycloak/keycloak:26.8.2@sha256:b12c63c23040beff917078db3d32acfefae21383dc96362cd4b47dd7a9e3ec43
     entrypoint: ["/bin/bash", "/etc/keycloak-init/init.sh"]
     read_only: true
     tmpfs: [/tmp]
@@ -335,6 +335,7 @@ services:
       LOOP_REDIS_CA_FILE: /run/secrets/redis-ca.crt
       LOOP_RATE_LIMIT: "300"
       LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002
+      LOOP_METRICS_ADDR: ":9090" # private network only; scraped by prometheus
     volumes:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: core-api } }
     depends_on:
@@ -388,7 +389,7 @@ services:
 
   gateway:
     <<: *hardened
-    image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
     read_only: true
     tmpfs: [/tmp]
     ports:
@@ -402,6 +403,22 @@ services:
     depends_on:
       core-api: { condition: service_healthy }
       oauth2-proxy: { condition: service_started }
+
+  # Development-only seeding tool, started by infra/compose/seed.sh
+  # (profile "tools": "up" never starts it). Uses core-api's database login.
+  dev-seed:
+    <<: *oneshot
+    profiles: [tools]
+    image: loop/dev-seed:dev
+    build: { context: backend, target: dev-seed }
+    read_only: true
+    environment:
+      LOOP_ENV: development
+      LOOP_DB_DSN_FILE: /run/secrets/db-dsn
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: core-api } }
+    depends_on:
+      core-api: { condition: service_healthy }
 
   # --- frontends -------------------------------------------------------
   # Built from frontend/Dockerfile. Public settings only (URLs and client
@@ -439,6 +456,30 @@ services:
     depends_on:
       gateway: { condition: service_healthy }
 
+  # --- observability -----------------------------------------------------
+  # Prometheus scrapes core-api's private metrics listener and evaluates the
+  # alert rules (infra/observability/prometheus/alerts.yml). No host port:
+  #   docker compose -f compose.dev.yml exec prometheus \
+  #     /bin/promtool query instant http://localhost:9090 ALERTS
+  prometheus:
+    <<: *hardened
+    image: prom/prometheus:v3.16.0-distroless@sha256:e8b8fb0e336fe0affce6f9ea347b11d24975465fd3ba8119420186679c3efd5f
+    read_only: true
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.listen-address=:9090
+    volumes:
+      - ./infra/observability/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "/bin/promtool", "check", "healthy", "--url", "http://localhost:9090"]
+      interval: 5s
+      retries: 20
+    depends_on:
+      core-api: { condition: service_healthy }
+
 volumes:
   vault-data:
   vault-init:
@@ -448,4 +489,5 @@ volumes:
   nats-data:
   minio-data:
   opensearch-data:
+  prometheus-data:
   keycloak-data:

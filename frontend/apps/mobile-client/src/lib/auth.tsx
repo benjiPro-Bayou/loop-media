@@ -12,7 +12,7 @@ import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
-import { config } from "./config";
+import { useServer } from "./server";
 
 // Finishes the sign-in popup on web; no effect on native.
 WebBrowser.maybeCompleteAuthSession();
@@ -39,7 +39,9 @@ interface AuthState {
 const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const discovery = useAutoDiscovery(config.oidcIssuer);
+  const { server } = useServer();
+  const config = server;
+  const discovery = useAutoDiscovery(server.oidcIssuer);
   const [request, response, promptAsync] = useAuthRequest(
     {
       clientId: config.oidcClientId,

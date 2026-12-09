@@ -1,0 +1,77 @@
+# Alert rules. Each alert's runbook annotation points at docs/runbooks.
+# Tested by infra/observability/prometheus/alerts.test.yml
+# (promtool test rules; run by `make test-alerts` and CI).
+groups:
+  - name: loop-core-api
+    rules:
+      - alert: CoreAPINotReady
+        expr: up{job="core-api"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: core-api is down or not scrapeable
+          runbook: docs/runbooks/core-api-not-ready.md
+
+      - alert: CoreAPIHighErrorRate
+        expr: |
+          sum(rate(loop_http_requests_total{job="core-api",code=~"5.."}[5m]))
+            / sum(rate(loop_http_requests_total{job="core-api"}[5m])) > 0.05
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: More than 5% of core-api requests fail with 5xx
+          runbook: docs/runbooks/core-api-not-ready.md
+
+      - alert: CoreAPIHighLatency
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(loop_http_request_duration_seconds_bucket{job="core-api",route=~"/v1/.*"}[5m]))) > 0.5
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: core-api p95 latency above 500 ms
+          runbook: docs/runbooks/core-api-not-ready.md
+
+      - alert: SignInFailing
+        expr: |
+          sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*",code="401"}[5m]))
+            / sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*"}[5m])) > 0.5
+          and sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*"}[5m])) > 0.1
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: More than half of API calls are rejected as unauthenticated
+          runbook: docs/runbooks/sign-in-failing.md
+
+      - alert: UploadsFailing
+        expr: |
+          sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/videos/uploads|/v1/videos/\\{video_id\\}/complete",code=~"5.."}[10m])) > 0
+        for: 10m
+        labels: { severity: ticket }
+        annotations:
+          summary: Upload start or completion is failing with 5xx
+          runbook: docs/runbooks/uploads-failing.md
+
+  - name: loop-integrity
+    rules:
+      - alert: AuditChainBroken
+        expr: loop_audit_chain_intact == 0
+        labels: { severity: page }
+        annotations:
+          summary: The audit log hash chain no longer verifies
+          runbook: docs/runbooks/audit-chain-broken.md
+
+      - alert: AuditChainNotVerified
+        expr: time() - loop_audit_chain_intact_last_success_timestamp_seconds > 1800
+        for: 5m
+        labels: { severity: ticket }
+        annotations:
+          summary: The audit chain has not been verified for 30 minutes
+          runbook: docs/runbooks/audit-chain-broken.md
+
+      - alert: LedgerUnbalanced
+        expr: loop_ledger_unbalanced_entries > 0
+        labels: { severity: page }
+        annotations:
+          summary: The ledger holds journal entries that do not balance
+          runbook: docs/runbooks/ledger-unbalanced.md

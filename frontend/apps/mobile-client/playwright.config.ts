@@ -6,6 +6,7 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
   retries: 0,
+  workers: 1, // both tests sign in as the same development user
   use: {
     ...devices["Pixel 7"],
     baseURL: process.env.LOOP_MOBILE_URL ?? "http://localhost:8081",

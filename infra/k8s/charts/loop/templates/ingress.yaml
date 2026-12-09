@@ -1,0 +1,35 @@
+# One ingress per host. Keycloak's /auth route on the API host belongs to
+# the identity namespace's own ingress. The staff API docs (/docs) are not
+# exposed here: they stay behind oauth2-proxy (see the deployment guide).
+{{- $root := . }}
+{{- range $r := list
+  (dict "name" "web-client" "host" .Values.hosts.app "path" "/" "service" "web-client" "port" 80)
+  (dict "name" "api" "host" .Values.hosts.api "path" "/v1" "service" "core-api" "port" 8080)
+  (dict "name" "admin-portal" "host" .Values.hosts.admin "path" "/" "service" "admin-portal" "port" 80)
+  (dict "name" "finance-portal" "host" .Values.hosts.finance "path" "/" "service" "finance-portal" "port" 80) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $r.name }}
+  labels: {{- include "loop.labels" $root | nindent 4 }}
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    {{- with $root.Values.ingress.annotations }}{{ toYaml . | nindent 4 }}{{ end }}
+spec:
+  ingressClassName: {{ $root.Values.ingress.className }}
+  tls:
+    - hosts: [{{ $r.host | quote }}]
+      secretName: {{ $root.Values.ingress.tlsSecretName }}
+  rules:
+    - host: {{ $r.host | quote }}
+      http:
+        paths:
+          - path: {{ $r.path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $r.service }}
+                port: { number: {{ $r.port }} }
+{{- end }}

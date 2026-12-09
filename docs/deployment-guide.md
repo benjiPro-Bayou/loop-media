@@ -116,24 +116,49 @@ development stack (`frontend/apps/web-client/lib/config.ts`). At run time,
 `LOOP_UPLOAD_ORIGIN` adds the MinIO origin to the CSP `connect-src`
 (default `http://localhost:9000`).
 
-## 3. Kubernetes (RKE2): not built yet
+## 3. Kubernetes (RKE2): chart ready, not yet run on a cluster
 
-Helm charts and manifests do not exist yet (`infra/k8s/` is empty; task
-T-011, open question OQ-F2). What a deployment there must add, from the
-architecture and the ADRs:
+`infra/k8s/charts/loop` deploys the application workloads (see
+`infra/k8s/README.md`):
+
+- core-api (3 replicas, PodDisruptionBudget, spread across nodes), with
+  secrets rendered by the Vault agent injector from the paths in
+  `values.yaml` (`vault.*`); a pre-install/pre-upgrade Job runs the
+  migrations with its own Vault role.
+- web client and admin and finance portals; the portals take their API and
+  sign-in URLs at run time, the web client at image build
+  (`NEXT_PUBLIC_*` build arguments; open question OQ-I3).
+- NGINX ingress per host with TLS, a default-deny NetworkPolicy and only
+  the needed flows, Linkerd injection, Prometheus scrape annotations.
+- Every pod non-root, read-only root filesystem, no capabilities, seccomp
+  RuntimeDefault; service account tokens mounted only where Vault needs
+  them.
+
+`bash infra/k8s/validate.sh` (and CI) lints the chart and validates every
+object against the Kubernetes 1.33 schemas. It has not been installed on a
+cluster yet (task T-011, OQ-F2). The platform services still have to be
+installed from their own charts or operators:
 
 - NGINX ingress with TLS in place of the compose gateway (ADR 0001, D-04).
 - Linkerd for mTLS between pods.
-- Vault HA with TLS and auto-unseal, and the agent injector with one policy
-  per workload in place of the single development agent.
+- Vault HA with TLS and auto-unseal, the agent injector, and one Kubernetes
+  auth role per workload (`loop-core-api`, `loop-migrate`).
 - PostgreSQL with streaming replication and WAL archiving (see the backup
   guide), Redis with persistence, MinIO in distributed mode (or the outcome
   of OQ-F1), Keycloak in production mode with its own database.
-- Probes: core-api `/healthz` (liveness) and `/readyz` (readiness); portals
-  `/healthz`.
+- Prometheus with the rules in `infra/observability/prometheus/alerts.yml`
+  and Alertmanager routing (OQ-I1).
 - Remove development-only pieces: the `loop-dev-cli` password-grant
-  client, the dev users, `dev-*.sh` scripts.
+  client, the dev users, `dev-*.sh`, `seed.sh` and the `dev-seed` image.
 - An admission policy that only runs images signed by this repository's CI.
 
-Until then, the Compose stack is for development and single-host trials
+## 4. Test APK and sample data
+
+- Test APK of the mobile app: built by `.github/workflows/android.yml`;
+  see [manuals/testers.md](manuals/testers.md).
+- Sample data for demos and testing: `bash infra/compose/seed.sh` (4
+  creators, 12 videos, comments, earnings, payouts, connectors). Development
+  only.
+
+Until the chart has run on a cluster, the Compose stack is for development and single-host trials
 only, not production.

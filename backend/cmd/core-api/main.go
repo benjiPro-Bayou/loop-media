@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/MicahParks/keyfunc/v3"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
@@ -34,6 +35,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/telemetry"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -125,6 +127,9 @@ func run() error {
 	}
 	verifier := &authz.JWTVerifier{Keyfunc: jwks.Keyfunc, Issuer: cfg.OIDCIssuer, Audience: cfg.OIDCAudience, Leeway: 30 * time.Second}
 
+	metrics := telemetry.New()
+	go metrics.Watch(ctx, healthChecks(pool)...)
+
 	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL})
 	handler, err := api.NewRouter(api.RouterDeps{
 		Services: api.Services{
@@ -141,6 +146,7 @@ func run() error {
 		Docs:        apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: cfg.StepUpACR},
 		CORS:        httpx.NewCORS(cfg.CORSOrigins),
 		Ready:       pool.Ping,
+		Observe:     metrics.Middleware,
 	})
 	if err != nil {
 		return err
@@ -155,10 +161,20 @@ func run() error {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    32 << 10,
 	}
-	errc := make(chan error, 1)
+	// Metrics on their own listener: scraped on the private network, never
+	// routed by the gateway.
+	metricsMux := http.NewServeMux()
+	metricsMux.Handle("/metrics", metrics.Handler())
+	metricsSrv := &http.Server{Addr: cfg.MetricsAddr, Handler: metricsMux, ReadHeaderTimeout: 5 * time.Second}
+
+	errc := make(chan error, 2)
 	go func() {
 		slog.Info("core-api listening", "addr", cfg.HTTPAddr)
 		errc <- srv.ListenAndServe()
+	}()
+	go func() {
+		slog.Info("metrics listening", "addr", cfg.MetricsAddr)
+		errc <- metricsSrv.ListenAndServe()
 	}()
 	select {
 	case err := <-errc:
@@ -169,6 +185,7 @@ func run() error {
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	_ = metricsSrv.Shutdown(shutdown)
 	return srv.Shutdown(shutdown)
 }
 
@@ -226,4 +243,46 @@ func auditVerify() int {
 	}
 	slog.Info("audit chain intact", "rows", rep.Rows, "head", fmt.Sprintf("%x", rep.Head))
 	return 0
+}
+
+// healthChecks are the platform checks exported as metrics; the alert
+// rules in infra/observability fire on them (see docs/runbooks).
+func healthChecks(pool *pgxpool.Pool) []telemetry.Check {
+	return []telemetry.Check{
+		{
+			Name: "audit_chain_intact", Every: 5 * time.Minute,
+			Help: "1 when the audit log's hash chain verified on the last run, 0 when it is broken.",
+			Run: func(ctx context.Context) (float64, error) {
+				rep, err := audit.Verify(ctx, pool)
+				if err != nil {
+					return 0, err
+				}
+				if !rep.Intact {
+					slog.Error("audit chain broken", "broken_at", rep.BrokenAt, "reason", rep.Reason)
+					return 0, nil
+				}
+				return 1, nil
+			},
+		},
+		{
+			Name: "ledger_unbalanced_entries", Every: time.Minute,
+			Help: "Journal entries whose postings do not sum to zero per currency (must be 0).",
+			Run: func(ctx context.Context) (float64, error) {
+				var n int64
+				err := pool.QueryRow(ctx, `SELECT count(*) FROM (SELECT journal_entry_id FROM payments.postings
+					GROUP BY journal_entry_id, currency HAVING sum(amount_minor) <> 0) x`).Scan(&n)
+				return float64(n), err
+			},
+		},
+		{
+			Name: "outbox_oldest_unsent_age_seconds", Every: 30 * time.Second,
+			Help: "Age of the oldest outbox row not yet published (0 when none).",
+			Run: func(ctx context.Context) (float64, error) {
+				var age float64
+				err := pool.QueryRow(ctx, `SELECT coalesce(extract(epoch FROM now() - min(created_at)), 0)
+					FROM platform.outbox WHERE sent_at IS NULL`).Scan(&age)
+				return age, err
+			},
+		},
+	}
 }

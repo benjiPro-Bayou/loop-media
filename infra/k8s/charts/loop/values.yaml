@@ -1,0 +1,78 @@
+# Values for the Loop application chart. Every setting that differs per
+# environment is here; secrets are never values: Vault's agent injector
+# renders them into each pod from the paths below.
+
+# Public hostnames (TLS terminates at the NGINX ingress).
+hosts:
+  app: loop.example.internal          # web client
+  api: api.loop.example.internal      # /v1 (core-api) and /auth (Keycloak)
+  admin: admin.loop.example.internal
+  finance: finance.loop.example.internal
+  uploads: media.loop.example.internal # MinIO S3 endpoint used for presigned uploads
+
+ingress:
+  className: nginx
+  tlsSecretName: loop-tls             # issued by cert-manager or the platform team
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m" # uploads go straight to MinIO, not through the API
+
+# Images from CI (security workflow): signed with cosign; pin by digest.
+images:
+  registry: ghcr.io/benjipro-bayou/loop-media
+  pullPolicy: IfNotPresent
+  coreApi: { name: core-api, digest: "" }
+  migrate: { name: migrate, digest: "" }
+  webClient: { name: web-client, digest: "" }
+  adminPortal: { name: admin-portal, digest: "" }
+  financePortal: { name: finance-portal, digest: "" }
+  tag: "" # CI pushes each image tagged with the commit SHA; set a digest or the SHA
+
+# Where platform services live, for configuration and NetworkPolicy egress.
+platform:
+  keycloakInternalURL: http://keycloak.identity.svc:8080/auth
+  redisAddr: redis.data.svc:6379
+  s3Endpoint: minio.storage.svc:9000
+  s3Secure: true
+  uploadBucket: quarantine
+  namespaces: [data, storage, identity, messaging, vault, monitoring]
+  ingressNamespace: ingress-nginx
+  monitoringNamespace: monitoring
+
+vault:
+  role: loop-core-api           # Kubernetes auth role bound to the core-api service account
+  migrateRole: loop-migrate
+  # Static roles: Vault rotates the password and the agent re-renders the
+  # file; core-api reads it at start, so rotation is paired with a rolling
+  # restart (docs/runbooks/key-rotation.md).
+  dbPath: database/static-creds/loop-app
+  migrateDbPath: database/static-creds/loop-migrate
+  s3Path: kv/data/loop/core-api/s3
+  redisPath: kv/data/loop/core-api/redis # keys: password, ca_crt
+  dbHost: postgres-rw.data.svc:5432
+  dbName: loop
+
+linkerd:
+  inject: true
+  namespace: linkerd
+
+coreApi:
+  replicas: 3
+  rateLimit: 300
+  stepUpMaxAge: 5m
+  uploadMaxBytes: "2147483648"
+  resources:
+    requests: { cpu: 250m, memory: 256Mi }
+    limits: { memory: 512Mi }
+  pdbMinAvailable: 2
+
+portals:
+  replicas: 2
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 64Mi }
+
+webClient:
+  replicas: 2
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { memory: 384Mi }

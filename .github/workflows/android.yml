@@ -1,0 +1,68 @@
+name: android
+
+# Builds an installable test APK of the mobile client. It is signed with the
+# Expo template's debug key and allows plain HTTP on the local network
+# (LOOP_TEST_BUILD=1), so it is for internal testing only, never for the
+# Play Store. Download it from the run's "loop-test-apk" artifact; see
+# docs/manuals/testers.md.
+on:
+  pull_request:
+    paths: ["frontend/apps/mobile-client/**", "frontend/packages/**", ".github/workflows/android.yml"]
+  push:
+    branches: [main]
+    paths: ["frontend/apps/mobile-client/**", "frontend/packages/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+    inputs:
+      public_url:
+        description: "Default Loop server for this build, for example http://192.168.1.20:8080 (testers can change it in the app)"
+        required: false
+        default: "http://localhost:8080"
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      EXPO_OFFLINE: "1"
+      LOOP_TEST_BUILD: "1"
+      LOOP_PUBLIC_URL: ${{ inputs.public_url || 'http://localhost:8080' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci --no-audit --no-fund
+      - name: Generate the Android project
+        working-directory: frontend/apps/mobile-client
+        run: npx expo prebuild -p android --no-install
+      - name: Check the test-build manifest
+        working-directory: frontend/apps/mobile-client
+        run: grep -q 'android:usesCleartextTraffic="true"' android/app/src/main/AndroidManifest.xml
+      - name: Build the APK
+        working-directory: frontend/apps/mobile-client/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+      - name: Name the APK
+        working-directory: frontend/apps/mobile-client
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/loop-test-${GITHUB_SHA::7}.apk"
+          sha256sum out/*.apk | tee out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loop-test-apk
+          path: frontend/apps/mobile-client/out/
+          retention-days: 30
+          if-no-files-found: error

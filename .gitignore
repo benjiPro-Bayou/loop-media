@@ -1,2 +1,3 @@
 .schemathesis/
 /backups/
+/secrets-backup/

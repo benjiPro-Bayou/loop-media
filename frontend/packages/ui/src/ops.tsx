@@ -42,7 +42,7 @@ export function OpsShell({
         </div>
         <div className="op-switch">
           <Icon name="apps" size={16} />
-          {productLabel}
+          <span className="op-side-text">{productLabel}</span>
         </div>
         {nav.map((s) => (
           <div key={s.section}>
@@ -50,7 +50,7 @@ export function OpsShell({
             {s.items.map((n) => (
               <a key={n.href} href={n.href} className="op-ni" aria-current={n.current ? "page" : undefined}>
                 <Icon name={n.icon} size={19} />
-                {n.label}
+                <span className="op-side-text">{n.label}</span>
               </a>
             ))}
           </div>
@@ -58,7 +58,7 @@ export function OpsShell({
         {user ? (
           <div className="op-side-foot">
             <OpsAvatar name={user} />
-            <span>{user}</span>
+            <span className="op-side-text">{user}</span>
             {onSignOut ? (
               <button type="button" onClick={onSignOut} aria-label="Sign out">
                 <Icon name="logout" size={18} />

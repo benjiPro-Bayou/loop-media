@@ -7,6 +7,7 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 90_000,
   retries: 0,
+  workers: 1, // tests reset the same OTP enrolments
   use: {
     baseURL: process.env.LOOP_PORTAL_URL ?? "http://localhost:3002",
     viewport: { width: 1440, height: 900 },
