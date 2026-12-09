@@ -1,0 +1,112 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: core-api
+  labels: {{- include "loop.labels" . | nindent 4 }}
+automountServiceAccountToken: true # Vault Kubernetes auth only
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: core-api
+  labels: {{- include "loop.labels" . | nindent 4 }}
+    app.kubernetes.io/name: core-api
+spec:
+  replicas: {{ .Values.coreApi.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: core-api }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  template:
+    metadata:
+      labels: {{- include "loop.labels" . | nindent 8 }}
+        app.kubernetes.io/name: core-api
+      annotations:
+        {{- include "loop.meshAnnotations" . | nindent 8 }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: {{ .Values.vault.role | quote }}
+        vault.hashicorp.com/agent-run-as-user: "65532"
+        vault.hashicorp.com/agent-inject-secret-db-dsn: {{ .Values.vault.dbPath | quote }}
+        vault.hashicorp.com/agent-inject-template-db-dsn: |
+          {{`{{- with secret "`}}{{ .Values.vault.dbPath }}{{`" -}}`}}
+          postgres://{{`{{ .Data.username }}:{{ .Data.password | urlquery }}`}}@{{ .Values.vault.dbHost }}/{{ .Values.vault.dbName }}?sslmode=verify-full
+          {{`{{- end }}`}}
+        vault.hashicorp.com/agent-inject-secret-s3-access-key: {{ .Values.vault.s3Path | quote }}
+        vault.hashicorp.com/agent-inject-template-s3-access-key: |
+          {{`{{- with secret "`}}{{ .Values.vault.s3Path }}{{`" }}{{ .Data.data.access_key }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-s3-secret-key: {{ .Values.vault.s3Path | quote }}
+        vault.hashicorp.com/agent-inject-template-s3-secret-key: |
+          {{`{{- with secret "`}}{{ .Values.vault.s3Path }}{{`" }}{{ .Data.data.secret_key }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-redis-password: {{ .Values.vault.redisPath | quote }}
+        vault.hashicorp.com/agent-inject-template-redis-password: |
+          {{`{{- with secret "`}}{{ .Values.vault.redisPath }}{{`" }}{{ .Data.data.password }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-redis-ca.crt: {{ .Values.vault.redisPath | quote }}
+        vault.hashicorp.com/agent-inject-template-redis-ca.crt: |
+          {{`{{- with secret "`}}{{ .Values.vault.redisPath }}{{`" }}{{ .Data.data.ca_crt }}{{ end }}`}}
+    spec:
+      serviceAccountName: core-api
+      {{- include "loop.podSecurity" . | nindent 6 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: core-api }
+      containers:
+        - name: core-api
+          image: {{ include "loop.image" (list . .Values.images.coreApi) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          {{- include "loop.containerSecurity" . | nindent 10 }}
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: metrics, containerPort: 9090 }
+          env:
+            - { name: LOOP_DB_DSN_FILE, value: /vault/secrets/db-dsn }
+            - { name: LOOP_OIDC_ISSUER, value: "https://{{ .Values.hosts.api }}/auth/realms/loop" }
+            - { name: LOOP_OIDC_AUDIENCE, value: core-api }
+            - { name: LOOP_OIDC_JWKS_URL, value: "{{ .Values.platform.keycloakInternalURL }}/realms/loop/protocol/openid-connect/certs" }
+            - { name: LOOP_S3_ENDPOINT, value: {{ .Values.platform.s3Endpoint | quote }} }
+            - { name: LOOP_S3_SECURE, value: {{ .Values.platform.s3Secure | quote }} }
+            - { name: LOOP_S3_PUBLIC_URL, value: "https://{{ .Values.hosts.uploads }}" }
+            - { name: LOOP_S3_ACCESS_KEY_FILE, value: /vault/secrets/s3-access-key }
+            - { name: LOOP_S3_SECRET_KEY_FILE, value: /vault/secrets/s3-secret-key }
+            - { name: LOOP_UPLOAD_BUCKET, value: {{ .Values.platform.uploadBucket | quote }} }
+            - { name: LOOP_UPLOAD_MAX_BYTES, value: {{ .Values.coreApi.uploadMaxBytes | quote }} }
+            - { name: LOOP_REDIS_ADDR, value: {{ .Values.platform.redisAddr | quote }} }
+            - { name: LOOP_REDIS_PASSWORD_FILE, value: /vault/secrets/redis-password }
+            - { name: LOOP_REDIS_CA_FILE, value: /vault/secrets/redis-ca.crt }
+            - { name: LOOP_RATE_LIMIT, value: {{ .Values.coreApi.rateLimit | quote }} }
+            - { name: LOOP_STEPUP_MAX_AGE, value: {{ .Values.coreApi.stepUpMaxAge | quote }} }
+            - { name: LOOP_CORS_ORIGINS, value: "https://{{ .Values.hosts.app }},https://{{ .Values.hosts.admin }},https://{{ .Values.hosts.finance }}" }
+            - { name: LOOP_METRICS_ADDR, value: ":9090" }
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            failureThreshold: 2
+          resources: {{- toYaml .Values.coreApi.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: core-api
+  labels: {{- include "loop.labels" . | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: core-api }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+    - { name: metrics, port: 9090, targetPort: metrics }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: core-api
+  labels: {{- include "loop.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.coreApi.pdbMinAvailable }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: core-api }

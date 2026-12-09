@@ -6,6 +6,7 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
   retries: 0,
+  workers: 1, // both tests sign in as the same development user
   use: {
     baseURL: process.env.LOOP_WEB_URL ?? "http://localhost:3000",
     trace: "off",

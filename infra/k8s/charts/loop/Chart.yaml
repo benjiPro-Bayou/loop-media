@@ -1,0 +1,10 @@
+apiVersion: v2
+name: loop
+description: >-
+  Loop application workloads for RKE2: core-api (with its migration job),
+  the web client and the admin and finance portals. Platform services
+  (PostgreSQL, Redis, NATS, MinIO, Keycloak, Vault, OpenSearch, ingress,
+  Linkerd) are installed separately; see docs/deployment-guide.md.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

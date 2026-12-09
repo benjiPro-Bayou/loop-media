@@ -1,41 +1,130 @@
 import { Redirect } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Notice, Screen } from "../components/ui";
 import { useAuth } from "../lib/auth";
+import { parseOrigin, useServer } from "../lib/server";
 import { color, font, radius } from "../lib/theme";
 
 // Screen 01 Welcome. Sign-in goes to Keycloak (phone or email and
 // password, plus OTP where enrolled). Apple and Google sign-in and
 // self-registration are not enabled in the identity provider yet, so their
 // buttons are not shown.
+//
+// Below the sign-in button testers can change which Loop server the app
+// talks to (not in the design; needed so one test APK works against any
+// stack). Changing the server only happens while signed out.
 export default function Welcome() {
   const { ready, signedIn, signIn, error } = useAuth();
   const insets = useSafeAreaInsets();
   if (signedIn) return <Redirect href="/feed" />;
   return (
     <Screen>
-      <View style={styles.collage} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {[0, 1, 2].map((i) => (
-          <View key={i} style={[styles.tile, { opacity: 0.9 - i * 0.1 }]} />
-        ))}
-      </View>
-      <View style={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
-        <Text style={styles.logo} accessibilityRole="header">
-          loop<Text style={{ color: color.accent }}>.</Text>
-        </Text>
-        <Text style={styles.tagline}>Short videos from people worth watching. Make your own in seconds.</Text>
-        {error ? <Notice title="Could not sign in" detail={error} /> : null}
-        <Button label="Use phone or email" icon="person" onPress={() => void signIn()} disabled={!ready} busy={!ready} />
+      <View style={styles.column}>
+        <View style={styles.collage} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={[styles.tile, { opacity: 0.9 - i * 0.1 }]} />
+          ))}
+        </View>
+        <View style={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
+          <Text style={styles.logo} accessibilityRole="header">
+            loop<Text style={{ color: color.accent }}>.</Text>
+          </Text>
+          <Text style={styles.tagline}>Short videos from people worth watching. Make your own in seconds.</Text>
+          {error ? <Notice title="Could not sign in" detail={error} /> : null}
+          <Button label="Use phone or email" icon="person" onPress={() => void signIn()} disabled={!ready} busy={!ready} />
+          <ServerSetting />
+        </View>
       </View>
     </Screen>
   );
 }
 
+function ServerSetting() {
+  const { server, setOrigin } = useServer();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(server.origin);
+  const [invalid, setInvalid] = useState(false);
+  if (!editing) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityHint="Changes which Loop server the app uses"
+        onPress={() => {
+          setDraft(server.origin);
+          setEditing(true);
+        }}
+        style={styles.serverRow}
+      >
+        <Text style={styles.serverText} numberOfLines={1}>
+          Server: {server.origin}
+        </Text>
+        <Text style={styles.serverLink}>Change</Text>
+      </Pressable>
+    );
+  }
+  const save = () => {
+    const o = parseOrigin(draft);
+    if (!o) {
+      setInvalid(true);
+      return;
+    }
+    void setOrigin(o).then(() => setEditing(false));
+  };
+  return (
+    <View style={styles.serverEdit}>
+      <Text style={styles.serverLabel} nativeID="server-label">
+        Loop server address
+      </Text>
+      <TextInput
+        accessibilityLabelledBy="server-label"
+        accessibilityLabel="Loop server address"
+        value={draft}
+        onChangeText={(t) => {
+          setDraft(t);
+          setInvalid(false);
+        }}
+        onSubmitEditing={save}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        placeholder="http://192.168.1.20:8080"
+        placeholderTextColor={color.muted2}
+        style={[styles.input, invalid && { borderColor: color.live }]}
+      />
+      {invalid ? <Text style={styles.serverError}>Enter an address like http://192.168.1.20:8080</Text> : null}
+      <View style={styles.serverButtons}>
+        <Button label="Cancel" variant="secondary" onPress={() => setEditing(false)} style={{ flex: 1 }} />
+        <Button label="Save" onPress={save} style={{ flex: 1 }} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  column: { flex: 1 },
   collage: { flexDirection: "row", gap: 6, padding: 6, height: "28%" },
   tile: { flex: 1, backgroundColor: color.surface, borderRadius: radius.md },
   body: { flex: 1, justifyContent: "flex-end", paddingHorizontal: 28, gap: 14 },
   logo: { fontFamily: font.display, fontSize: 64, letterSpacing: -2.5, color: color.text },
   tagline: { fontFamily: font.ui, fontSize: 18, lineHeight: 26, color: color.text2, marginBottom: 20 },
+  serverRow: { flexDirection: "row", justifyContent: "center", gap: 8, minHeight: 44, alignItems: "center" },
+  serverText: { fontFamily: font.ui, fontSize: 13, color: color.muted, flexShrink: 1 },
+  serverLink: { fontFamily: font.uiMedium, fontSize: 13, color: color.accent },
+  serverEdit: { gap: 8 },
+  serverLabel: { fontFamily: font.uiMedium, fontSize: 13, color: color.text2 },
+  input: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: color.line2,
+    borderRadius: radius.md,
+    paddingHorizontal: 14,
+    color: color.text,
+    fontFamily: font.ui,
+    fontSize: 16,
+    backgroundColor: color.surface,
+  },
+  serverError: { fontFamily: font.ui, fontSize: 13, color: color.live },
+  serverButtons: { flexDirection: "row", gap: 10 },
 });

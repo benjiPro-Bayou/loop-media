@@ -1,0 +1,10 @@
+# ZAP rule levels for the core-api scan: <rule id> TAB <IGNORE|INFO|WARN|FAIL> TAB <reason>.
+# Time-based injection and XSS rules fail the scan; the rest warn.
+40018	WARN	SQL injection, boolean based. Noisy against an API whose validation errors differ by input; each WARN is triaged in the security assessment. Queries are parameterised (sqlc).
+40019	FAIL	SQL injection (MySQL time based)
+40022	FAIL	SQL injection (PostgreSQL time based)
+40012	FAIL	Cross-site scripting (reflected)
+90019	FAIL	Server-side include
+90020	FAIL	Remote OS command injection
+40009	FAIL	Server-side include
+100001	INFO	Errors are application/problem+json (RFC 9457), which ZAP does not expect.

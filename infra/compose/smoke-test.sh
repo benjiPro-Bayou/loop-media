@@ -103,4 +103,18 @@ SQL
 [ "$grants" = "INSERT,SELECT" ] || fail "loop_app has $grants on audit.events (want INSERT,SELECT)"
 pass "audit chain intact; loop_app may only read and append"
 
+# 10. Prometheus scrapes core-api, and the integrity checks report healthy.
+prom() { "${COMPOSE[@]}" exec -T prometheus /bin/promtool query instant http://localhost:9090 "$1"; }
+for i in $(seq 1 30); do
+  prom 'up{job="core-api"} == 1' | grep -q core-api && break
+  [ "$i" -lt 30 ] || fail "prometheus is not scraping core-api"
+  sleep 2
+done
+for i in $(seq 1 30); do
+  prom 'loop_audit_chain_intact == 1' | grep -q core-api && prom 'loop_ledger_unbalanced_entries == 0' | grep -q core-api && break
+  [ "$i" -lt 30 ] || fail "audit or ledger health metrics are missing or unhealthy"
+  sleep 2
+done
+pass "prometheus scrapes core-api; audit chain and ledger metrics healthy"
+
 echo "smoke test passed"

@@ -28,7 +28,7 @@ html.ops, html.ops body { background: var(--op-bg); color: var(--op-ink); font: 
 .op-brand i { color: var(--lp-accent); font-style: normal; }
 .op-brand small { font: 600 11px var(--lp-font-mono); color: var(--op-muted-2); letter-spacing: 0.06em; }
 .op-switch { margin: 0 4px 6px; height: 34px; border-radius: 8px; background: var(--op-side-2); display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12.5px; }
-.op-nsec { font: 600 10px var(--lp-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--op-muted); padding: 14px 10px 6px; }
+.op-nsec { font: 600 10px var(--lp-font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: #a8a49b; padding: 14px 10px 6px; }
 .op-ni { height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-radius: 8px; font-weight: 500; font-size: 13.5px; color: #c9c5bc; }
 .op-ni[aria-current="page"] { background: var(--op-side-2); color: #f4f2ee; }
 .op-side-foot { margin-top: auto; padding: 10px; font-size: 12.5px; display: flex; align-items: center; gap: 8px; }
@@ -51,7 +51,7 @@ html.ops, html.ops body { background: var(--op-bg); color: var(--op-ink); font: 
 .op-btn[data-variant="accent"] { background: var(--lp-accent); color: var(--op-ink); box-shadow: none; }
 .op-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .op-btn:focus-visible, .op-input:focus-visible, .op-ni:focus-visible { outline: 2px solid var(--op-ink); outline-offset: 2px; }
-.op-pill { height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; background: var(--op-row); color: var(--op-muted); }
+.op-pill { height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; background: var(--op-row); color: #5c5850; }
 .op-pill[data-tone="ok"] { background: var(--op-ok-bg); color: var(--op-ok); }
 .op-pill[data-tone="warn"] { background: var(--op-warn-bg); color: var(--op-warn); }
 .op-table { width: 100%; border-collapse: collapse; }
@@ -72,3 +72,38 @@ html.ops, html.ops body { background: var(--op-bg); color: var(--op-ink); font: 
 .op-av { border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; color: var(--op-ink); width: 28px; height: 28px; font-size: 10px; }
 .op-empty { padding: 28px 16px; text-align: center; color: var(--op-muted); }
 .op-grid { display: grid; gap: 12px; }
+.op-kpis { grid-template-columns: repeat(3, 1fr); }
+.op-split { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+.op-split-wide { grid-template-columns: minmax(0, 1fr) 380px; }
+.op-form3 { grid-template-columns: 1.4fr 1fr 90px; align-items: start; }
+
+/* Smaller screens. The portals are drawn for a 1440px desktop. Tablet
+   (1100px and below): the sidebar becomes a 64px icon rail and side
+   panels move under the main table. Phone (640px and below): the sidebar
+   becomes a scrolling bar at the top, cards stack, and wide tables scroll
+   inside their card instead of the page. */
+.op-side-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1100px) {
+  .op-side { width: 64px; padding: 16px 8px; align-items: center; }
+  .op-brand { padding: 2px 0 8px; font-size: 18px; }
+  .op-brand small, .op-nsec { display: none; }
+  .op-switch { margin: 0 0 6px; padding: 0; width: 40px; justify-content: center; }
+  .op-ni { width: 40px; padding: 0; justify-content: center; }
+  .op-side-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .op-side-foot { flex-direction: column; padding: 10px 0; }
+  .op-side-foot button { margin-left: 0; }
+  .op-split, .op-split-wide { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .op-app { flex-direction: column; }
+  .op-side { width: auto; flex-direction: row; align-items: center; gap: 6px; padding: 8px 12px; overflow-x: auto; }
+  .op-side > div { display: flex; gap: 4px; }
+  .op-brand { padding: 0 6px 0 0; }
+  .op-switch { display: none; }
+  .op-side-foot { margin-left: auto; flex-direction: row; padding: 0; }
+  .op-top { padding: 8px 14px; flex-wrap: wrap; }
+  .op-pg { padding: 14px; }
+  .op-kpis, .op-form3 { grid-template-columns: minmax(0, 1fr); }
+  .op-card { overflow-x: auto; }
+  .op-table th, .op-table td { padding: 0 10px; white-space: nowrap; }
+}

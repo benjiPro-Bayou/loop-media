@@ -7,3 +7,8 @@ coverage/
 test-results/
 playwright-report/
 *.tsbuildinfo
+
+# Expo prebuild output (generated in CI for the test APK)
+apps/mobile-client/android/
+apps/mobile-client/ios/
+*.apk

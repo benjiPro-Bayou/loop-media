@@ -1,0 +1,21 @@
+name: k8s
+
+# Lints the Helm chart and validates the rendered manifests against the
+# Kubernetes API schemas (infra/k8s/validate.sh).
+on:
+  pull_request:
+    paths: ["infra/k8s/**", ".github/workflows/k8s.yml"]
+  push:
+    branches: [main]
+    paths: ["infra/k8s/**", ".github/workflows/k8s.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash infra/k8s/validate.sh

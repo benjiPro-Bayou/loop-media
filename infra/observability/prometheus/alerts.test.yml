@@ -1,0 +1,132 @@
+# promtool test rules alerts.test.yml
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+
+tests:
+  - name: core-api down pages after 2 minutes
+    interval: 1m
+    input_series:
+      - series: 'up{job="core-api",instance="core-api:9090"}'
+        values: '1 0 0 0 0'
+    alert_rule_test:
+      - { eval_time: 2m, alertname: CoreAPINotReady, exp_alerts: [] }
+      - eval_time: 4m
+        alertname: CoreAPINotReady
+        exp_alerts:
+          - exp_labels: { severity: page, job: core-api, instance: "core-api:9090" }
+            exp_annotations:
+              summary: core-api is down or not scrapeable
+              runbook: docs/runbooks/core-api-not-ready.md
+
+  - name: 5xx above 5 percent pages; below does not
+    interval: 1m
+    input_series:
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="200"}'
+        values: '0+90x20'
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="500"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: CoreAPIHighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: More than 5% of core-api requests fail with 5xx
+              runbook: docs/runbooks/core-api-not-ready.md
+
+  - name: a few 5xx stay quiet
+    interval: 1m
+    input_series:
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="200"}'
+        values: '0+99x20'
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="500"}'
+        values: '0+1x20'
+    alert_rule_test:
+      - { eval_time: 15m, alertname: CoreAPIHighErrorRate, exp_alerts: [] }
+
+  - name: mass 401s page as sign-in failing
+    interval: 1m
+    input_series:
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="401"}'
+        values: '0+60x20'
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="200"}'
+        values: '0+10x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: SignInFailing
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: More than half of API calls are rejected as unauthenticated
+              runbook: docs/runbooks/sign-in-failing.md
+
+  - name: upload 5xx raise a ticket
+    interval: 1m
+    input_series:
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/videos/{video_id}/complete",method="POST",code="502"}'
+        values: '0+1x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: UploadsFailing
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: Upload start or completion is failing with 5xx
+              runbook: docs/runbooks/uploads-failing.md
+
+  - name: slow API raises latency ticket
+    interval: 1m
+    input_series:
+      - series: 'loop_http_request_duration_seconds_bucket{job="core-api",route="/v1/feed",method="GET",le="0.5"}'
+        values: '0+1x30'
+      - series: 'loop_http_request_duration_seconds_bucket{job="core-api",route="/v1/feed",method="GET",le="1"}'
+        values: '0+100x30'
+      - series: 'loop_http_request_duration_seconds_bucket{job="core-api",route="/v1/feed",method="GET",le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: CoreAPIHighLatency
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: core-api p95 latency above 500 ms
+              runbook: docs/runbooks/core-api-not-ready.md
+
+  - name: integrity alerts fire at once
+    interval: 1m
+    input_series:
+      - series: 'loop_audit_chain_intact{job="core-api"}'
+        values: '1 1 0'
+      - series: 'loop_ledger_unbalanced_entries{job="core-api"}'
+        values: '0 0 1'
+    alert_rule_test:
+      - { eval_time: 1m, alertname: AuditChainBroken, exp_alerts: [] }
+      - eval_time: 2m
+        alertname: AuditChainBroken
+        exp_alerts:
+          - exp_labels: { severity: page, job: core-api }
+            exp_annotations:
+              summary: The audit log hash chain no longer verifies
+              runbook: docs/runbooks/audit-chain-broken.md
+      - eval_time: 2m
+        alertname: LedgerUnbalanced
+        exp_alerts:
+          - exp_labels: { severity: page, job: core-api }
+            exp_annotations:
+              summary: The ledger holds journal entries that do not balance
+              runbook: docs/runbooks/ledger-unbalanced.md
+
+  - name: stale audit verification raises a ticket
+    interval: 5m
+    input_series:
+      - series: 'loop_audit_chain_intact_last_success_timestamp_seconds{job="core-api"}'
+        values: '0x20'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: AuditChainNotVerified
+        exp_alerts:
+          - exp_labels: { severity: ticket, job: core-api }
+            exp_annotations:
+              summary: The audit chain has not been verified for 30 minutes
+              runbook: docs/runbooks/audit-chain-broken.md

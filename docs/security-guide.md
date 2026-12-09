@@ -93,9 +93,13 @@ yet; the steps above are the manual procedure.
 
 ## Pen-test report
 
-There is none yet. The penetration test is in phase 6 of the plan. Before
+No third-party penetration test yet; it is in phase 6 of the plan. Before
 go-live: an external test of the gateway, the portals and the API, with
 zero open high or critical findings as the exit criterion.
+
+Meanwhile an OWASP ZAP API scan, signed in and driven by the OpenAPI
+contract, runs in CI on every pull request (`security/scan/zap-api-scan.sh`).
+Findings and their triage: [security assessment, 8 December 2026](reports/security-assessment-2026-12-08.md).
 
 ## Open items
 
@@ -104,5 +108,4 @@ zero open high or critical findings as the exit criterion.
 - Malware scanning of uploads (ClamAV).
 - TLS everywhere, Linkerd mTLS, Vault HA, admission control that verifies
   image signatures: all part of the RKE2 work (T-011).
-- DAST against the running stack in CI.
 - Service accounts in Keycloak for service-to-service calls (T-003).

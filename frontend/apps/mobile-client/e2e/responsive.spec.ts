@@ -1,0 +1,57 @@
+import { expect, test, type Page } from "@playwright/test";
+import { expectAccessible } from "../../web-client/e2e/a11y";
+import { devPassword } from "../../web-client/e2e/stack";
+
+// The app on a small phone, a large phone and a tablet (the web build
+// stands in for the native app). On a tablet the app keeps a phone-width
+// column in the middle. Screenshots go to test-results/responsive/.
+const sizes = [
+  { name: "small-phone", width: 360, height: 640 },
+  { name: "phone", width: 412, height: 915 },
+  { name: "tablet", width: 820, height: 1180 },
+] as const;
+
+async function noSidewaysScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow, "page scrolls sideways").toBeLessThanOrEqual(0);
+}
+
+test("welcome and feed fit small phones, large phones and tablets", async ({ page }) => {
+  for (const s of sizes) {
+    await page.setViewportSize({ width: s.width, height: s.height });
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Use phone or email" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Server: .*Change$/ })).toBeVisible();
+    await noSidewaysScroll(page);
+    await page.screenshot({ path: `test-results/responsive/mobile-welcome-${s.name}.png` });
+    await expectAccessible(page, `mobile-welcome-${s.name}`);
+  }
+
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Use phone or email" }).click()]);
+  const form = await popup.locator("#username").waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  if (form) {
+    await popup.locator("#username").fill("creator");
+    await popup.locator("#password").fill(devPassword("creator"));
+    await popup.locator("#kc-login").click();
+  }
+  await expect(page.getByRole("tab", { name: "For You" })).toBeVisible();
+  for (const s of sizes) {
+    await page.setViewportSize({ width: s.width, height: s.height });
+    await page.waitForTimeout(400);
+    await noSidewaysScroll(page);
+    await page.screenshot({ path: `test-results/responsive/mobile-feed-${s.name}.png` });
+    await expectAccessible(page, `mobile-feed-${s.name}`);
+  }
+});
+
+test("a tester can point the app at another server", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Server: .*Change$/ }).click();
+  const field = page.getByLabel("Loop server address");
+  await field.fill("not a url ::");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Enter an address like")).toBeVisible();
+  await field.fill("http://localhost:8080/");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("button", { name: /^Server: http:\/\/localhost:8080\s*Change$/ })).toBeVisible();
+});

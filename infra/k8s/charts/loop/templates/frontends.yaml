@@ -1,0 +1,86 @@
+{{- $root := . }}
+{{- range $app := list
+  (dict "name" "web-client" "image" .Values.images.webClient "port" 3000 "replicas" .Values.webClient.replicas "resources" .Values.webClient.resources "tmp" "/app/apps/web-client/.next/cache")
+  (dict "name" "admin-portal" "image" .Values.images.adminPortal "port" 8080 "replicas" .Values.portals.replicas "resources" .Values.portals.resources "client" "admin-portal" "host" .Values.hosts.admin)
+  (dict "name" "finance-portal" "image" .Values.images.financePortal "port" 8080 "replicas" .Values.portals.replicas "resources" .Values.portals.resources "client" "finance-portal" "host" .Values.hosts.finance) }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $app.name }}
+  labels: {{- include "loop.labels" $root | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $app.name }}
+  labels: {{- include "loop.labels" $root | nindent 4 }}
+    app.kubernetes.io/name: {{ $app.name }}
+spec:
+  replicas: {{ $app.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: {{ $app.name }} }
+  template:
+    metadata:
+      labels: {{- include "loop.labels" $root | nindent 8 }}
+        app.kubernetes.io/name: {{ $app.name }}
+      annotations: {{- include "loop.meshAnnotations" $root | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $app.name }}
+      automountServiceAccountToken: false
+      {{- include "loop.podSecurity" $root | nindent 6 }}
+      containers:
+        - name: {{ $app.name }}
+          image: {{ include "loop.image" (list $root $app.image) }}
+          imagePullPolicy: {{ $root.Values.images.pullPolicy }}
+          {{- include "loop.containerSecurity" $root | nindent 10 }}
+          ports:
+            - { name: http, containerPort: {{ $app.port }} }
+          env:
+            {{- if $app.client }}
+            # Public settings only, served to the browser by static-server.
+            - { name: LOOP_API_BASE_URL, value: "https://{{ $root.Values.hosts.api }}/v1" }
+            - { name: LOOP_OIDC_AUTHORITY, value: "https://{{ $root.Values.hosts.api }}/auth/realms/loop" }
+            - { name: LOOP_OIDC_CLIENT_ID, value: {{ $app.client }} }
+            - { name: LOOP_CONNECT_SRC, value: "https://{{ $root.Values.hosts.api }}" }
+            {{- else }}
+            # The web client's API and sign-in URLs are fixed when its image
+            # is built (NEXT_PUBLIC_* build arguments); see the deployment guide.
+            - { name: LOOP_UPLOAD_ORIGIN, value: "https://{{ $root.Values.hosts.uploads }}" }
+            {{- end }}
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+          resources: {{- toYaml $app.resources | nindent 12 }}
+          {{- if $app.tmp }}
+          volumeMounts:
+            - { name: cache, mountPath: {{ $app.tmp }} }
+          {{- end }}
+      {{- if $app.tmp }}
+      volumes:
+        - name: cache
+          emptyDir: { sizeLimit: 256Mi }
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $app.name }}
+  labels: {{- include "loop.labels" $root | nindent 4 }}
+spec:
+  selector: { app.kubernetes.io/name: {{ $app.name }} }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $app.name }}
+  labels: {{- include "loop.labels" $root | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: {{ $app.name }} }
+{{- end }}

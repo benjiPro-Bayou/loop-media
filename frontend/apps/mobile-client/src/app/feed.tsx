@@ -81,7 +81,7 @@ export default function Feed() {
             <Text style={styles.tab} accessibilityRole="tab" accessibilityState={{ selected: true }}>
               For You
             </Text>
-            <View style={styles.tabLine} />
+            <View style={styles.tabLine} accessibilityElementsHidden importantForAccessibility="no" aria-hidden />
           </View>
         </View>
       </View>
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   tab: { fontFamily: font.uiBold, fontSize: 17, color: color.text },
   tabLine: { width: 24, height: 3, borderRadius: 2, backgroundColor: color.text, marginTop: 6 },
   slide: { backgroundColor: color.surface, justifyContent: "center", alignItems: "center", borderBottomWidth: 1, borderBottomColor: color.bg },
-  placeholder: { fontFamily: "monospace", fontSize: 11, letterSpacing: 2, color: color.muted2 },
+  placeholder: { fontFamily: "monospace", fontSize: 11, letterSpacing: 2, color: color.muted },
   rail: { position: "absolute", right: 12, bottom: 150, alignItems: "center", gap: 22 },
   action: { alignItems: "center", minWidth: 44, minHeight: 44, justifyContent: "center" },
   caption: { position: "absolute", left: 16, right: 84, bottom: 20, gap: 6 },

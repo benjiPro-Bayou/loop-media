@@ -37,7 +37,7 @@ Vault; the audit log.
 | 12 | Information disclosure | API docs exposed | Docs behind oauth2-proxy with OTP, and core-api checks staff role | `TestDocsAreStaffOnly` | |
 | 13 | Information disclosure | Cross-site reads, clickjacking, XSS in portals | Security headers on every response; CSP `script-src 'self'` (portals) or nonce (web); `frame-ancestors 'none'`; CORS allowlist | `TestSecurityHeaders*`, `TestCORSAllowsOnlyListedOrigins`, portal e2e | |
 | 14 | Information disclosure | Connector secrets stored in plain text | Settings rejecting secret-looking keys; secrets only as `vault:` references | `TestConnectorsAdminOnlyAndSecretsAsVaultRefs`, `TestValidateVersion` | |
-| 15 | Denial of service | Request floods | 300 requests a minute per user in Redis; body and page size limits; statement timeout 5 s | `TestRateLimitHeadersAnd429` | No per-IP limit at the gateway for anonymous traffic; no load test yet |
+| 15 | Denial of service | Request floods | 300 requests a minute per user in Redis; body and page size limits; statement timeout 5 s | `TestRateLimitHeadersAnd429` | Per-IP limit (20 req/s) only at the development gateway; k6 test checks the per-user limit under a burst; no capacity test yet |
 | 16 | Elevation of privilege | Calling staff operations without the role | Roles checked in the service layer, not only HTTP | `TestStaffOperationsRejectUsersWithoutTheRole`, `TestServicesAuthorizeWithoutTheHTTPLayer` | ABAC policy set (OPA) not written |
 | 17 | Elevation of privilege | One finance user moves money alone | Maker-checker: approver must differ from requester | `TestPayoutMakerChecker` | |
 | 18 | Elevation of privilege | Compromised app reads another module's data or changes schema | `loop_app` has no DDL; module boundaries tested | `boundaries_test.go` | All modules share one database role today |
@@ -50,6 +50,7 @@ desk and business portals. Each needs its rows here before it ships.
 
 ## Penetration test
 
-Not done. The plan puts it in phase 6 (hardening). Risk R-04 asks for SAST
-and DAST every sprint: gosec, Trivy and Schemathesis run on every pull
-request today; a DAST scan against the running stack is not in CI yet.
+The third-party test is in phase 6 (hardening). Risk R-04 asks for SAST
+and DAST every sprint: gosec, Trivy, Schemathesis and an OWASP ZAP API scan
+of the running stack run on every pull request. See the
+[security assessment](../../docs/reports/security-assessment-2026-12-08.md).

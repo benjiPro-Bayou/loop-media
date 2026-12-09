@@ -19,8 +19,9 @@ export function AppShell({ children, studio = false }: { children: ReactNode; st
   return (
     <div className="web-shell">
       <header className="web-top">
-        <Link href="/" aria-label="Loop home">
+        <Link href="/">
           <Logo suffix={studio ? "Studio" : undefined} />
+          <span className="sr-only"> home</span>
         </Link>
         <div className="web-top-right">
           {!studio && (

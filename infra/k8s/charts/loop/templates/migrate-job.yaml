@@ -1,0 +1,54 @@
+# Runs the database migrations before each install and upgrade. Helm waits
+# for it; a failed migration stops the release before new pods start.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: migrate
+  labels: {{- include "loop.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-10"
+automountServiceAccountToken: true # Vault Kubernetes auth only
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-{{ .Release.Revision }}
+  labels: {{- include "loop.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels: {{- include "loop.labels" . | nindent 8 }}
+        app.kubernetes.io/name: migrate
+      annotations:
+        # No mesh sidecar: it would keep the Job from completing.
+        linkerd.io/inject: disabled
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/agent-pre-populate-only: "true"
+        vault.hashicorp.com/role: {{ .Values.vault.migrateRole | quote }}
+        vault.hashicorp.com/agent-run-as-user: "65532"
+        vault.hashicorp.com/agent-inject-secret-db-dsn: {{ .Values.vault.migrateDbPath | quote }}
+        vault.hashicorp.com/agent-inject-template-db-dsn: |
+          {{`{{- with secret "`}}{{ .Values.vault.migrateDbPath }}{{`" -}}`}}
+          postgres://{{`{{ .Data.username }}:{{ .Data.password | urlquery }}`}}@{{ .Values.vault.dbHost }}/{{ .Values.vault.dbName }}?sslmode=verify-full
+          {{`{{- end }}`}}
+    spec:
+      serviceAccountName: migrate
+      restartPolicy: Never
+      {{- include "loop.podSecurity" . | nindent 6 }}
+      containers:
+        - name: migrate
+          image: {{ include "loop.image" (list . .Values.images.migrate) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          {{- include "loop.containerSecurity" . | nindent 10 }}
+          env:
+            - { name: LOOP_DB_DSN_FILE, value: /vault/secrets/db-dsn }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }

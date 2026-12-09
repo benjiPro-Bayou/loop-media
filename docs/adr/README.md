@@ -13,14 +13,9 @@ lists the same decisions by D-number; this table links the two.
 | [0006](0006-development-stack.md) | Development stack in Docker Compose, secrets from Vault | Accepted | (Gate F); open questions OQ-F1, OQ-F2 |
 | [0007](0007-frontends.md) | Frontends on one generated client, screens the API supports | Accepted | D-09 |
 | [0008](0008-security-sprint.md) | Token rotation, CI security gates and the audit log | Accepted | (Gate H); open questions OQ-H1 to OQ-H3 |
-
-## Decisions without their own record yet
-
-| Decisions log | Decision | Why there is no ADR |
-| --- | --- | --- |
-| D-01 | NATS JetStream as the event bus, not Kafka | Fixed by the brief's stack. In use through the transactional outbox (`platform.outbox`); the relay that publishes to NATS is not built yet. Write the ADR with the relay sprint, including stream and retention settings. |
-| D-02 | Social graph in PostgreSQL and Redis, not Neo4j | Still Proposed. No follow graph is built yet. |
-| D-03 | OvenMediaEngine for live streaming | Still Open: waits for a load test and a licence review. |
+| [0009](0009-nats-jetstream-event-bus.md) | NATS JetStream as the event bus, fed by a transactional outbox | Accepted | D-01 |
+| [0010](0010-social-graph-in-postgresql-and-redis.md) | Social graph in PostgreSQL and Redis, not Neo4j | Proposed | D-02 |
+| [0011](0011-live-streaming-server.md) | Live streaming server (OvenMediaEngine, pending evaluation) | Open | D-03 |
 
 ## How to add one
 

@@ -55,7 +55,18 @@ export async function staffSignIn(page: import("@playwright/test").Page, user: P
   const manual = page.locator("#mode-manual");
   await manual.click();
   const secret = (await page.locator("#kc-totp-secret-key").innerText()).trim();
-  await page.locator("#totp").fill(totp(secret));
-  await page.locator("#saveTOTPBtn").click();
-  return secret;
+  // Keycloak rejects a code whose 30-second window has passed by the time
+  // it checks it. Submit, wait until the browser has left Keycloak, and if
+  // the form is still there, try once more with the next window's code.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await page.locator("#totp").fill(totp(secret));
+    await page.locator("#saveTOTPBtn").click();
+    const left = await page
+      .waitForURL((u) => !u.pathname.startsWith("/auth/"), { timeout: 15_000 })
+      .then(() => true, () => false);
+    if (left) return secret;
+    const wait = 30_000 - (Date.now() % 30_000) + 500;
+    await page.waitForTimeout(wait);
+  }
+  throw new Error(`OTP enrolment for ${user} did not complete: still on ${page.url()}`);
 }

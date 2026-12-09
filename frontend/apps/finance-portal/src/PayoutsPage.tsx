@@ -54,7 +54,7 @@ export function PayoutsPage() {
       user={name}
       onSignOut={() => void signOut()}
     >
-      <div className="op-grid" style={{ gridTemplateColumns: "repeat(3, 1fr)" }}>
+      <div className="op-grid op-kpis">
         <div className="op-card op-kpi">
           <span className="kl">Handled this session</span>
           <span className="kv">{payouts.length}</span>
@@ -69,7 +69,7 @@ export function PayoutsPage() {
           <span className="kv">{byCurrency(payouts.filter((p) => p.status === "approved"))}</span>
         </div>
       </div>
-      <div className="op-grid" style={{ gridTemplateColumns: "1fr 340px", alignItems: "start" }}>
+      <div className="op-grid op-split">
         <div className="op-grid">
           <RequestPayout onCreated={upsert} />
           <section className="op-card" aria-labelledby="items-h">
@@ -168,7 +168,7 @@ function RequestPayout({ onCreated }: { onCreated: (p: Payout) => void }) {
       <h2 id="req-h" className="op-h2">
         Request a payout
       </h2>
-      <form onSubmit={(e) => void submit(e)} noValidate className="op-grid" style={{ gridTemplateColumns: "1.4fr 1fr 90px", alignItems: "start" }}>
+      <form onSubmit={(e) => void submit(e)} noValidate className="op-grid op-form3">
         <label className="op-field">
           Payee user ID
           <input className="op-input op-mono" value={payee} onChange={(e) => setPayee(e.target.value)} placeholder="0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10" aria-invalid={touched && !!errs.payee} />
