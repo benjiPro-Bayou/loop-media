@@ -31,7 +31,7 @@ both builds.
 
 ## 2. Install it
 
-On the Android phone (Android 8 or later): copy the APK over, open it, and
+On the Android phone (Android 7.0 or later, 32-bit or 64-bit ARM): copy the APK over, open it, and
 allow "Install unknown apps" for the app you opened it from. Or, with USB
 debugging on: `adb install loop-test-<commit>.apk`.
 
