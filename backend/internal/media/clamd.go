@@ -60,7 +60,7 @@ func (c Clamd) Scan(ctx context.Context, r io.Reader) (Verdict, error) {
 	for {
 		n, rerr := r.Read(buf)
 		if n > 0 {
-			binary.BigEndian.PutUint32(size[:], uint32(n))
+			binary.BigEndian.PutUint32(size[:], uint32(n)) // #nosec G115 -- 0 < n <= clamdChunk, far below 2^32
 			if _, err := conn.Write(size[:]); err != nil {
 				return Verdict{}, fmt.Errorf("clamd: %w", err)
 			}
