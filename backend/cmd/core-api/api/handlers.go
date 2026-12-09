@@ -7,6 +7,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
@@ -21,6 +22,7 @@ type Services struct {
 	Content      content.Service
 	Feed         feed.Service
 	Social       social.Service
+	Moderation   moderation.Service
 	Payments     payments.Service
 	Integrations integrations.Service
 }

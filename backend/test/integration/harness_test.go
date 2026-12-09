@@ -31,6 +31,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
@@ -116,13 +117,17 @@ func run(m *testing.M) int {
 		Issuer:  issuer, Audience: "core-api",
 	}
 	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute})
+	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
+	people := users.New(pool)
+	soc := social.New(pool, videos, people)
 	deps = api.RouterDeps{
 		Services: api.Services{
-			Users:        users.New(pool),
+			Users:        people,
 			Content:      videos,
 			Feed:         feed.New(videos),
-			Social:       social.New(pool, videos),
-			Payments:     payments.New(pool, authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}),
+			Social:       soc,
+			Moderation:   moderation.New(pool, videos, people, soc, stepUp),
+			Payments:     payments.New(pool, stepUp),
 			Integrations: integrations.New(pool),
 		},
 		Verifier:    verifier,

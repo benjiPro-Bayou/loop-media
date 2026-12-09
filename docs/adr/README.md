@@ -14,8 +14,9 @@ lists the same decisions by D-number; this table links the two.
 | [0007](0007-frontends.md) | Frontends on one generated client, screens the API supports | Accepted | D-09 |
 | [0008](0008-security-sprint.md) | Token rotation, CI security gates and the audit log | Accepted | (Gate H); open questions OQ-H1 to OQ-H3 |
 | [0009](0009-nats-jetstream-event-bus.md) | NATS JetStream as the event bus, fed by a transactional outbox | Accepted | D-01 |
-| [0010](0010-social-graph-in-postgresql-and-redis.md) | Social graph in PostgreSQL and Redis, not Neo4j | Proposed | D-02 |
+| [0010](0010-social-graph-in-postgresql-and-redis.md) | Social graph in PostgreSQL and Redis, not Neo4j | Accepted | D-02 |
 | [0011](0011-live-streaming-server.md) | Live streaming server (OvenMediaEngine, pending evaluation) | Open | D-03 |
+| [0012](0012-reports-moderation-and-engagement.md) | Reports, moderation and engagement (follows, blocks, likes, saves) | Accepted | |
 
 ## How to add one
 

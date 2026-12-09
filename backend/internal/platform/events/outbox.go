@@ -18,6 +18,10 @@ const (
 	SubjectCommentCreated  = "comment.created"
 	SubjectPayoutRequested = "payout.requested"
 	SubjectPayoutApproved  = "payout.approved"
+	SubjectUserFollowed    = "user.followed"
+	SubjectVideoLiked      = "video.liked"
+	SubjectReportCreated   = "report.created"
+	SubjectReportDecided   = "report.decided"
 )
 
 // Event is one outbox row. Payloads carry IDs and the fields consumers

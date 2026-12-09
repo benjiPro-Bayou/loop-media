@@ -96,6 +96,63 @@ func (q *Queries) InsertVideo(ctx context.Context, arg InsertVideoParams) (Conte
 	return i, err
 }
 
+const listByCreator = `-- name: ListByCreator :many
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at FROM content.videos
+WHERE creator_id = $1
+  AND (state = 'published' OR ($2::boolean AND state <> 'removed'))
+  AND ($3::timestamptz IS NULL
+       OR (created_at, id) < ($3::timestamptz, $4::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $5
+`
+
+type ListByCreatorParams struct {
+	CreatorID  uuid.UUID
+	IncludeOwn bool
+	AfterAt    *time.Time
+	AfterID    uuid.NullUUID
+	RowLimit   int32
+}
+
+// Published videos, plus the creator's own unpublished ones when
+// include_own is set. Removed videos never appear.
+func (q *Queries) ListByCreator(ctx context.Context, arg ListByCreatorParams) ([]ContentVideo, error) {
+	rows, err := q.db.Query(ctx, listByCreator,
+		arg.CreatorID,
+		arg.IncludeOwn,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContentVideo
+	for rows.Next() {
+		var i ContentVideo
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatorID,
+			&i.State,
+			&i.Caption,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.ObjectKey,
+			&i.CreatedAt,
+			&i.UploadedAt,
+			&i.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublished = `-- name: ListPublished :many
 SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at FROM content.videos
 WHERE state = 'published'
@@ -180,6 +237,30 @@ type PublishVideoParams struct {
 // Used by the moderation gate (later sprint) and by tests.
 func (q *Queries) PublishVideo(ctx context.Context, arg PublishVideoParams) (ContentVideo, error) {
 	row := q.db.QueryRow(ctx, publishVideo, arg.PublishedAt, arg.ID)
+	var i ContentVideo
+	err := row.Scan(
+		&i.ID,
+		&i.CreatorID,
+		&i.State,
+		&i.Caption,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.ObjectKey,
+		&i.CreatedAt,
+		&i.UploadedAt,
+		&i.PublishedAt,
+	)
+	return i, err
+}
+
+const removeVideo = `-- name: RemoveVideo :one
+UPDATE content.videos SET state = 'removed'
+WHERE id = $1 AND state <> 'removed'
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at
+`
+
+func (q *Queries) RemoveVideo(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
+	row := q.db.QueryRow(ctx, removeVideo, id)
 	var i ContentVideo
 	err := row.Scan(
 		&i.ID,
