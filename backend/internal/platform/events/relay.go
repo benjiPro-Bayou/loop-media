@@ -1,0 +1,176 @@
+package events
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+)
+
+// Stream is the JetStream stream every core-api event goes to. Subjects
+// are "loop." plus the event subject, for example loop.user.followed.
+const (
+	Stream        = "LOOP"
+	SubjectPrefix = "loop."
+)
+
+// EnsureStream creates or updates the LOOP stream. Events are kept for
+// 7 days, so a consumer that was down can catch up; the de-duplication
+// window covers relay retries after a crash between publish and commit.
+func EnsureStream(ctx context.Context, js jetstream.JetStream) (jetstream.Stream, error) {
+	return js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
+		Name:       Stream,
+		Subjects:   []string{SubjectPrefix + ">"},
+		Storage:    jetstream.FileStorage,
+		MaxAge:     7 * 24 * time.Hour,
+		Duplicates: 10 * time.Minute,
+	})
+}
+
+// Relay publishes committed outbox rows to JetStream, oldest first, and
+// marks them sent. Several relays may run: rows are claimed with SKIP
+// LOCKED. Each message carries the row ID as Nats-Msg-Id, so a row
+// published twice (crash before the UPDATE commits) is stored once.
+type Relay struct {
+	Pool     *pgxpool.Pool
+	JS       jetstream.JetStream
+	Batch    int           // rows per transaction; default 100
+	Interval time.Duration // pause when the outbox is empty; default 500ms
+}
+
+// Run relays until ctx ends.
+func (r *Relay) Run(ctx context.Context) {
+	interval := r.Interval
+	if interval <= 0 {
+		interval = 500 * time.Millisecond
+	}
+	for {
+		n, err := r.Once(ctx)
+		if err != nil && ctx.Err() == nil {
+			slog.Error("outbox relay", "err", err)
+		}
+		if n > 0 && err == nil {
+			continue // more may be waiting
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+	}
+}
+
+// Once relays one batch and returns how many rows it sent.
+func (r *Relay) Once(ctx context.Context) (int, error) {
+	batch := r.Batch
+	if batch <= 0 {
+		batch = 100
+	}
+	tx, err := r.Pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	rows, err := tx.Query(ctx, `SELECT id, subject, payload FROM platform.outbox
+		WHERE sent_at IS NULL ORDER BY created_at, id LIMIT $1 FOR UPDATE SKIP LOCKED`, batch)
+	if err != nil {
+		return 0, err
+	}
+	type row struct {
+		id      uuid.UUID
+		subject string
+		payload []byte
+	}
+	var todo []row
+	for rows.Next() {
+		var x row
+		if err := rows.Scan(&x.id, &x.subject, &x.payload); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		todo = append(todo, x)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	if len(todo) == 0 {
+		return 0, nil
+	}
+	sent := make([]uuid.UUID, 0, len(todo))
+	var pubErr error
+	for _, x := range todo {
+		msg := &nats.Msg{Subject: SubjectPrefix + x.subject, Data: x.payload, Header: nats.Header{}}
+		msg.Header.Set(jetstream.MsgIDHeader, x.id.String())
+		if _, err := r.JS.PublishMsg(ctx, msg); err != nil {
+			pubErr = err
+			break // keep order: stop at the first failure
+		}
+		sent = append(sent, x.id)
+	}
+	if len(sent) > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE platform.outbox SET sent_at = now() WHERE id = ANY($1)`, sent); err != nil {
+			return 0, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return 0, err
+		}
+	}
+	return len(sent), pubErr
+}
+
+// ErrStopped is returned by consumers when their context ends.
+var ErrStopped = errors.New("events: stopped")
+
+// Handler processes one event. id is the outbox row ID (stable across
+// redeliveries), subject is without the "loop." prefix. Returning an error
+// redelivers the message later.
+type Handler func(ctx context.Context, id uuid.UUID, subject string, payload []byte) error
+
+// Consume runs a durable consumer on the LOOP stream for the given event
+// subjects until ctx ends. Handlers must be idempotent: delivery is at
+// least once.
+func Consume(ctx context.Context, js jetstream.JetStream, durable string, subjects []string, h Handler) error {
+	filters := make([]string, len(subjects))
+	for i, s := range subjects {
+		filters[i] = SubjectPrefix + s
+	}
+	c, err := js.CreateOrUpdateConsumer(ctx, Stream, jetstream.ConsumerConfig{
+		Durable:        durable,
+		FilterSubjects: filters,
+		AckPolicy:      jetstream.AckExplicitPolicy,
+		AckWait:        30 * time.Second,
+		MaxDeliver:     20,
+		BackOff:        nil,
+	})
+	if err != nil {
+		return err
+	}
+	cc, err := c.Consume(func(m jetstream.Msg) {
+		id, err := uuid.Parse(m.Headers().Get(jetstream.MsgIDHeader))
+		if err != nil {
+			slog.Error("event without a valid Nats-Msg-Id; dropped", "subject", m.Subject())
+			_ = m.Term()
+			return
+		}
+		subject := m.Subject()[len(SubjectPrefix):]
+		if err := h(ctx, id, subject, m.Data()); err != nil {
+			slog.Error("event handler", "consumer", durable, "subject", subject, "id", id, "err", err)
+			_ = m.NakWithDelay(5 * time.Second)
+			return
+		}
+		_ = m.Ack()
+	})
+	if err != nil {
+		return err
+	}
+	<-ctx.Done()
+	cc.Stop()
+	return ErrStopped
+}

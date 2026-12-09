@@ -17,6 +17,7 @@ lists the same decisions by D-number; this table links the two.
 | [0010](0010-social-graph-in-postgresql-and-redis.md) | Social graph in PostgreSQL and Redis, not Neo4j | Accepted | D-02 |
 | [0011](0011-live-streaming-server.md) | Live streaming server (OvenMediaEngine, pending evaluation) | Open | D-03 |
 | [0012](0012-reports-moderation-and-engagement.md) | Reports, moderation and engagement (follows, blocks, likes, saves) | Accepted | |
+| [0013](0013-outbox-relay-notifications-messages.md) | Outbox relay, in-app notifications and direct messages | Accepted | |
 
 ## How to add one
 
