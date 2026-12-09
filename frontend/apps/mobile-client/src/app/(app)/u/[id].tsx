@@ -1,9 +1,12 @@
 import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Header, IconButton, PreviewTag, SmallButton } from "../../../components/kit";
 import { ProfileBody } from "../../../components/Profile";
 import { Icon, Screen } from "../../../components/ui";
+import { useApi } from "../../../lib/api";
 import { useEngagement } from "../../../lib/engagement";
+import { openConversation } from "../../../lib/inbox";
 import { creatorLabel } from "../../../lib/format";
 import { creator, grid, preview } from "../../../lib/preview";
 import { color, font, radius } from "../../../lib/theme";
@@ -18,6 +21,8 @@ const UUID = /^[0-9a-f-]{36}$/i;
 export default function CreatorProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const eng = useEngagement();
+  const { api } = useApi();
+  const [notice, setNotice] = useState<string | null>(null);
   const real = UUID.test(id ?? "");
   const sample = !real && preview;
   const { videos, loading } = useCreatorVideos(real ? id : undefined);
@@ -38,6 +43,11 @@ export default function CreatorProfile() {
         }
       />
       {sample ? <PreviewTag /> : null}
+      {notice ? (
+        <Text style={styles.notice} accessibilityRole="alert">
+          {notice}
+        </Text>
+      ) : null}
       <ProfileBody
         name={name}
         handle={handle}
@@ -53,7 +63,16 @@ export default function CreatorProfile() {
         actions={
           <>
             <SmallButton label={following ? "Following" : "Follow"} tone={following ? "surface" : "accent"} onPress={() => void eng.toggle("follow", id ?? "")} style={{ minWidth: 110 }} />
-            <SmallButton label="Message" onPress={() => router.push({ pathname: "/dm/[id]", params: { id: handle } })} style={{ minWidth: 110 }} />
+            <SmallButton
+              label="Message"
+              onPress={() => {
+                if (!real) return router.push({ pathname: "/dm/[id]", params: { id: handle } });
+                openConversation(api, id!)
+                  .then((conv) => router.push({ pathname: "/dm/[id]", params: { id: conv } }))
+                  .catch(() => setNotice("You can’t message this account."));
+              }}
+              style={{ minWidth: 110 }}
+            />
             <SmallButton label="" a11yLabel="Suggested accounts" icon="expand-more" />
           </>
         }
@@ -90,6 +109,7 @@ export default function CreatorProfile() {
 }
 
 const styles = StyleSheet.create({
+  notice: { fontFamily: font.ui, fontSize: 13, color: color.live, textAlign: "center", paddingVertical: 6 },
   link: { flexDirection: "row", alignItems: "center", gap: 6 },
   linkText: { fontFamily: font.uiBold, fontSize: 13, color: color.text },
   playlist: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: color.surface3, borderRadius: radius.sm, paddingHorizontal: 12, minHeight: 36 },
