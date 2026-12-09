@@ -2,26 +2,50 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Empty, Header, IconButton, PreviewTag, Tile } from "../../../components/kit";
+import { Empty, Header, IconButton, PreviewTag, SmallButton, Tile } from "../../../components/kit";
 import { Avatar, Icon, Screen } from "../../../components/ui";
+import { useApi } from "../../../lib/api";
+import { useThread } from "../../../lib/inbox";
 import { chats, preview, thread, type DmMessage } from "../../../lib/preview";
 import { color, font, radius } from "../../../lib/theme";
+import { useProfile } from "../../../lib/videos";
 
-// Screen 15 Direct message. The messaging service (S8) carries these;
-// test builds show a sample conversation and keep sent messages on screen.
+// Screen 15 Direct message. A conversation ID loads from /conversations
+// (polled every few seconds); preview test builds show the design's sample
+// conversation for sample IDs and keep sent messages on screen.
+const UUID = /^[0-9a-f-]{36}$/i;
+
 export default function Dm() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const real = UUID.test(id ?? "");
+  const sample = !real && preview;
   const insets = useSafeAreaInsets();
+  const { me } = useApi();
+  const live = useThread(real ? id : undefined);
+  const { profile } = useProfile(live.conversation?.other_user_id, { fresh: false });
   const chat = chats.find((c) => c.id === id);
-  const name = chat?.n ?? (id && id !== "new" ? id.charAt(0).toUpperCase() + id.slice(1) : "New message");
-  const [msgs, setMsgs] = useState<DmMessage[]>(preview && chat?.id === "theo" ? thread : []);
+  const name = real
+    ? (profile?.display_name ?? "Conversation")
+    : (chat?.n ?? (id && id !== "new" ? id.charAt(0).toUpperCase() + id.slice(1) : "New message"));
+  const [msgs, setMsgs] = useState<DmMessage[]>(sample && chat?.id === "theo" ? thread : []);
   const [draft, setDraft] = useState("");
-  const send = () => {
+  const [sending, setSending] = useState(false);
+  const shown: DmMessage[] = real ? live.messages.map((m) => ({ id: m.id, mine: m.sender_id === me?.id, text: m.body })) : msgs;
+  const send = async () => {
     const t = draft.trim();
-    if (!t || !preview) return;
+    if (!t || sending) return;
+    if (real) {
+      setSending(true);
+      const ok = await live.send(t);
+      setSending(false);
+      if (ok) setDraft("");
+      return;
+    }
+    if (!sample) return;
     setMsgs((m) => [...m, { id: String(Date.now()), mine: true, text: t }]);
     setDraft("");
   };
+  const canType = real ? !live.error : sample;
   return (
     <Screen>
       <Header
@@ -32,31 +56,50 @@ export default function Dm() {
               <Text style={styles.name} numberOfLines={1}>
                 {name}
               </Text>
-              {preview && chat ? <Text style={styles.active}>Active now</Text> : null}
+              {sample && chat ? <Text style={styles.active}>Active now</Text> : null}
             </View>
           </View>
         }
         right={
           <>
-            <IconButton icon="outlined-flag" label="Report" onPress={() => router.push({ pathname: "/report", params: { creator: name, reason: "Harassment or bullying" } })} />
+            <IconButton
+              icon="outlined-flag"
+              label="Report"
+              onPress={() =>
+                router.push({
+                  pathname: "/report",
+                  params: { creator: name, ...(live.conversation ? { creatorId: live.conversation.other_user_id } : {}), reason: "Harassment or bullying" },
+                })
+              }
+            />
             <IconButton icon="more-horiz" label="More" />
           </>
         }
       />
-      {preview ? (
+      {real && live.error ? (
+        <View style={{ flex: 1 }}>
+          <Empty
+            icon={live.error === "blocked" ? "block" : "forum"}
+            title={live.error === "blocked" ? "You can’t message this account" : "Conversation not found"}
+            detail={live.error === "blocked" ? "One of you has blocked the other." : undefined}
+          />
+        </View>
+      ) : real || sample ? (
         <FlatList
-          data={msgs}
+          data={shown}
           keyExtractor={(m) => m.id}
           contentContainerStyle={{ padding: 14, gap: 8 }}
           ListHeaderComponent={
-            <View style={{ alignItems: "center", gap: 6, marginBottom: 8 }}>
-              <PreviewTag />
-              <Text style={styles.date}>Today 8:12 PM</Text>
-            </View>
+            sample ? (
+              <View style={{ alignItems: "center", gap: 6, marginBottom: 8 }}>
+                <PreviewTag />
+                <Text style={styles.date}>Today 8:12 PM</Text>
+              </View>
+            ) : undefined
           }
           ListEmptyComponent={<Empty icon="waving-hand" title={`Say hi to ${name}`} />}
           ListFooterComponent={
-            msgs.length && msgs[msgs.length - 1]!.mine ? (
+            sample && msgs.length && msgs[msgs.length - 1]!.mine ? (
               <Text style={styles.seen}>Seen</Text>
             ) : undefined
           }
@@ -84,7 +127,9 @@ export default function Dm() {
         />
       ) : (
         <View style={{ flex: 1 }}>
-          <Empty icon="forum" title="Messages aren’t available yet" detail="Direct messages turn on when this server has messaging." />
+          <Empty icon="forum" title="Start a conversation" detail="Find someone, open their profile and tap Message.">
+            <SmallButton label="Find people" tone="accent" onPress={() => router.replace("/search")} />
+          </Empty>
         </View>
       )}
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
@@ -98,12 +143,12 @@ export default function Dm() {
             placeholderTextColor={color.muted}
             accessibilityLabel="Message"
             maxLength={1000}
-            onSubmitEditing={send}
+            onSubmitEditing={() => void send()}
             returnKeyType="send"
-            editable={preview}
+            editable={canType}
           />
           {draft.trim() ? (
-            <IconButton icon="send" label="Send message" tint={color.accent} size={20} onPress={send} />
+            <IconButton icon="send" label="Send message" tint={color.accent} size={20} onPress={() => void send()} />
           ) : (
             <>
               <IconButton icon="mic-none" label="Voice message" size={20} />
