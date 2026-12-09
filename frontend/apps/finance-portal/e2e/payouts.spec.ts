@@ -29,7 +29,7 @@ test("payout maker-checker: the requester cannot approve, a second finance user 
   const row = maker.getByRole("row", { name: new RegExp(payee) });
   await expect(row).toContainText("$123.45");
   await expect(row).toContainText("Awaiting approval");
-  await expect(maker.getByText("Needs checker")).toBeVisible();
+  await expect(maker.getByText("Needs checker").first()).toBeVisible(); // other runs may leave payouts waiting too
 
   // The maker tries to approve their own payout.
   await maker.getByLabel("Approve a payout by ID").fill(id);
