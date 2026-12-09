@@ -10,3 +10,6 @@ WHERE video_id = sqlc.arg(video_id)
        OR (created_at, id) > (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
 ORDER BY created_at, id
 LIMIT sqlc.arg(row_limit);
+
+-- name: GetComment :one
+SELECT * FROM social.comments WHERE id = sqlc.arg(id);

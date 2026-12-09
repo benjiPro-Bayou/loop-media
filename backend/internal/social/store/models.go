@@ -10,10 +10,35 @@ import (
 	"github.com/google/uuid"
 )
 
+type SocialBlock struct {
+	BlockerID uuid.UUID
+	BlockedID uuid.UUID
+	CreatedAt time.Time
+}
+
 type SocialComment struct {
 	ID        uuid.UUID
 	VideoID   uuid.UUID
 	AuthorID  uuid.UUID
 	Body      string
+	CreatedAt time.Time
+}
+
+type SocialFollow struct {
+	FollowerID uuid.UUID
+	FolloweeID uuid.UUID
+	CreatedAt  time.Time
+}
+
+type SocialLike struct {
+	UserID    uuid.UUID
+	VideoID   uuid.UUID
+	CreatorID uuid.UUID
+	CreatedAt time.Time
+}
+
+type SocialSafe struct {
+	UserID    uuid.UUID
+	VideoID   uuid.UUID
 	CreatedAt time.Time
 }

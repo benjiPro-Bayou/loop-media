@@ -27,3 +27,19 @@ LIMIT sqlc.arg(row_limit);
 UPDATE content.videos SET state = 'published', published_at = sqlc.arg(published_at)
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- name: RemoveVideo :one
+UPDATE content.videos SET state = 'removed'
+WHERE id = sqlc.arg(id) AND state <> 'removed'
+RETURNING *;
+
+-- name: ListByCreator :many
+-- Published videos, plus the creator's own unpublished ones when
+-- include_own is set. Removed videos never appear.
+SELECT * FROM content.videos
+WHERE creator_id = sqlc.arg(creator_id)
+  AND (state = 'published' OR (sqlc.arg(include_own)::boolean AND state <> 'removed'))
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (created_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);

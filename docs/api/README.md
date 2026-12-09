@@ -32,6 +32,17 @@ role and MFA again.
 | `GET /v1/admin/connectors` | List connectors, cursor-paged | `admin` role |
 | `POST /v1/admin/connectors` | Create a connector. Idempotency-Key | `admin` role |
 | `POST /v1/admin/connectors/{connector_id}/versions` | Save a draft version; secrets only as `vault:` references. Idempotency-Key | `admin` role |
+| `GET /v1/users/{user_id}` | Profile with follower, following and like counts, and whether the caller follows or blocks them | Any signed-in user |
+| `GET /v1/users/{user_id}/videos` | A creator's published videos, cursor-paged (the creator also sees their own drafts) | Any signed-in user |
+| `PUT` / `DELETE /v1/users/{user_id}/follow` | Follow or unfollow. 204, repeat-safe. Refused (403) if either side blocked the other | Any signed-in user |
+| `PUT` / `DELETE /v1/users/{user_id}/block` | Block (also removes follows both ways) or unblock. 204, repeat-safe | Any signed-in user |
+| `PUT` / `DELETE /v1/videos/{video_id}/like` | Like or unlike a published video. 204, repeat-safe | Any signed-in user |
+| `PUT` / `DELETE /v1/videos/{video_id}/save` | Save or unsave a published video. 204, repeat-safe | Any signed-in user |
+| `GET /v1/videos/{video_id}/stats` | Like, comment and save counts, and the caller's own like and save | Any signed-in user |
+| `POST /v1/reports` | Report a video, user or comment; optional block. A repeat while open returns the open report. Idempotency-Key | Any signed-in user |
+| `GET /v1/reports/mine` | The caller's reports and their outcomes, cursor-paged | Any signed-in user |
+| `GET /v1/moderation/reports?status=` | Report queue (default `open`), oldest first, with reporter | `moderator` role, OTP within 5 minutes |
+| `POST /v1/moderation/reports/{report_id}/decision` | Decide `action_taken` or `no_violation`; a video is removed on `action_taken`. Audited. Idempotency-Key | `moderator` role, OTP within 5 minutes |
 
 ## Rules every operation follows
 

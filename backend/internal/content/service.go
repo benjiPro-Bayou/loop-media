@@ -28,6 +28,7 @@ const (
 	StateAwaitingUpload State = "awaiting_upload"
 	StateUploaded       State = "uploaded"
 	StatePublished      State = "published"
+	StateRemoved        State = "removed"
 )
 
 // AllowedContentTypes are the upload types accepted.
@@ -65,6 +66,12 @@ type Service interface {
 	// Get returns a video the caller may see: published, or their own.
 	Get(ctx context.Context, id uuid.UUID) (Video, error)
 	ListPublished(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
+	// ListByCreator returns a creator's published videos, newest first;
+	// the creator also sees their own unpublished ones.
+	ListByCreator(ctx context.Context, creatorID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
+	// Remove takes a video down after a moderation decision. Moderators
+	// only; the moderation module calls it inside its own checks.
+	Remove(ctx context.Context, id uuid.UUID) (Video, error)
 }
 
 // MaxUploadBytes is the platform ceiling on a video upload (2 GiB), the
@@ -208,4 +215,44 @@ func (s *service) ListPublished(ctx context.Context, after *httpx.Cursor, limit 
 		vs[i] = toVideo(r)
 	}
 	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} }), nil
+}
+
+func (s *service) ListByCreator(ctx context.Context, creatorID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return httpx.Page[Video]{}, err
+	}
+	arg := store.ListByCreatorParams{CreatorID: creatorID, IncludeOwn: p.UserID == creatorID, RowLimit: httpx.RowLimit(limit)}
+	if after != nil {
+		arg.AfterAt = &after.At
+		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.ListByCreator(ctx, arg)
+	if err != nil {
+		return httpx.Page[Video]{}, err
+	}
+	vs := make([]Video, len(rows))
+	for i, r := range rows {
+		vs[i] = toVideo(r)
+	}
+	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: v.CreatedAt, ID: v.ID} }), nil
+}
+
+func (s *service) Remove(ctx context.Context, id uuid.UUID) (Video, error) {
+	if _, err := authz.RequireRole(ctx, authz.RoleModerator); err != nil {
+		return Video{}, err
+	}
+	v, err := s.q.RemoveVideo(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Already removed, or no such video.
+		cur, gerr := s.q.GetVideo(ctx, id)
+		if gerr != nil {
+			return Video{}, httpx.NotFound("")
+		}
+		return toVideo(cur), nil
+	}
+	if err != nil {
+		return Video{}, err
+	}
+	return toVideo(v), nil
 }

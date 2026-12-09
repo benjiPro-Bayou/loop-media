@@ -4,14 +4,17 @@ package users
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users/store"
 )
 
@@ -27,6 +30,8 @@ type User struct {
 type Service interface {
 	// Me returns the caller's profile, creating it on first use.
 	Me(ctx context.Context) (User, error)
+	// Get returns any user's public profile.
+	Get(ctx context.Context, id uuid.UUID) (User, error)
 }
 
 // New returns the PostgreSQL-backed service.
@@ -60,6 +65,20 @@ func (s *service) Me(ctx context.Context) (User, error) {
 		name = handle
 	}
 	u, err := s.q.UpsertUser(ctx, store.UpsertUserParams{ID: p.UserID, Handle: handle, DisplayName: name})
+	if err != nil {
+		return User{}, err
+	}
+	return User{ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}, nil
+}
+
+func (s *service) Get(ctx context.Context, id uuid.UUID) (User, error) {
+	if _, err := authz.FromContext(ctx); err != nil {
+		return User{}, err
+	}
+	u, err := s.q.GetUser(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, httpx.NotFound("")
+	}
 	if err != nil {
 		return User{}, err
 	}
