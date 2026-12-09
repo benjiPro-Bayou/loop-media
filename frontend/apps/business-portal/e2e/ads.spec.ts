@@ -68,7 +68,7 @@ test("ads ops registers and verifies an advertiser, then a campaign goes from re
   await go(page, "/campaigns");
   await page.getByRole("button", { name: "New campaign" }).click();
   const form = page.getByRole("form", { name: "New campaign" });
-  await form.getByLabel("Advertiser", { exact: true }).selectOption({ label: advertiser });
+  await form.getByLabel(/^Advertiser/).selectOption({ label: advertiser });
   await form.getByLabel("Campaign name", { exact: true }).fill(campaign);
   await form.getByLabel(/^Video ID/).fill(video);
   await form.getByLabel(/^Landing page/).fill("https://northwind.example/winter");
