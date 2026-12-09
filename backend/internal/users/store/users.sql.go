@@ -11,6 +11,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const getUser = `-- name: GetUser :one
+SELECT id, handle, display_name, created_at FROM users.users WHERE id = $1
+`
+
+func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (UsersUser, error) {
+	row := q.db.QueryRow(ctx, getUser, id)
+	var i UsersUser
+	err := row.Scan(
+		&i.ID,
+		&i.Handle,
+		&i.DisplayName,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const handleTaken = `-- name: HandleTaken :one
 SELECT EXISTS (SELECT 1 FROM users.users WHERE handle = $1 AND id <> $2)
 `

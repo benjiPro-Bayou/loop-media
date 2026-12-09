@@ -6,3 +6,6 @@ RETURNING *;
 
 -- name: HandleTaken :one
 SELECT EXISTS (SELECT 1 FROM users.users WHERE handle = sqlc.arg(handle) AND id <> sqlc.arg(id));
+
+-- name: GetUser :one
+SELECT * FROM users.users WHERE id = sqlc.arg(id);

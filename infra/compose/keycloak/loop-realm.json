@@ -3,7 +3,7 @@
   "enabled": true,
   "displayName": "Loop",
   "sslRequired": "external",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
   "loginWithEmailAllowed": true,
   "bruteForceProtected": true,
   "permanentLockout": false,
@@ -30,6 +30,10 @@
       {
         "name": "finance",
         "description": "Finance operator (payout maker and checker)."
+      },
+      {
+        "name": "moderator",
+        "description": "Trust and safety: reads the report queue and decides reports."
       }
     ]
   },

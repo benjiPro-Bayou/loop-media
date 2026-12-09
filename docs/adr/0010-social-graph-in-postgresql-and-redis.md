@@ -1,7 +1,10 @@
 # ADR 0010: Social graph in PostgreSQL and Redis, not Neo4j
 
-- Status: Proposed (decisions log D-02). Not yet built: no follow graph
-  exists. Decide before the follow and "following" feed work starts.
+- Status: Accepted 2026-12-09 by the build team, under the product
+  owner's standing instruction to decide technical questions (decisions
+  log D-02). Built in the moderation and social sprint (ADR 0012).
+  Counts are computed in PostgreSQL for now; the Redis cache is added
+  when load tests show it is needed.
 - Tracker: D-02
 
 ## Context
@@ -27,4 +30,4 @@ lists PostgreSQL with Redis caching, with Neo4j as the alternative.
 
 ## Open
 
-The product owner to accept or reject when the follow feature is planned.
+None. Revisit only if recommendations need online multi-hop traversal.

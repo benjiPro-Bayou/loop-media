@@ -27,6 +27,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
@@ -131,13 +132,17 @@ func run() error {
 	go metrics.Watch(ctx, healthChecks(pool)...)
 
 	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL})
+	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
+	people := users.New(pool)
+	soc := social.New(pool, videos, people)
 	handler, err := api.NewRouter(api.RouterDeps{
 		Services: api.Services{
-			Users:        users.New(pool),
+			Users:        people,
 			Content:      videos,
 			Feed:         feed.New(videos),
-			Social:       social.New(pool, videos),
-			Payments:     payments.New(pool, authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}),
+			Social:       soc,
+			Moderation:   moderation.New(pool, videos, people, soc, stepUp),
+			Payments:     payments.New(pool, stepUp),
 			Integrations: integrations.New(pool),
 		},
 		Verifier:    verifier,

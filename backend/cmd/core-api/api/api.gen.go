@@ -101,6 +101,66 @@ func (e PayoutStatus) Valid() bool {
 	}
 }
 
+// Defines values for ReportDecisionStatus.
+const (
+	ReportDecisionStatusActionTaken ReportDecisionStatus = "action_taken"
+	ReportDecisionStatusNoViolation ReportDecisionStatus = "no_violation"
+)
+
+// Valid indicates whether the value is a known member of the ReportDecisionStatus enum.
+func (e ReportDecisionStatus) Valid() bool {
+	switch e {
+	case ReportDecisionStatusActionTaken:
+		return true
+	case ReportDecisionStatusNoViolation:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportStatus.
+const (
+	ReportStatusActionTaken ReportStatus = "action_taken"
+	ReportStatusNoViolation ReportStatus = "no_violation"
+	ReportStatusOpen        ReportStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the ReportStatus enum.
+func (e ReportStatus) Valid() bool {
+	switch e {
+	case ReportStatusActionTaken:
+		return true
+	case ReportStatusNoViolation:
+		return true
+	case ReportStatusOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReportTargetType.
+const (
+	ReportTargetTypeComment ReportTargetType = "comment"
+	ReportTargetTypeUser    ReportTargetType = "user"
+	ReportTargetTypeVideo   ReportTargetType = "video"
+)
+
+// Valid indicates whether the value is a known member of the ReportTargetType enum.
+func (e ReportTargetType) Valid() bool {
+	switch e {
+	case ReportTargetTypeComment:
+		return true
+	case ReportTargetTypeUser:
+		return true
+	case ReportTargetTypeVideo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StartUploadRequestContentType.
 const (
 	Videomp4       StartUploadRequestContentType = "video/mp4"
@@ -161,6 +221,27 @@ func (e VideoState) Valid() bool {
 	case Removed:
 		return true
 	case Uploaded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListReportQueueParamsStatus.
+const (
+	ListReportQueueParamsStatusActionTaken ListReportQueueParamsStatus = "action_taken"
+	ListReportQueueParamsStatusNoViolation ListReportQueueParamsStatus = "no_violation"
+	ListReportQueueParamsStatusOpen        ListReportQueueParamsStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the ListReportQueueParamsStatus enum.
+func (e ListReportQueueParamsStatus) Valid() bool {
+	switch e {
+	case ListReportQueueParamsStatusActionTaken:
+		return true
+	case ListReportQueueParamsStatusNoViolation:
+		return true
+	case ListReportQueueParamsStatusOpen:
 		return true
 	default:
 		return false
@@ -252,6 +333,42 @@ type CreateConnectorRequest struct {
 	Name string        `json:"name"`
 }
 
+// CreateReportRequest defines model for CreateReportRequest.
+type CreateReportRequest struct {
+	// AtMs Where in the video the problem starts, in milliseconds.
+	AtMs *int32 `json:"at_ms"`
+
+	// Block Also block the reported user, or the video's creator.
+	Block      *bool              `json:"block,omitempty"`
+	Details    *string            `json:"details,omitempty"`
+	Reason     string             `json:"reason"`
+	SubReason  *string            `json:"sub_reason,omitempty"`
+	TargetId   openapi_types.UUID `json:"target_id"`
+	TargetType ReportTargetType   `json:"target_type"`
+}
+
+// ModerationReport A report as moderators see it.
+type ModerationReport struct {
+	AtMs         *int32             `json:"at_ms"`
+	CreatedAt    time.Time          `json:"created_at"`
+	DecidedAt    *time.Time         `json:"decided_at"`
+	DecisionNote string             `json:"decision_note"`
+	Details      string             `json:"details"`
+	Id           openapi_types.UUID `json:"id"`
+	Reason       string             `json:"reason"`
+	ReporterId   openapi_types.UUID `json:"reporter_id"`
+	Status       ReportStatus       `json:"status"`
+	SubReason    string             `json:"sub_reason"`
+	TargetId     openapi_types.UUID `json:"target_id"`
+	TargetType   ReportTargetType   `json:"target_type"`
+}
+
+// ModerationReportPage defines model for ModerationReportPage.
+type ModerationReportPage struct {
+	Items      []ModerationReport `json:"items"`
+	NextCursor *string            `json:"next_cursor"`
+}
+
 // Money defines model for Money.
 type Money struct {
 	// Currency ISO 4217 code.
@@ -302,6 +419,42 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// Report A report as its reporter sees it (no reporter or moderator ids).
+type Report struct {
+	AtMs         *int32             `json:"at_ms"`
+	CreatedAt    time.Time          `json:"created_at"`
+	DecidedAt    *time.Time         `json:"decided_at"`
+	DecisionNote string             `json:"decision_note"`
+	Details      string             `json:"details"`
+	Id           openapi_types.UUID `json:"id"`
+	Reason       string             `json:"reason"`
+	Status       ReportStatus       `json:"status"`
+	SubReason    string             `json:"sub_reason"`
+	TargetId     openapi_types.UUID `json:"target_id"`
+	TargetType   ReportTargetType   `json:"target_type"`
+}
+
+// ReportDecision defines model for ReportDecision.
+type ReportDecision struct {
+	Note   *string              `json:"note,omitempty"`
+	Status ReportDecisionStatus `json:"status"`
+}
+
+// ReportDecisionStatus defines model for ReportDecision.Status.
+type ReportDecisionStatus string
+
+// ReportPage defines model for ReportPage.
+type ReportPage struct {
+	Items      []Report `json:"items"`
+	NextCursor *string  `json:"next_cursor"`
+}
+
+// ReportStatus defines model for ReportStatus.
+type ReportStatus string
+
+// ReportTargetType defines model for ReportTargetType.
+type ReportTargetType string
+
 // StartUploadRequest defines model for StartUploadRequest.
 type StartUploadRequest struct {
 	Caption     *string                       `json:"caption,omitempty"`
@@ -334,6 +487,21 @@ type User struct {
 	Id          openapi_types.UUID `json:"id"`
 }
 
+// UserProfile defines model for UserProfile.
+type UserProfile struct {
+	CreatedAt      time.Time          `json:"created_at"`
+	DisplayName    string             `json:"display_name"`
+	FollowersCount int64              `json:"followers_count"`
+	FollowingCount int64              `json:"following_count"`
+	Handle         string             `json:"handle"`
+	Id             openapi_types.UUID `json:"id"`
+
+	// LikesCount Likes on the user's videos.
+	LikesCount    int64 `json:"likes_count"`
+	ViewerBlocks  bool  `json:"viewer_blocks"`
+	ViewerFollows bool  `json:"viewer_follows"`
+}
+
 // Video defines model for Video.
 type Video struct {
 	Caption     string             `json:"caption"`
@@ -353,6 +521,15 @@ type VideoPage struct {
 // VideoState defines model for VideoState.
 type VideoState string
 
+// VideoStats defines model for VideoStats.
+type VideoStats struct {
+	CommentsCount int64 `json:"comments_count"`
+	Liked         bool  `json:"liked"`
+	LikesCount    int64 `json:"likes_count"`
+	Saved         bool  `json:"saved"`
+	SavesCount    int64 `json:"saves_count"`
+}
+
 // Cursor defines model for Cursor.
 type Cursor = string
 
@@ -361,6 +538,9 @@ type IdempotencyKey = openapi_types.UUID
 
 // Limit defines model for Limit.
 type Limit = int
+
+// UserId defines model for UserId.
+type UserId = openapi_types.UUID
 
 // VideoId defines model for VideoId.
 type VideoId = openapi_types.UUID
@@ -422,6 +602,27 @@ type GetFeedParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListReportQueueParams defines parameters for ListReportQueue.
+type ListReportQueueParams struct {
+	// Status Which reports to list.
+	Status *ListReportQueueParamsStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListReportQueueParamsStatus defines parameters for ListReportQueue.
+type ListReportQueueParamsStatus string
+
+// DecideReportParams defines parameters for DecideReport.
+type DecideReportParams struct {
+	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // RequestPayoutParams defines parameters for RequestPayout.
 type RequestPayoutParams struct {
 	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
@@ -432,6 +633,30 @@ type RequestPayoutParams struct {
 type ApprovePayoutParams struct {
 	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CreateReportParams defines parameters for CreateReport.
+type CreateReportParams struct {
+	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListMyReportsParams defines parameters for ListMyReports.
+type ListMyReportsParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListUserVideosParams defines parameters for ListUserVideos.
+type ListUserVideosParams struct {
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // StartVideoUploadParams defines parameters for StartVideoUpload.
@@ -461,8 +686,14 @@ type CreateConnectorJSONRequestBody = CreateConnectorRequest
 // CreateConnectorVersionJSONRequestBody defines body for CreateConnectorVersion for application/json ContentType.
 type CreateConnectorVersionJSONRequestBody = ConnectorVersionRequest
 
+// DecideReportJSONRequestBody defines body for DecideReport for application/json ContentType.
+type DecideReportJSONRequestBody = ReportDecision
+
 // RequestPayoutJSONRequestBody defines body for RequestPayout for application/json ContentType.
 type RequestPayoutJSONRequestBody = PayoutRequest
+
+// CreateReportJSONRequestBody defines body for CreateReport for application/json ContentType.
+type CreateReportJSONRequestBody = CreateReportRequest
 
 // StartVideoUploadJSONRequestBody defines body for StartVideoUpload for application/json ContentType.
 type StartVideoUploadJSONRequestBody = StartUploadRequest
@@ -602,15 +833,45 @@ type ServerInterface interface {
 	// GetFeed Feed of published videos
 	// (GET /feed)
 	GetFeed(w http.ResponseWriter, r *http.Request, params GetFeedParams)
+	// ListReportQueue Reports to review
+	// (GET /moderation/reports)
+	ListReportQueue(w http.ResponseWriter, r *http.Request, params ListReportQueueParams)
+	// DecideReport Decide a report
+	// (POST /moderation/reports/{report_id}/decision)
+	DecideReport(w http.ResponseWriter, r *http.Request, reportId openapi_types.UUID, params DecideReportParams)
 	// RequestPayout Request a payout
 	// (POST /payouts)
 	RequestPayout(w http.ResponseWriter, r *http.Request, params RequestPayoutParams)
 	// ApprovePayout Approve a payout (checker)
 	// (POST /payouts/{payout_id}/approve)
 	ApprovePayout(w http.ResponseWriter, r *http.Request, payoutId openapi_types.UUID, params ApprovePayoutParams)
+	// CreateReport Report a video, user or comment
+	// (POST /reports)
+	CreateReport(w http.ResponseWriter, r *http.Request, params CreateReportParams)
+	// ListMyReports The caller's reports
+	// (GET /reports/mine)
+	ListMyReports(w http.ResponseWriter, r *http.Request, params ListMyReportsParams)
 	// GetCurrentUser Current user profile
 	// (GET /users/me)
 	GetCurrentUser(w http.ResponseWriter, r *http.Request)
+	// GetUserProfile A user's public profile
+	// (GET /users/{user_id})
+	GetUserProfile(w http.ResponseWriter, r *http.Request, userId UserId)
+	// UnblockUser Unblock a user
+	// (DELETE /users/{user_id}/block)
+	UnblockUser(w http.ResponseWriter, r *http.Request, userId UserId)
+	// BlockUser Block a user
+	// (PUT /users/{user_id}/block)
+	BlockUser(w http.ResponseWriter, r *http.Request, userId UserId)
+	// UnfollowUser Unfollow a user
+	// (DELETE /users/{user_id}/follow)
+	UnfollowUser(w http.ResponseWriter, r *http.Request, userId UserId)
+	// FollowUser Follow a user
+	// (PUT /users/{user_id}/follow)
+	FollowUser(w http.ResponseWriter, r *http.Request, userId UserId)
+	// ListUserVideos A creator's videos
+	// (GET /users/{user_id}/videos)
+	ListUserVideos(w http.ResponseWriter, r *http.Request, userId UserId, params ListUserVideosParams)
 	// StartVideoUpload Start an upload
 	// (POST /videos/uploads)
 	StartVideoUpload(w http.ResponseWriter, r *http.Request, params StartVideoUploadParams)
@@ -626,6 +887,21 @@ type ServerInterface interface {
 	// CompleteVideoUpload Confirm an upload
 	// (POST /videos/{video_id}/complete)
 	CompleteVideoUpload(w http.ResponseWriter, r *http.Request, videoId VideoId)
+	// UnlikeVideo Remove a like
+	// (DELETE /videos/{video_id}/like)
+	UnlikeVideo(w http.ResponseWriter, r *http.Request, videoId VideoId)
+	// LikeVideo Like a video
+	// (PUT /videos/{video_id}/like)
+	LikeVideo(w http.ResponseWriter, r *http.Request, videoId VideoId)
+	// UnsaveVideo Remove a saved video
+	// (DELETE /videos/{video_id}/save)
+	UnsaveVideo(w http.ResponseWriter, r *http.Request, videoId VideoId)
+	// SaveVideo Save a video
+	// (PUT /videos/{video_id}/save)
+	SaveVideo(w http.ResponseWriter, r *http.Request, videoId VideoId)
+	// GetVideoStats Likes, comments and saves of a video
+	// (GET /videos/{video_id}/stats)
+	GetVideoStats(w http.ResponseWriter, r *http.Request, videoId VideoId)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -655,6 +931,18 @@ func (_ Unimplemented) GetFeed(w http.ResponseWriter, r *http.Request, params Ge
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListReportQueue Reports to review
+// (GET /moderation/reports)
+func (_ Unimplemented) ListReportQueue(w http.ResponseWriter, r *http.Request, params ListReportQueueParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DecideReport Decide a report
+// (POST /moderation/reports/{report_id}/decision)
+func (_ Unimplemented) DecideReport(w http.ResponseWriter, r *http.Request, reportId openapi_types.UUID, params DecideReportParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // RequestPayout Request a payout
 // (POST /payouts)
 func (_ Unimplemented) RequestPayout(w http.ResponseWriter, r *http.Request, params RequestPayoutParams) {
@@ -667,9 +955,57 @@ func (_ Unimplemented) ApprovePayout(w http.ResponseWriter, r *http.Request, pay
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// CreateReport Report a video, user or comment
+// (POST /reports)
+func (_ Unimplemented) CreateReport(w http.ResponseWriter, r *http.Request, params CreateReportParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMyReports The caller's reports
+// (GET /reports/mine)
+func (_ Unimplemented) ListMyReports(w http.ResponseWriter, r *http.Request, params ListMyReportsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetCurrentUser Current user profile
 // (GET /users/me)
 func (_ Unimplemented) GetCurrentUser(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetUserProfile A user's public profile
+// (GET /users/{user_id})
+func (_ Unimplemented) GetUserProfile(w http.ResponseWriter, r *http.Request, userId UserId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnblockUser Unblock a user
+// (DELETE /users/{user_id}/block)
+func (_ Unimplemented) UnblockUser(w http.ResponseWriter, r *http.Request, userId UserId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// BlockUser Block a user
+// (PUT /users/{user_id}/block)
+func (_ Unimplemented) BlockUser(w http.ResponseWriter, r *http.Request, userId UserId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnfollowUser Unfollow a user
+// (DELETE /users/{user_id}/follow)
+func (_ Unimplemented) UnfollowUser(w http.ResponseWriter, r *http.Request, userId UserId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// FollowUser Follow a user
+// (PUT /users/{user_id}/follow)
+func (_ Unimplemented) FollowUser(w http.ResponseWriter, r *http.Request, userId UserId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListUserVideos A creator's videos
+// (GET /users/{user_id}/videos)
+func (_ Unimplemented) ListUserVideos(w http.ResponseWriter, r *http.Request, userId UserId, params ListUserVideosParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -700,6 +1036,36 @@ func (_ Unimplemented) CreateComment(w http.ResponseWriter, r *http.Request, vid
 // CompleteVideoUpload Confirm an upload
 // (POST /videos/{video_id}/complete)
 func (_ Unimplemented) CompleteVideoUpload(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnlikeVideo Remove a like
+// (DELETE /videos/{video_id}/like)
+func (_ Unimplemented) UnlikeVideo(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// LikeVideo Like a video
+// (PUT /videos/{video_id}/like)
+func (_ Unimplemented) LikeVideo(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UnsaveVideo Remove a saved video
+// (DELETE /videos/{video_id}/save)
+func (_ Unimplemented) UnsaveVideo(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SaveVideo Save a video
+// (PUT /videos/{video_id}/save)
+func (_ Unimplemented) SaveVideo(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetVideoStats Likes, comments and saves of a video
+// (GET /videos/{video_id}/stats)
+func (_ Unimplemented) GetVideoStats(w http.ResponseWriter, r *http.Request, videoId VideoId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -903,6 +1269,119 @@ func (siw *ServerInterfaceWrapper) GetFeed(w http.ResponseWriter, r *http.Reques
 	handler.ServeHTTP(w, r)
 }
 
+// ListReportQueue operation middleware
+func (siw *ServerInterfaceWrapper) ListReportQueue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListReportQueueParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReportQueue(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideReport operation middleware
+func (siw *ServerInterfaceWrapper) DecideReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "report_id" -------------
+	var reportId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "report_id", chi.URLParam(r, "report_id"), &reportId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "report_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DecideReportParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideReport(w, r, reportId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RequestPayout operation middleware
 func (siw *ServerInterfaceWrapper) RequestPayout(w http.ResponseWriter, r *http.Request) {
 
@@ -1002,11 +1481,287 @@ func (siw *ServerInterfaceWrapper) ApprovePayout(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// CreateReport operation middleware
+func (siw *ServerInterfaceWrapper) CreateReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateReportParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateReport(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyReports operation middleware
+func (siw *ServerInterfaceWrapper) ListMyReports(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyReportsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyReports(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetCurrentUser operation middleware
 func (siw *ServerInterfaceWrapper) GetCurrentUser(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetCurrentUser(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetUserProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetUserProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUserProfile(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnblockUser operation middleware
+func (siw *ServerInterfaceWrapper) UnblockUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnblockUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BlockUser operation middleware
+func (siw *ServerInterfaceWrapper) BlockUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BlockUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnfollowUser operation middleware
+func (siw *ServerInterfaceWrapper) UnfollowUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnfollowUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FollowUser operation middleware
+func (siw *ServerInterfaceWrapper) FollowUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FollowUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListUserVideos operation middleware
+func (siw *ServerInterfaceWrapper) ListUserVideos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user_id" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user_id", chi.URLParam(r, "user_id"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUserVideosParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUserVideos(w, r, userId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1222,6 +1977,136 @@ func (siw *ServerInterfaceWrapper) CompleteVideoUpload(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// UnlikeVideo operation middleware
+func (siw *ServerInterfaceWrapper) UnlikeVideo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "video_id" -------------
+	var videoId VideoId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "video_id", chi.URLParam(r, "video_id"), &videoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "video_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlikeVideo(w, r, videoId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LikeVideo operation middleware
+func (siw *ServerInterfaceWrapper) LikeVideo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "video_id" -------------
+	var videoId VideoId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "video_id", chi.URLParam(r, "video_id"), &videoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "video_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LikeVideo(w, r, videoId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnsaveVideo operation middleware
+func (siw *ServerInterfaceWrapper) UnsaveVideo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "video_id" -------------
+	var videoId VideoId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "video_id", chi.URLParam(r, "video_id"), &videoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "video_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnsaveVideo(w, r, videoId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveVideo operation middleware
+func (siw *ServerInterfaceWrapper) SaveVideo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "video_id" -------------
+	var videoId VideoId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "video_id", chi.URLParam(r, "video_id"), &videoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "video_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveVideo(w, r, videoId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetVideoStats operation middleware
+func (siw *ServerInterfaceWrapper) GetVideoStats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "video_id" -------------
+	var videoId VideoId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "video_id", chi.URLParam(r, "video_id"), &videoId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "video_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetVideoStats(w, r, videoId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1371,6 +2256,51 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/admin/connectors/{connector_id}/versions", wrapper.CreateConnectorVersion)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/users/{user_id}", wrapper.GetUserProfile)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/users/{user_id}/videos", wrapper.ListUserVideos)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/users/{user_id}/follow", wrapper.UnfollowUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/users/{user_id}/follow", wrapper.FollowUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/users/{user_id}/block", wrapper.UnblockUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/users/{user_id}/block", wrapper.BlockUser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/videos/{video_id}/like", wrapper.UnlikeVideo)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/videos/{video_id}/like", wrapper.LikeVideo)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/videos/{video_id}/save", wrapper.UnsaveVideo)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/videos/{video_id}/save", wrapper.SaveVideo)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/videos/{video_id}/stats", wrapper.GetVideoStats)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/reports", wrapper.CreateReport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/reports/mine", wrapper.ListMyReports)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/moderation/reports", wrapper.ListReportQueue)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/moderation/reports/{report_id}/decision", wrapper.DecideReport)
 	})
 
 	return r
@@ -2059,6 +2989,350 @@ func (response GetFeeddefaultApplicationProblemPlusJSONResponse) VisitGetFeedRes
 	return err
 }
 
+type ListReportQueueRequestObject struct {
+	Params ListReportQueueParams
+}
+
+type ListReportQueueResponseObject interface {
+	VisitListReportQueueResponse(w http.ResponseWriter) error
+}
+
+type ListReportQueue200JSONResponse ModerationReportPage
+
+func (response ListReportQueue200JSONResponse) VisitListReportQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReportQueue400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListReportQueue400ApplicationProblemPlusJSONResponse) VisitListReportQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReportQueue401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListReportQueue401ApplicationProblemPlusJSONResponse) VisitListReportQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReportQueue403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListReportQueue403ApplicationProblemPlusJSONResponse) VisitListReportQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReportQueue429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListReportQueue429ApplicationProblemPlusJSONResponse) VisitListReportQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReportQueuedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListReportQueuedefaultApplicationProblemPlusJSONResponse) VisitListReportQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReportRequestObject struct {
+	ReportId openapi_types.UUID `json:"report_id"`
+	Params   DecideReportParams
+	Body     *DecideReportJSONRequestBody
+}
+
+type DecideReportResponseObject interface {
+	VisitDecideReportResponse(w http.ResponseWriter) error
+}
+
+type DecideReport200JSONResponse ModerationReport
+
+func (response DecideReport200JSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DecideReport400ApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DecideReport401ApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReport403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DecideReport403ApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReport404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DecideReport404ApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReport409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response DecideReport409ApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReport415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response DecideReport415ApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReport422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response DecideReport422ApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DecideReport429ApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideReportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DecideReportdefaultApplicationProblemPlusJSONResponse) VisitDecideReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RequestPayoutRequestObject struct {
 	Params RequestPayoutParams
 	Body   *RequestPayoutJSONRequestBody
@@ -2403,6 +3677,301 @@ func (response ApprovePayoutdefaultApplicationProblemPlusJSONResponse) VisitAppr
 	return err
 }
 
+type CreateReportRequestObject struct {
+	Params CreateReportParams
+	Body   *CreateReportJSONRequestBody
+}
+
+type CreateReportResponseObject interface {
+	VisitCreateReportResponse(w http.ResponseWriter) error
+}
+
+type CreateReport201JSONResponse Report
+
+func (response CreateReport201JSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport400ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport401ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport404ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport415ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport422ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReport429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateReport429ApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateReportdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateReportdefaultApplicationProblemPlusJSONResponse) VisitCreateReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyReportsRequestObject struct {
+	Params ListMyReportsParams
+}
+
+type ListMyReportsResponseObject interface {
+	VisitListMyReportsResponse(w http.ResponseWriter) error
+}
+
+type ListMyReports200JSONResponse ReportPage
+
+func (response ListMyReports200JSONResponse) VisitListMyReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyReports400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListMyReports400ApplicationProblemPlusJSONResponse) VisitListMyReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyReports401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListMyReports401ApplicationProblemPlusJSONResponse) VisitListMyReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyReports429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListMyReports429ApplicationProblemPlusJSONResponse) VisitListMyReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyReportsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMyReportsdefaultApplicationProblemPlusJSONResponse) VisitListMyReportsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCurrentUserRequestObject struct {
 }
 
@@ -2498,6 +4067,881 @@ type GetCurrentUserdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetCurrentUserdefaultApplicationProblemPlusJSONResponse) VisitGetCurrentUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserProfileRequestObject struct {
+	UserId UserId `json:"user_id"`
+}
+
+type GetUserProfileResponseObject interface {
+	VisitGetUserProfileResponse(w http.ResponseWriter) error
+}
+
+type GetUserProfile200JSONResponse UserProfile
+
+func (response GetUserProfile200JSONResponse) VisitGetUserProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserProfile401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetUserProfile401ApplicationProblemPlusJSONResponse) VisitGetUserProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserProfile404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetUserProfile404ApplicationProblemPlusJSONResponse) VisitGetUserProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserProfile429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetUserProfile429ApplicationProblemPlusJSONResponse) VisitGetUserProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserProfiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetUserProfiledefaultApplicationProblemPlusJSONResponse) VisitGetUserProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnblockUserRequestObject struct {
+	UserId UserId `json:"user_id"`
+}
+
+type UnblockUserResponseObject interface {
+	VisitUnblockUserResponse(w http.ResponseWriter) error
+}
+
+type UnblockUser204Response struct {
+}
+
+func (response UnblockUser204Response) VisitUnblockUserResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnblockUser400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UnblockUser400ApplicationProblemPlusJSONResponse) VisitUnblockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnblockUser401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UnblockUser401ApplicationProblemPlusJSONResponse) VisitUnblockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnblockUser404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UnblockUser404ApplicationProblemPlusJSONResponse) VisitUnblockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnblockUser422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response UnblockUser422ApplicationProblemPlusJSONResponse) VisitUnblockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnblockUser429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UnblockUser429ApplicationProblemPlusJSONResponse) VisitUnblockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnblockUserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnblockUserdefaultApplicationProblemPlusJSONResponse) VisitUnblockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockUserRequestObject struct {
+	UserId UserId `json:"user_id"`
+}
+
+type BlockUserResponseObject interface {
+	VisitBlockUserResponse(w http.ResponseWriter) error
+}
+
+type BlockUser204Response struct {
+}
+
+func (response BlockUser204Response) VisitBlockUserResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type BlockUser400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response BlockUser400ApplicationProblemPlusJSONResponse) VisitBlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockUser401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response BlockUser401ApplicationProblemPlusJSONResponse) VisitBlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockUser404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response BlockUser404ApplicationProblemPlusJSONResponse) VisitBlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockUser422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response BlockUser422ApplicationProblemPlusJSONResponse) VisitBlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockUser429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response BlockUser429ApplicationProblemPlusJSONResponse) VisitBlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type BlockUserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response BlockUserdefaultApplicationProblemPlusJSONResponse) VisitBlockUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnfollowUserRequestObject struct {
+	UserId UserId `json:"user_id"`
+}
+
+type UnfollowUserResponseObject interface {
+	VisitUnfollowUserResponse(w http.ResponseWriter) error
+}
+
+type UnfollowUser204Response struct {
+}
+
+func (response UnfollowUser204Response) VisitUnfollowUserResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnfollowUser400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response UnfollowUser400ApplicationProblemPlusJSONResponse) VisitUnfollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnfollowUser401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UnfollowUser401ApplicationProblemPlusJSONResponse) VisitUnfollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnfollowUser404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UnfollowUser404ApplicationProblemPlusJSONResponse) VisitUnfollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnfollowUser422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response UnfollowUser422ApplicationProblemPlusJSONResponse) VisitUnfollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnfollowUser429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UnfollowUser429ApplicationProblemPlusJSONResponse) VisitUnfollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnfollowUserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnfollowUserdefaultApplicationProblemPlusJSONResponse) VisitUnfollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowUserRequestObject struct {
+	UserId UserId `json:"user_id"`
+}
+
+type FollowUserResponseObject interface {
+	VisitFollowUserResponse(w http.ResponseWriter) error
+}
+
+type FollowUser204Response struct {
+}
+
+func (response FollowUser204Response) VisitFollowUserResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type FollowUser400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response FollowUser400ApplicationProblemPlusJSONResponse) VisitFollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowUser401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response FollowUser401ApplicationProblemPlusJSONResponse) VisitFollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowUser403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response FollowUser403ApplicationProblemPlusJSONResponse) VisitFollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowUser404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response FollowUser404ApplicationProblemPlusJSONResponse) VisitFollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowUser422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response FollowUser422ApplicationProblemPlusJSONResponse) VisitFollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowUser429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response FollowUser429ApplicationProblemPlusJSONResponse) VisitFollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FollowUserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response FollowUserdefaultApplicationProblemPlusJSONResponse) VisitFollowUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserVideosRequestObject struct {
+	UserId UserId `json:"user_id"`
+	Params ListUserVideosParams
+}
+
+type ListUserVideosResponseObject interface {
+	VisitListUserVideosResponse(w http.ResponseWriter) error
+}
+
+type ListUserVideos200JSONResponse VideoPage
+
+func (response ListUserVideos200JSONResponse) VisitListUserVideosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserVideos400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListUserVideos400ApplicationProblemPlusJSONResponse) VisitListUserVideosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserVideos401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListUserVideos401ApplicationProblemPlusJSONResponse) VisitListUserVideosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserVideos404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ListUserVideos404ApplicationProblemPlusJSONResponse) VisitListUserVideosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserVideos429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListUserVideos429ApplicationProblemPlusJSONResponse) VisitListUserVideosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserVideosdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListUserVideosdefaultApplicationProblemPlusJSONResponse) VisitListUserVideosResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -3272,6 +5716,661 @@ func (response CompleteVideoUploaddefaultApplicationProblemPlusJSONResponse) Vis
 	return err
 }
 
+type UnlikeVideoRequestObject struct {
+	VideoId VideoId `json:"video_id"`
+}
+
+type UnlikeVideoResponseObject interface {
+	VisitUnlikeVideoResponse(w http.ResponseWriter) error
+}
+
+type UnlikeVideo204Response struct {
+}
+
+func (response UnlikeVideo204Response) VisitUnlikeVideoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlikeVideo401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UnlikeVideo401ApplicationProblemPlusJSONResponse) VisitUnlikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlikeVideo404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UnlikeVideo404ApplicationProblemPlusJSONResponse) VisitUnlikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlikeVideo409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response UnlikeVideo409ApplicationProblemPlusJSONResponse) VisitUnlikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlikeVideo429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UnlikeVideo429ApplicationProblemPlusJSONResponse) VisitUnlikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlikeVideodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnlikeVideodefaultApplicationProblemPlusJSONResponse) VisitUnlikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LikeVideoRequestObject struct {
+	VideoId VideoId `json:"video_id"`
+}
+
+type LikeVideoResponseObject interface {
+	VisitLikeVideoResponse(w http.ResponseWriter) error
+}
+
+type LikeVideo204Response struct {
+}
+
+func (response LikeVideo204Response) VisitLikeVideoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type LikeVideo401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response LikeVideo401ApplicationProblemPlusJSONResponse) VisitLikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LikeVideo404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response LikeVideo404ApplicationProblemPlusJSONResponse) VisitLikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LikeVideo409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response LikeVideo409ApplicationProblemPlusJSONResponse) VisitLikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LikeVideo429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response LikeVideo429ApplicationProblemPlusJSONResponse) VisitLikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LikeVideodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response LikeVideodefaultApplicationProblemPlusJSONResponse) VisitLikeVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnsaveVideoRequestObject struct {
+	VideoId VideoId `json:"video_id"`
+}
+
+type UnsaveVideoResponseObject interface {
+	VisitUnsaveVideoResponse(w http.ResponseWriter) error
+}
+
+type UnsaveVideo204Response struct {
+}
+
+func (response UnsaveVideo204Response) VisitUnsaveVideoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnsaveVideo401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response UnsaveVideo401ApplicationProblemPlusJSONResponse) VisitUnsaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnsaveVideo404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response UnsaveVideo404ApplicationProblemPlusJSONResponse) VisitUnsaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnsaveVideo409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response UnsaveVideo409ApplicationProblemPlusJSONResponse) VisitUnsaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnsaveVideo429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response UnsaveVideo429ApplicationProblemPlusJSONResponse) VisitUnsaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnsaveVideodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UnsaveVideodefaultApplicationProblemPlusJSONResponse) VisitUnsaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveVideoRequestObject struct {
+	VideoId VideoId `json:"video_id"`
+}
+
+type SaveVideoResponseObject interface {
+	VisitSaveVideoResponse(w http.ResponseWriter) error
+}
+
+type SaveVideo204Response struct {
+}
+
+func (response SaveVideo204Response) VisitSaveVideoResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SaveVideo401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response SaveVideo401ApplicationProblemPlusJSONResponse) VisitSaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveVideo404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response SaveVideo404ApplicationProblemPlusJSONResponse) VisitSaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveVideo409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response SaveVideo409ApplicationProblemPlusJSONResponse) VisitSaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveVideo429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response SaveVideo429ApplicationProblemPlusJSONResponse) VisitSaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveVideodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SaveVideodefaultApplicationProblemPlusJSONResponse) VisitSaveVideoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVideoStatsRequestObject struct {
+	VideoId VideoId `json:"video_id"`
+}
+
+type GetVideoStatsResponseObject interface {
+	VisitGetVideoStatsResponse(w http.ResponseWriter) error
+}
+
+type GetVideoStats200JSONResponse VideoStats
+
+func (response GetVideoStats200JSONResponse) VisitGetVideoStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVideoStats401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetVideoStats401ApplicationProblemPlusJSONResponse) VisitGetVideoStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVideoStats404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetVideoStats404ApplicationProblemPlusJSONResponse) VisitGetVideoStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVideoStats429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetVideoStats429ApplicationProblemPlusJSONResponse) VisitGetVideoStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVideoStatsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetVideoStatsdefaultApplicationProblemPlusJSONResponse) VisitGetVideoStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListConnectors List connector instances
@@ -3286,15 +6385,45 @@ type StrictServerInterface interface {
 	// GetFeed Feed of published videos
 	// (GET /feed)
 	GetFeed(ctx context.Context, request GetFeedRequestObject) (GetFeedResponseObject, error)
+	// ListReportQueue Reports to review
+	// (GET /moderation/reports)
+	ListReportQueue(ctx context.Context, request ListReportQueueRequestObject) (ListReportQueueResponseObject, error)
+	// DecideReport Decide a report
+	// (POST /moderation/reports/{report_id}/decision)
+	DecideReport(ctx context.Context, request DecideReportRequestObject) (DecideReportResponseObject, error)
 	// RequestPayout Request a payout
 	// (POST /payouts)
 	RequestPayout(ctx context.Context, request RequestPayoutRequestObject) (RequestPayoutResponseObject, error)
 	// ApprovePayout Approve a payout (checker)
 	// (POST /payouts/{payout_id}/approve)
 	ApprovePayout(ctx context.Context, request ApprovePayoutRequestObject) (ApprovePayoutResponseObject, error)
+	// CreateReport Report a video, user or comment
+	// (POST /reports)
+	CreateReport(ctx context.Context, request CreateReportRequestObject) (CreateReportResponseObject, error)
+	// ListMyReports The caller's reports
+	// (GET /reports/mine)
+	ListMyReports(ctx context.Context, request ListMyReportsRequestObject) (ListMyReportsResponseObject, error)
 	// GetCurrentUser Current user profile
 	// (GET /users/me)
 	GetCurrentUser(ctx context.Context, request GetCurrentUserRequestObject) (GetCurrentUserResponseObject, error)
+	// GetUserProfile A user's public profile
+	// (GET /users/{user_id})
+	GetUserProfile(ctx context.Context, request GetUserProfileRequestObject) (GetUserProfileResponseObject, error)
+	// UnblockUser Unblock a user
+	// (DELETE /users/{user_id}/block)
+	UnblockUser(ctx context.Context, request UnblockUserRequestObject) (UnblockUserResponseObject, error)
+	// BlockUser Block a user
+	// (PUT /users/{user_id}/block)
+	BlockUser(ctx context.Context, request BlockUserRequestObject) (BlockUserResponseObject, error)
+	// UnfollowUser Unfollow a user
+	// (DELETE /users/{user_id}/follow)
+	UnfollowUser(ctx context.Context, request UnfollowUserRequestObject) (UnfollowUserResponseObject, error)
+	// FollowUser Follow a user
+	// (PUT /users/{user_id}/follow)
+	FollowUser(ctx context.Context, request FollowUserRequestObject) (FollowUserResponseObject, error)
+	// ListUserVideos A creator's videos
+	// (GET /users/{user_id}/videos)
+	ListUserVideos(ctx context.Context, request ListUserVideosRequestObject) (ListUserVideosResponseObject, error)
 	// StartVideoUpload Start an upload
 	// (POST /videos/uploads)
 	StartVideoUpload(ctx context.Context, request StartVideoUploadRequestObject) (StartVideoUploadResponseObject, error)
@@ -3310,6 +6439,21 @@ type StrictServerInterface interface {
 	// CompleteVideoUpload Confirm an upload
 	// (POST /videos/{video_id}/complete)
 	CompleteVideoUpload(ctx context.Context, request CompleteVideoUploadRequestObject) (CompleteVideoUploadResponseObject, error)
+	// UnlikeVideo Remove a like
+	// (DELETE /videos/{video_id}/like)
+	UnlikeVideo(ctx context.Context, request UnlikeVideoRequestObject) (UnlikeVideoResponseObject, error)
+	// LikeVideo Like a video
+	// (PUT /videos/{video_id}/like)
+	LikeVideo(ctx context.Context, request LikeVideoRequestObject) (LikeVideoResponseObject, error)
+	// UnsaveVideo Remove a saved video
+	// (DELETE /videos/{video_id}/save)
+	UnsaveVideo(ctx context.Context, request UnsaveVideoRequestObject) (UnsaveVideoResponseObject, error)
+	// SaveVideo Save a video
+	// (PUT /videos/{video_id}/save)
+	SaveVideo(ctx context.Context, request SaveVideoRequestObject) (SaveVideoResponseObject, error)
+	// GetVideoStats Likes, comments and saves of a video
+	// (GET /videos/{video_id}/stats)
+	GetVideoStats(ctx context.Context, request GetVideoStatsRequestObject) (GetVideoStatsResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -3473,6 +6617,66 @@ func (sh *strictHandler) GetFeed(w http.ResponseWriter, r *http.Request, params 
 	}
 }
 
+// ListReportQueue operation middleware
+func (sh *strictHandler) ListReportQueue(w http.ResponseWriter, r *http.Request, params ListReportQueueParams) {
+	var request ListReportQueueRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListReportQueue(ctx, request.(ListReportQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListReportQueue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListReportQueueResponseObject); ok {
+		if err := validResponse.VisitListReportQueueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideReport operation middleware
+func (sh *strictHandler) DecideReport(w http.ResponseWriter, r *http.Request, reportId openapi_types.UUID, params DecideReportParams) {
+	var request DecideReportRequestObject
+
+	request.ReportId = reportId
+	request.Params = params
+
+	var body DecideReportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideReport(ctx, request.(DecideReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideReportResponseObject); ok {
+		if err := validResponse.VisitDecideReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RequestPayout operation middleware
 func (sh *strictHandler) RequestPayout(w http.ResponseWriter, r *http.Request, params RequestPayoutParams) {
 	var request RequestPayoutRequestObject
@@ -3533,6 +6737,65 @@ func (sh *strictHandler) ApprovePayout(w http.ResponseWriter, r *http.Request, p
 	}
 }
 
+// CreateReport operation middleware
+func (sh *strictHandler) CreateReport(w http.ResponseWriter, r *http.Request, params CreateReportParams) {
+	var request CreateReportRequestObject
+
+	request.Params = params
+
+	var body CreateReportJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateReport(ctx, request.(CreateReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateReportResponseObject); ok {
+		if err := validResponse.VisitCreateReportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyReports operation middleware
+func (sh *strictHandler) ListMyReports(w http.ResponseWriter, r *http.Request, params ListMyReportsParams) {
+	var request ListMyReportsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyReports(ctx, request.(ListMyReportsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyReports")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyReportsResponseObject); ok {
+		if err := validResponse.VisitListMyReportsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetCurrentUser operation middleware
 func (sh *strictHandler) GetCurrentUser(w http.ResponseWriter, r *http.Request) {
 	var request GetCurrentUserRequestObject
@@ -3550,6 +6813,163 @@ func (sh *strictHandler) GetCurrentUser(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetCurrentUserResponseObject); ok {
 		if err := validResponse.VisitGetCurrentUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUserProfile operation middleware
+func (sh *strictHandler) GetUserProfile(w http.ResponseWriter, r *http.Request, userId UserId) {
+	var request GetUserProfileRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetUserProfile(ctx, request.(GetUserProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUserProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUserProfileResponseObject); ok {
+		if err := validResponse.VisitGetUserProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnblockUser operation middleware
+func (sh *strictHandler) UnblockUser(w http.ResponseWriter, r *http.Request, userId UserId) {
+	var request UnblockUserRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnblockUser(ctx, request.(UnblockUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnblockUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnblockUserResponseObject); ok {
+		if err := validResponse.VisitUnblockUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// BlockUser operation middleware
+func (sh *strictHandler) BlockUser(w http.ResponseWriter, r *http.Request, userId UserId) {
+	var request BlockUserRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.BlockUser(ctx, request.(BlockUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "BlockUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(BlockUserResponseObject); ok {
+		if err := validResponse.VisitBlockUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnfollowUser operation middleware
+func (sh *strictHandler) UnfollowUser(w http.ResponseWriter, r *http.Request, userId UserId) {
+	var request UnfollowUserRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnfollowUser(ctx, request.(UnfollowUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnfollowUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnfollowUserResponseObject); ok {
+		if err := validResponse.VisitUnfollowUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FollowUser operation middleware
+func (sh *strictHandler) FollowUser(w http.ResponseWriter, r *http.Request, userId UserId) {
+	var request FollowUserRequestObject
+
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FollowUser(ctx, request.(FollowUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FollowUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FollowUserResponseObject); ok {
+		if err := validResponse.VisitFollowUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUserVideos operation middleware
+func (sh *strictHandler) ListUserVideos(w http.ResponseWriter, r *http.Request, userId UserId, params ListUserVideosParams) {
+	var request ListUserVideosRequestObject
+
+	request.UserId = userId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUserVideos(ctx, request.(ListUserVideosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUserVideos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUserVideosResponseObject); ok {
+		if err := validResponse.VisitListUserVideosResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3703,102 +7123,263 @@ func (sh *strictHandler) CompleteVideoUpload(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// UnlikeVideo operation middleware
+func (sh *strictHandler) UnlikeVideo(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	var request UnlikeVideoRequestObject
+
+	request.VideoId = videoId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlikeVideo(ctx, request.(UnlikeVideoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlikeVideo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlikeVideoResponseObject); ok {
+		if err := validResponse.VisitUnlikeVideoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LikeVideo operation middleware
+func (sh *strictHandler) LikeVideo(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	var request LikeVideoRequestObject
+
+	request.VideoId = videoId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LikeVideo(ctx, request.(LikeVideoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LikeVideo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LikeVideoResponseObject); ok {
+		if err := validResponse.VisitLikeVideoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnsaveVideo operation middleware
+func (sh *strictHandler) UnsaveVideo(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	var request UnsaveVideoRequestObject
+
+	request.VideoId = videoId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnsaveVideo(ctx, request.(UnsaveVideoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnsaveVideo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnsaveVideoResponseObject); ok {
+		if err := validResponse.VisitUnsaveVideoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveVideo operation middleware
+func (sh *strictHandler) SaveVideo(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	var request SaveVideoRequestObject
+
+	request.VideoId = videoId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveVideo(ctx, request.(SaveVideoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveVideo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveVideoResponseObject); ok {
+		if err := validResponse.VisitSaveVideoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetVideoStats operation middleware
+func (sh *strictHandler) GetVideoStats(w http.ResponseWriter, r *http.Request, videoId VideoId) {
+	var request GetVideoStatsRequestObject
+
+	request.VideoId = videoId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetVideoStats(ctx, request.(GetVideoStatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVideoStats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetVideoStatsResponseObject); ok {
+		if err := validResponse.VisitGetVideoStatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
