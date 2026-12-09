@@ -6,3 +6,6 @@ CREATE SCHEMA content;
 CREATE SCHEMA social;
 CREATE SCHEMA payments;
 CREATE SCHEMA integrations;
+CREATE SCHEMA moderation;
+CREATE SCHEMA notifications;
+CREATE SCHEMA messages;

@@ -33,6 +33,14 @@ type CoreAPI struct {
 	RedisUser       string
 	RedisPassFile   string
 	RedisCAFile     string // PEM CA for Redis TLS; empty = system roots
+	NATSURL         string // e.g. tls://nats:4222
+	NATSUser        string
+	NATSPassFile    string
+	NATSCAFile      string // PEM CA for NATS TLS; empty = system roots
+	SearchURL       string // OpenSearch, e.g. https://opensearch:9200
+	SearchUser      string // empty = no authentication (development only)
+	SearchPassFile  string
+	SearchCAFile    string
 	RateLimit       int
 	RateWindow      time.Duration
 	CORSOrigins     []string
@@ -69,6 +77,14 @@ func LoadCoreAPI() (CoreAPI, error) {
 		RedisUser:       envOr("LOOP_REDIS_USER", "core-api"),
 		RedisPassFile:   req("LOOP_REDIS_PASSWORD_FILE"),
 		RedisCAFile:     os.Getenv("LOOP_REDIS_CA_FILE"),
+		NATSURL:         req("LOOP_NATS_URL"),
+		NATSUser:        envOr("LOOP_NATS_USER", "core-api"),
+		NATSPassFile:    req("LOOP_NATS_PASSWORD_FILE"),
+		NATSCAFile:      os.Getenv("LOOP_NATS_CA_FILE"),
+		SearchURL:       req("LOOP_SEARCH_URL"),
+		SearchUser:      os.Getenv("LOOP_SEARCH_USER"),
+		SearchPassFile:  os.Getenv("LOOP_SEARCH_PASSWORD_FILE"),
+		SearchCAFile:    os.Getenv("LOOP_SEARCH_CA_FILE"),
 		CORSOrigins:     splitList(os.Getenv("LOOP_CORS_ORIGINS")),
 	}
 	if c.RateLimit, err = strconv.Atoi(envOr("LOOP_RATE_LIMIT", "300")); err != nil || c.RateLimit < 1 {

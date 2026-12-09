@@ -8,7 +8,7 @@ Audience: support and operations. One manual per portal that exists today.
 | Finance staff | [finance.md](finance.md) | Payout requests and approvals |
 | Administrators | [admin.md](admin.md) | Connectors |
 | Testers | [testers.md](testers.md) | Test APK of the mobile app, sample data, phone and tablet checks |
-| Moderators | | Not built: moderation arrives with the media pipeline |
+| Moderators | [moderators.md](moderators.md) | Report queue and decisions through the API; the help desk portal screen follows (T-014) |
 | Help desk | | Not built: help desk portal (T-014) |
 | Business (ads) | | Not built: business portal (T-014) |
 

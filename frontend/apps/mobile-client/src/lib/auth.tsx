@@ -102,20 +102,31 @@ function OidcAuthProvider({ children }: { children: ReactNode }) {
     })();
   }, [discovery, keep, restored]);
 
+  // Keycloak refresh tokens work once (rotation), so concurrent requests
+  // must share one refresh: a second refresh with the same token fails and
+  // would sign the user out. Refresh only when the access token has under
+  // 30 seconds left; the library's default margin (10 minutes) is longer
+  // than Keycloak's 10-minute tokens and would refresh on every request.
+  const refreshing = useRef<Promise<string | undefined> | null>(null);
   const accessToken = useCallback(async () => {
     const t = tokens.current;
     if (!t) return undefined;
-    if (discovery && t.refreshToken && t.shouldRefresh()) {
+    if (!discovery || !t.refreshToken || TokenResponse.isTokenFresh(t, -30)) return t.accessToken;
+    refreshing.current ??= (async () => {
       try {
         const next = await t.refreshAsync({ clientId: config.oidcClientId }, discovery);
         await keep(next);
         return next.accessToken;
       } catch {
-        await keep(null);
-        return undefined;
+        // Another refresh may have rotated the token first; only sign out
+        // if the session we tried to refresh is still the current one.
+        if (tokens.current === t) await keep(null);
+        return tokens.current?.accessToken;
+      } finally {
+        refreshing.current = null;
       }
-    }
-    return t.accessToken;
+    })();
+    return refreshing.current;
   }, [discovery, keep]);
 
   // Authorization code flow with PKCE. A fresh request per attempt so each

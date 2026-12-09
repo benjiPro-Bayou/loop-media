@@ -1,7 +1,7 @@
 #!/bin/bash
 # One-shot job: sets the docs-proxy client secret and creates the
-# development users, with passwords from Vault, and adds new clients. Users with a staff, admin
-# or finance role must enrol an OTP app at first sign-in (MFA).
+# development users, with passwords from Vault, and adds new clients. Users with a staff, admin,
+# finance or moderator role must enrol an OTP app at first sign-in (MFA).
 set -euo pipefail
 KC="/opt/keycloak/bin/kcadm.sh"
 CFG=(--config /tmp/kcadm.config)
@@ -22,6 +22,8 @@ done
 # realm): 10-minute access tokens; a refresh token works once and each
 # refresh returns a new one, so a stolen refresh token is caught on reuse.
 "$KC" update realms/loop "${CFG[@]}" -s accessTokenLifespan=600 -s revokeRefreshToken=true -s refreshTokenMaxReuse=0
+# Self sign-up for the apps' "Sign up" screens (OIDC prompt=create).
+"$KC" update realms/loop "${CFG[@]}" -s registrationAllowed=true
 
 cid=$("$KC" get clients "${CFG[@]}" -r loop -q clientId=docs-proxy --fields id --format csv --noquotes)
 "$KC" update "clients/$cid" "${CFG[@]}" -r loop -s "secret=$(cat "$S/docs-proxy-client-secret")"
@@ -44,7 +46,7 @@ user() { # name password-file roles...
   done
 }
 user creator creator-password
-user staff staff-password staff
+user staff staff-password staff moderator
 user finance finance-password finance
 user finance-approver finance-approver-password finance
 user admin admin-user-password admin staff

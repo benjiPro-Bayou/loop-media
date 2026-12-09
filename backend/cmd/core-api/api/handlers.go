@@ -7,8 +7,12 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
+	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/search"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -17,12 +21,16 @@ import (
 // between the generated contract types and module types; every rule,
 // including authorization, lives in the modules.
 type Services struct {
-	Users        users.Service
-	Content      content.Service
-	Feed         feed.Service
-	Social       social.Service
-	Payments     payments.Service
-	Integrations integrations.Service
+	Users         users.Service
+	Content       content.Service
+	Feed          feed.Service
+	Social        social.Service
+	Moderation    moderation.Service
+	Notifications notifications.Service
+	Messages      messages.Service
+	Search        search.Service
+	Payments      payments.Service
+	Integrations  integrations.Service
 }
 
 // Handlers implements StrictServerInterface.

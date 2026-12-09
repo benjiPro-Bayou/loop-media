@@ -9,4 +9,4 @@ import "embed"
 var Migrations embed.FS
 
 // Schemas lists module schemas in migration order.
-var Schemas = []string{"platform", "audit", "users", "content", "social", "payments", "integrations"}
+var Schemas = []string{"platform", "audit", "users", "content", "social", "payments", "integrations", "moderation", "notifications", "messages"}

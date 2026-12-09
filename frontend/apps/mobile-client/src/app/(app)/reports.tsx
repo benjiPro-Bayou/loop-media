@@ -1,26 +1,53 @@
+import { unwrap, type Schemas } from "@loop/api-client";
+import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Empty, Header, Page, PreviewTag, Tile } from "../../components/kit";
 import { Screen } from "../../components/ui";
+import { useApi } from "../../lib/api";
 import { usePref } from "../../lib/prefs";
 import { myReports, preview, type MyReport } from "../../lib/preview";
 import { color, font, radius } from "../../lib/theme";
 
-// Screen R5 My reports and their status.
+// Screen R5 My reports and their status, from GET /reports/mine. Test
+// builds add sample reports and any sent from sample content.
 const TONE: Record<MyReport["status"], { bg: string; fg: string }> = {
   "In review": { bg: color.line, fg: color.text },
   "Action taken": { bg: color.accent, fg: color.onAccent },
   Closed: { bg: color.line, fg: color.muted },
 };
 
+const STATUS: Record<Schemas["ReportStatus"], MyReport["status"]> = { open: "In review", action_taken: "Action taken", no_violation: "Closed" };
+const TARGET: Record<Schemas["ReportTargetType"], string> = { video: "A video", user: "An account", comment: "A comment" };
+
+function fromApi(r: Schemas["Report"]): MyReport {
+  const when = new Date(r.decided_at ?? r.created_at).toLocaleDateString([], { month: "short", day: "numeric" });
+  const outcome = r.status === "action_taken" ? " · Action taken" : r.status === "no_violation" ? " · No violation found" : "";
+  return { u: TARGET[r.target_type], reason: r.reason, d: `${when}${outcome}`, status: STATUS[r.status] };
+}
+
 export default function Reports() {
+  const { api } = useApi();
   const [mine] = usePref<MyReport[]>("reports.mine", []);
-  const list = [...mine, ...(preview ? myReports : [])];
+  const [sent, setSent] = useState<MyReport[]>([]);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api
+      .GET("/reports/mine", { params: { query: { limit: 50 } } })
+      .then((r) => live && setSent(unwrap(r).items.map(fromApi)))
+      .catch(() => live && setError(true));
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  const list = [...sent, ...(preview ? [...mine, ...myReports] : [])];
   return (
     <Screen>
       <Header title="My reports" />
       <Page>
         <PreviewTag />
-        {list.length === 0 ? <Empty icon="flag" title="No reports" detail="Reports you send show up here with their status." /> : null}
+        {error ? <Text style={styles.d}>Couldn’t load your reports. Check your connection.</Text> : null}
+        {list.length === 0 && !error ? <Empty icon="flag" title="No reports" detail="Reports you send show up here with their status." /> : null}
         {list.map((r, i) => (
           <View key={i} style={styles.card}>
             <Tile style={styles.thumb} a11y="Reported video" />

@@ -11,6 +11,7 @@ import { Avatar, Button, Icon, Notice, Screen, type IconName } from "../../compo
 import { OptionsSheet, ReportSheet, ShareSheet, type VideoRef } from "../../components/VideoSheets";
 import { useApi } from "../../lib/api";
 import { useEngagement } from "../../lib/engagement";
+import { compact, useProfile, useVideoStats } from "../../lib/videos";
 import { creatorLabel, timeAgo } from "../../lib/format";
 import { mockTint } from "../../lib/mock";
 import { color, font } from "../../lib/theme";
@@ -54,7 +55,7 @@ export default function Feed() {
     if (cursor === undefined) void loadMore();
   }, [cursor, loadMore]);
 
-  const ref = (v: Video): VideoRef => ({ id: v.id, creator: creatorLabel(v.creator_id), caption: v.caption });
+  const ref = (v: Video): VideoRef => ({ id: v.id, creator: creatorLabel(v.creator_id), creatorId: v.creator_id, caption: v.caption });
   const forYou = items.filter((v) => !eng.has("hide", v.id) && !eng.has("block", v.creator_id));
   const data = tab === "For You" ? forYou : forYou.filter((v) => eng.has("follow", v.creator_id));
 
@@ -132,7 +133,7 @@ export default function Feed() {
 
 function RailButton({ icon, label, count, tint = color.text, onPress }: { icon: IconName; label: string; count?: string; tint?: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={styles.action} hitSlop={6}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={count ? `${label}, ${count}` : label} style={styles.action} hitSlop={6}>
       <Icon name={icon} size={34} tint={tint} />
       {count ? <Text style={styles.count}>{count}</Text> : null}
     </Pressable>
@@ -142,10 +143,12 @@ function RailButton({ icon, label, count, tint = color.text, onPress }: { icon: 
 function Slide({ video, height, onComments, onShare, onLongPress }: { video: Video; height: number; onComments: () => void; onShare: () => void; onLongPress: () => void }) {
   const eng = useEngagement();
   const [more, setMore] = useState(false);
-  const name = creatorLabel(video.creator_id);
+  const { profile } = useProfile(video.creator_id, { fresh: false });
+  const name = profile?.handle ?? creatorLabel(video.creator_id);
   const liked = eng.has("like", video.id);
   const saved = eng.has("save", video.id);
   const following = eng.has("follow", video.creator_id);
+  const stats = useVideoStats(video.id);
   const long = video.caption.length > 90;
   return (
     <Pressable style={[styles.slide, { height }, mockTint(video.id) ? { backgroundColor: mockTint(video.id) } : null]} onLongPress={onLongPress} delayLongPress={350} accessibilityLabel={`Video by ${name}`} accessibilityHint="Long press for more options">
@@ -156,14 +159,14 @@ function Slide({ video, height, onComments, onShare, onLongPress }: { video: Vid
           {/* Overlay so the button's name is not mixed with the avatar initials. */}
           <Pressable onPress={() => router.push({ pathname: "/u/[id]", params: { id: video.creator_id } })} accessibilityRole="button" accessibilityLabel={`Open ${name}'s profile`} style={styles.avatarHit} />
           {!following ? (
-            <Pressable onPress={() => eng.toggle("follow", video.creator_id, true)} accessibilityRole="button" accessibilityLabel={`Follow ${name}`} style={styles.follow} hitSlop={8}>
+            <Pressable onPress={() => void eng.toggle("follow", video.creator_id, true)} accessibilityRole="button" accessibilityLabel={`Follow ${name}`} style={styles.follow} hitSlop={8}>
               <Icon name="add" size={14} tint={color.text} />
             </Pressable>
           ) : null}
         </View>
-        <RailButton icon="favorite" label={liked ? "Unlike" : "Like"} tint={liked ? color.live : color.text} onPress={() => eng.toggle("like", video.id)} />
-        <RailButton icon="chat-bubble" label="Comments" onPress={onComments} />
-        <RailButton icon="bookmark" label={saved ? "Remove from saved" : "Save"} tint={saved ? "#f2c14e" : color.text} onPress={() => eng.toggle("save", video.id)} />
+        <RailButton icon="favorite" label={liked ? "Unlike" : "Like"} count={stats ? compact(stats.likes) : undefined} tint={liked ? color.live : color.text} onPress={() => void eng.toggle("like", video.id)} />
+        <RailButton icon="chat-bubble" label="Comments" count={stats ? compact(stats.comments) : undefined} onPress={onComments} />
+        <RailButton icon="bookmark" label={saved ? "Remove from saved" : "Save"} count={stats ? compact(stats.saves) : undefined} tint={saved ? "#f2c14e" : color.text} onPress={() => void eng.toggle("save", video.id)} />
         <RailButton icon="reply" label="Share" onPress={onShare} />
         <View style={styles.disc} accessibilityRole="image" accessibilityLabel="Original sound">
           <View style={styles.discInner} />

@@ -28,6 +28,7 @@ const (
 	StateAwaitingUpload State = "awaiting_upload"
 	StateUploaded       State = "uploaded"
 	StatePublished      State = "published"
+	StateRemoved        State = "removed"
 )
 
 // AllowedContentTypes are the upload types accepted.
@@ -65,6 +66,12 @@ type Service interface {
 	// Get returns a video the caller may see: published, or their own.
 	Get(ctx context.Context, id uuid.UUID) (Video, error)
 	ListPublished(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
+	// ListByCreator returns a creator's published videos, newest first;
+	// the creator also sees their own unpublished ones.
+	ListByCreator(ctx context.Context, creatorID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
+	// Remove takes a video down after a moderation decision. Moderators
+	// only; the moderation module calls it inside its own checks.
+	Remove(ctx context.Context, id uuid.UUID) (Video, error)
 }
 
 // MaxUploadBytes is the platform ceiling on a video upload (2 GiB), the
@@ -209,3 +216,103 @@ func (s *service) ListPublished(ctx context.Context, after *httpx.Cursor, limit 
 	}
 	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} }), nil
 }
+
+func (s *service) ListByCreator(ctx context.Context, creatorID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return httpx.Page[Video]{}, err
+	}
+	arg := store.ListByCreatorParams{CreatorID: creatorID, IncludeOwn: p.UserID == creatorID, RowLimit: httpx.RowLimit(limit)}
+	if after != nil {
+		arg.AfterAt = &after.At
+		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.ListByCreator(ctx, arg)
+	if err != nil {
+		return httpx.Page[Video]{}, err
+	}
+	vs := make([]Video, len(rows))
+	for i, r := range rows {
+		vs[i] = toVideo(r)
+	}
+	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: v.CreatedAt, ID: v.ID} }), nil
+}
+
+func (s *service) Remove(ctx context.Context, id uuid.UUID) (Video, error) {
+	if _, err := authz.RequireRole(ctx, authz.RoleModerator); err != nil {
+		return Video{}, err
+	}
+	var v store.ContentVideo
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if v, err = s.q.WithTx(tx).RemoveVideo(ctx, id); err != nil {
+			return err
+		}
+		_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoRemoved, Payload: map[string]any{"video_id": id}})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Already removed, or no such video.
+		cur, gerr := s.q.GetVideo(ctx, id)
+		if gerr != nil {
+			return Video{}, httpx.NotFound("")
+		}
+		return toVideo(cur), nil
+	}
+	if err != nil {
+		return Video{}, err
+	}
+	return toVideo(v), nil
+}
+
+// Publish marks a video published and writes video.published in the same
+// transaction, so search and feeds learn of it. It has no authorization
+// check: it is for the media pipeline (after scanning and transcoding) and
+// tests, never for a request handler.
+func Publish(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, at time.Time) error {
+	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
+		v, err := store.New(tx).PublishVideo(ctx, store.PublishVideoParams{ID: id, PublishedAt: &at})
+		if err != nil {
+			return err
+		}
+		_, err = events.Write(ctx, tx, publishedEvent(v))
+		return err
+	})
+}
+
+func publishedEvent(v store.ContentVideo) events.Event {
+	p := map[string]any{"video_id": v.ID, "creator_id": v.CreatorID, "caption": v.Caption}
+	if v.PublishedAt != nil {
+		p["published_at"] = v.PublishedAt.UTC()
+	}
+	return events.Event{Subject: events.SubjectVideoPublished, Payload: p}
+}
+
+// ReplayPublished writes video.published again for every published video,
+// in batches, so a new or rebuilt search index catches up. Consumers are
+// idempotent. It returns how many events it wrote.
+func ReplayPublished(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	n, after := 0, uuid.Nil
+	for {
+		var rows []store.ContentVideo
+		err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+			var err error
+			if rows, err = store.New(tx).ListPublishedAfter(ctx, store.ListPublishedAfterParams{After: after, Lim: replayBatch}); err != nil {
+				return err
+			}
+			for _, v := range rows {
+				if _, err := events.Write(ctx, tx, publishedEvent(v)); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil || len(rows) == 0 {
+			return n, err
+		}
+		n += len(rows)
+		after = rows[len(rows)-1].ID
+	}
+}
+
+const replayBatch = 500

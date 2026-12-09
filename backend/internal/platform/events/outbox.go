@@ -1,5 +1,5 @@
 // Package events writes domain events to the transactional outbox. The
-// relay (a later sprint) publishes rows to NATS JetStream after commit,
+// relay (relay.go) publishes rows to NATS JetStream after commit,
 // using the row ID as the JetStream Msg-Id for de-duplication.
 package events
 
@@ -18,6 +18,14 @@ const (
 	SubjectCommentCreated  = "comment.created"
 	SubjectPayoutRequested = "payout.requested"
 	SubjectPayoutApproved  = "payout.approved"
+	SubjectUserFollowed    = "user.followed"
+	SubjectVideoLiked      = "video.liked"
+	SubjectReportCreated   = "report.created"
+	SubjectReportDecided   = "report.decided"
+	SubjectMessageSent     = "message.sent"
+	SubjectUserCreated     = "user.created"
+	SubjectVideoPublished  = "video.published"
+	SubjectVideoRemoved    = "video.removed"
 )
 
 // Event is one outbox row. Payloads carry IDs and the fields consumers

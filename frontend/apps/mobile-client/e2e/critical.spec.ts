@@ -48,4 +48,22 @@ test("creator signs in, posts a video, and comments on it once published", async
   await page.getByLabel("Add comment").fill(comment);
   await page.getByRole("button", { name: "Send comment" }).click();
   await expect(page.getByText(comment)).toBeVisible();
+
+  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+
+  // Like: stored by the server, so the count includes it.
+  const slide = page.getByLabel(/^Video by /).first();
+  await slide.getByRole("button", { name: /^Like/ }).click();
+  await expect(slide.getByRole("button", { name: "Unlike, 1" })).toBeVisible();
+
+  // R3 Report: sent to the moderation API and listed in My reports.
+  await page.evaluate((id) => {
+    window.history.pushState({}, "", `/report?reason=Spam%20or%20scams&creator=me&video=${id}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, video_id);
+  await page.getByLabel("Details").fill("mobile e2e report");
+  await page.getByRole("button", { name: "Submit report" }).click();
+  await expect(page.getByText("Thanks for reporting")).toBeVisible();
+  await page.getByRole("button", { name: "View my reports" }).click();
+  await expect(page.getByText("Spam or scams").first()).toBeVisible();
 });

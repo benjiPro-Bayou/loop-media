@@ -4,14 +4,19 @@ package users
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users/store"
 )
 
@@ -27,12 +32,17 @@ type User struct {
 type Service interface {
 	// Me returns the caller's profile, creating it on first use.
 	Me(ctx context.Context) (User, error)
+	// Get returns any user's public profile.
+	Get(ctx context.Context, id uuid.UUID) (User, error)
 }
 
 // New returns the PostgreSQL-backed service.
-func New(pool *pgxpool.Pool) Service { return &service{q: store.New(pool)} }
+func New(pool *pgxpool.Pool) Service { return &service{pool: pool, q: store.New(pool)} }
 
-type service struct{ q *store.Queries }
+type service struct {
+	pool *pgxpool.Pool
+	q    *store.Queries
+}
 
 var handleClean = regexp.MustCompile(`[^a-z0-9._]`)
 
@@ -59,9 +69,72 @@ func (s *service) Me(ctx context.Context) (User, error) {
 	if name == "" {
 		name = handle
 	}
-	u, err := s.q.UpsertUser(ctx, store.UpsertUserParams{ID: p.UserID, Handle: handle, DisplayName: name})
+	var u store.UsersUser
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		rows, err := q.InsertUser(ctx, store.InsertUserParams{ID: p.UserID, Handle: handle, DisplayName: name})
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			u, err = q.GetUser(ctx, p.UserID)
+			return err
+		}
+		u = rows[0]
+		_, err = events.Write(ctx, tx, createdEvent(u))
+		return err
+	})
 	if err != nil {
 		return User{}, err
 	}
 	return User{ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}, nil
+}
+
+func (s *service) Get(ctx context.Context, id uuid.UUID) (User, error) {
+	if _, err := authz.FromContext(ctx); err != nil {
+		return User{}, err
+	}
+	u, err := s.q.GetUser(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, httpx.NotFound("")
+	}
+	if err != nil {
+		return User{}, err
+	}
+	return User{ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}, nil
+}
+
+// createdEvent carries public profile fields only, for search and other
+// consumers.
+func createdEvent(u store.UsersUser) events.Event {
+	return events.Event{Subject: events.SubjectUserCreated, Payload: map[string]any{
+		"user_id": u.ID, "handle": u.Handle, "display_name": u.DisplayName, "created_at": u.CreatedAt.UTC(),
+	}}
+}
+
+// ReplayCreated writes user.created again for every profile, in batches,
+// so a new or rebuilt search index catches up. Consumers are idempotent.
+// It returns how many events it wrote.
+func ReplayCreated(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	n, after := 0, uuid.Nil
+	for {
+		var rows []store.UsersUser
+		err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+			var err error
+			if rows, err = store.New(tx).ListUsersAfter(ctx, store.ListUsersAfterParams{After: after, Lim: 500}); err != nil {
+				return err
+			}
+			for _, u := range rows {
+				if _, err := events.Write(ctx, tx, createdEvent(u)); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil || len(rows) == 0 {
+			return n, err
+		}
+		n += len(rows)
+		after = rows[len(rows)-1].ID
+	}
 }
