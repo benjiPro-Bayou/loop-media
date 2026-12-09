@@ -333,6 +333,9 @@ services:
       LOOP_REDIS_USER: core-api
       LOOP_REDIS_PASSWORD_FILE: /run/secrets/redis-password
       LOOP_REDIS_CA_FILE: /run/secrets/redis-ca.crt
+      LOOP_NATS_URL: tls://nats:4222
+      LOOP_NATS_PASSWORD_FILE: /run/secrets/nats-password
+      LOOP_NATS_CA_FILE: /run/secrets/nats-ca.crt
       LOOP_RATE_LIMIT: "300"
       LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002
       LOOP_METRICS_ADDR: ":9090" # private network only; scraped by prometheus
