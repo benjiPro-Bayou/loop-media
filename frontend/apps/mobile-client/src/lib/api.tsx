@@ -1,6 +1,7 @@
 import { createLoopClient, unwrap, type LoopClient, type Schemas } from "@loop/api-client";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "./auth";
+import { mockFetch, mock } from "./mock";
 import { useServer } from "./server";
 
 interface ApiState {
@@ -14,7 +15,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   const { accessToken, signedIn } = useAuth();
   const { server } = useServer();
   const api = useMemo(
-    () => createLoopClient({ baseUrl: server.apiBaseUrl, getAccessToken: accessToken }),
+    () => createLoopClient({ baseUrl: server.apiBaseUrl, getAccessToken: accessToken, ...(mock ? { fetch: mockFetch } : {}) }),
     [server.apiBaseUrl, accessToken],
   );
   const [me, setMe] = useState<Schemas["User"] | null>(null);

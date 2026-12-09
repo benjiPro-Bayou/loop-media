@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Notice, Screen } from "../components/ui";
 import { useAuth } from "../lib/auth";
+import { mock } from "../lib/mock";
 import { parseOrigin, useServer } from "../lib/server";
 import { color, font, radius } from "../lib/theme";
 
@@ -14,7 +15,8 @@ import { color, font, radius } from "../lib/theme";
 //
 // Below the sign-in button testers can change which Loop server the app
 // talks to (not in the design; needed so one test APK works against any
-// stack). Changing the server only happens while signed out.
+// stack). Changing the server only happens while signed out. Offline demo
+// builds (src/lib/mock.ts) have no server, so they show a note instead.
 export default function Welcome() {
   const { ready, signedIn, signIn, error } = useAuth();
   const insets = useSafeAreaInsets();
@@ -42,7 +44,7 @@ export default function Welcome() {
               <Text style={styles.loginLink}>{ready ? "Log in" : "Connecting…"}</Text>
             </Pressable>
           </View>
-          <ServerSetting />
+          {mock ? <Text style={styles.serverText}>Offline demo with sample data. Any button signs you in.</Text> : <ServerSetting />}
         </View>
       </View>
     </Screen>

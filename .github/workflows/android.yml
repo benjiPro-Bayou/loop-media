@@ -5,6 +5,10 @@ name: android
 # (LOOP_TEST_BUILD=1), so it is for internal testing only, never for the
 # Play Store. Download it from the run's "loop-test-apk" artifact; see
 # docs/manuals/testers.md.
+#
+# The same run also builds "loop-demo-apk": an offline demo (LOOP_MOCK_DATA=1)
+# that answers every API call from bundled sample data, needs no server or
+# sign-in, and installs next to the test build as "Loop (demo)".
 on:
   pull_request:
     paths: ["frontend/apps/mobile-client/**", "frontend/packages/**", ".github/workflows/android.yml"]
@@ -23,6 +27,15 @@ permissions:
 
 jobs:
   apk:
+    name: apk (${{ matrix.flavor }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: test
+            mock: "0"
+          - flavor: demo
+            mock: "1"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -31,6 +44,7 @@ jobs:
     env:
       EXPO_OFFLINE: "1"
       LOOP_TEST_BUILD: "1"
+      LOOP_MOCK_DATA: ${{ matrix.mock }}
       LOOP_PUBLIC_URL: ${{ inputs.public_url || 'http://localhost:8080' }}
     steps:
       - uses: actions/checkout@v4
@@ -49,8 +63,15 @@ jobs:
         working-directory: frontend/apps/mobile-client
         run: npx expo prebuild -p android --no-install
       - name: Check the test-build manifest
+        if: matrix.flavor == 'test'
         working-directory: frontend/apps/mobile-client
         run: grep -q 'android:usesCleartextTraffic="true"' android/app/src/main/AndroidManifest.xml
+      - name: Check the demo-build manifest (no plain HTTP, own package id)
+        if: matrix.flavor == 'demo'
+        working-directory: frontend/apps/mobile-client
+        run: |
+          ! grep -q 'usesCleartextTraffic="true"' android/app/src/main/AndroidManifest.xml
+          grep -q 'example.loop.app.demo' android/app/build.gradle
       - name: Build the APK
         working-directory: frontend/apps/mobile-client/android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
@@ -58,11 +79,11 @@ jobs:
         working-directory: frontend/apps/mobile-client
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/loop-test-${GITHUB_SHA::7}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/loop-${{ matrix.flavor }}-${GITHUB_SHA::7}.apk"
           sha256sum out/*.apk | tee out/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: loop-test-apk
+          name: loop-${{ matrix.flavor }}-apk
           path: frontend/apps/mobile-client/out/
           retention-days: 30
           if-no-files-found: error
