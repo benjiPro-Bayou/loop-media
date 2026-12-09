@@ -478,6 +478,7 @@ services:
     tmpfs: ["/app/apps/web-client/.next/cache:uid=65532,gid=65532"]
     environment:
       LOOP_UPLOAD_ORIGIN: http://localhost:9000
+      LOOP_MEDIA_ORIGIN: http://localhost:8080 # gateway /media/videos/
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:

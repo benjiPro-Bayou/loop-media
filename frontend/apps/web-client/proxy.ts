@@ -6,6 +6,8 @@ export function proxy(req: NextRequest) {
   const nonce = btoa(crypto.randomUUID());
   const api = new URL(process.env.NEXT_PUBLIC_LOOP_API_URL ?? "http://localhost:8080/v1").origin;
   const uploads = process.env.LOOP_UPLOAD_ORIGIN ?? "http://localhost:9000";
+  // Published HLS playlists, segments and thumbnails (gateway /media/videos/).
+  const media = process.env.LOOP_MEDIA_ORIGIN ?? "http://localhost:8080";
   const dev = process.env.NODE_ENV === "development";
   const csp = [
     "default-src 'self'",
@@ -14,9 +16,9 @@ export function proxy(req: NextRequest) {
     // Inline style attributes only (no inline <style> or script).
     "style-src-attr 'unsafe-inline'",
     "font-src 'self'",
-    "img-src 'self' data: blob:",
-    `media-src 'self' blob: ${uploads}`,
-    `connect-src 'self' ${api} ${uploads}`,
+    `img-src 'self' data: blob: ${media}`,
+    `media-src 'self' blob: ${uploads} ${media}`,
+    `connect-src 'self' ${api} ${uploads} ${media}`,
     "frame-ancestors 'none'",
     "base-uri 'none'",
     `form-action 'self' ${api}`,

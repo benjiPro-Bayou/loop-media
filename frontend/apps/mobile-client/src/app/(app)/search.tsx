@@ -175,7 +175,7 @@ function VideoResult({ v }: { v: Video }) {
   const name = profile?.display_name ?? "";
   return (
     <View style={styles.cell}>
-      <Tile style={styles.tile} a11y={v.caption || "Video"} onPress={() => router.replace("/feed")} />
+      <Tile style={styles.tile} cover={v.playback?.thumbnail_url} a11y={v.caption || "Video"} onPress={() => router.replace("/feed")} />
       <Text style={styles.title} numberOfLines={2}>
         {v.caption}
       </Text>

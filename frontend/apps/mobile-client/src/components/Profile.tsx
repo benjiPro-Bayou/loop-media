@@ -65,7 +65,7 @@ export function ProfileBody({
       {first && (videos.length || sample?.length) ? (
         <View style={styles.grid}>
           {videos.map((v) => (
-            <Tile key={v.id} style={styles.cell} a11y={v.caption || "Video"} onPress={() => router.push("/feed")} />
+            <Tile key={v.id} style={styles.cell} cover={v.playback?.thumbnail_url} a11y={v.caption || "Video"} onPress={() => router.push("/feed")} />
           ))}
           {sample?.map((g, i) => (
             <Tile key={i} style={styles.cell} label={g.v} pinned={g.pin} onPress={() => router.push("/feed")} />
