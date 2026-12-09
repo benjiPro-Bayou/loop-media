@@ -1,4 +1,4 @@
-import { Redirect } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,10 +7,10 @@ import { useAuth } from "../lib/auth";
 import { parseOrigin, useServer } from "../lib/server";
 import { color, font, radius } from "../lib/theme";
 
-// Screen 01 Welcome. Sign-in goes to Keycloak (phone or email and
-// password, plus OTP where enrolled). Apple and Google sign-in and
-// self-registration are not enabled in the identity provider yet, so their
-// buttons are not shown.
+// Screen 01 Welcome. "Use phone or email" starts sign-up (screen 02);
+// "Log in" goes to Keycloak (password, plus OTP where enrolled). Apple and
+// Google go through Keycloak with a provider hint; a server without that
+// provider shows its normal sign-in form instead.
 //
 // Below the sign-in button testers can change which Loop server the app
 // talks to (not in the design; needed so one test APK works against any
@@ -33,7 +33,15 @@ export default function Welcome() {
           </Text>
           <Text style={styles.tagline}>Short videos from people worth watching. Make your own in seconds.</Text>
           {error ? <Notice title="Could not sign in" detail={error} /> : null}
-          <Button label="Use phone or email" icon="person" onPress={() => void signIn()} disabled={!ready} busy={!ready} />
+          <Button label="Use phone or email" icon="person" onPress={() => router.push("/signup")} />
+          <Button label="Continue with Apple" icon="apple" variant="secondary" onPress={() => void signIn({ idpHint: "apple" })} disabled={!ready} />
+          <Button label="Continue with Google" icon="language" variant="secondary" onPress={() => void signIn({ idpHint: "google" })} disabled={!ready} />
+          <View style={styles.loginRow}>
+            <Text style={styles.loginText}>Already have an account?</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Log in" onPress={() => void signIn()} disabled={!ready} hitSlop={10}>
+              <Text style={styles.loginLink}>{ready ? "Log in" : "Connecting…"}</Text>
+            </Pressable>
+          </View>
           <ServerSetting />
         </View>
       </View>
@@ -106,9 +114,12 @@ const styles = StyleSheet.create({
   column: { flex: 1 },
   collage: { flexDirection: "row", gap: 6, padding: 6, height: "28%" },
   tile: { flex: 1, backgroundColor: color.surface, borderRadius: radius.md },
-  body: { flex: 1, justifyContent: "flex-end", paddingHorizontal: 28, gap: 14 },
+  body: { flex: 1, justifyContent: "flex-end", paddingHorizontal: 24, gap: 10 },
   logo: { fontFamily: font.display, fontSize: 64, letterSpacing: -2.5, color: color.text },
   tagline: { fontFamily: font.ui, fontSize: 18, lineHeight: 26, color: color.text2, marginBottom: 20 },
+  loginRow: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 4, minHeight: 36 },
+  loginText: { fontFamily: font.ui, fontSize: 13, color: color.muted },
+  loginLink: { fontFamily: font.uiBold, fontSize: 13, color: color.text },
   serverRow: { flexDirection: "row", justifyContent: "center", gap: 8, minHeight: 44, alignItems: "center" },
   serverText: { fontFamily: font.ui, fontSize: 13, color: color.muted, flexShrink: 1 },
   serverLink: { fontFamily: font.uiMedium, fontSize: 13, color: color.accent },

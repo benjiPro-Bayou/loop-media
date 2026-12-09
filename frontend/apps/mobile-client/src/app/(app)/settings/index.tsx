@@ -1,0 +1,63 @@
+import { router } from "expo-router";
+import { Pressable, StyleSheet, Text } from "react-native";
+import { Header, Page } from "../../../components/kit";
+import { SettingsList } from "../../../components/SettingsList";
+import { Screen } from "../../../components/ui";
+import { useAuth } from "../../../lib/auth";
+import { color, font } from "../../../lib/theme";
+
+// Screen 22 Settings and privacy.
+export default function Settings() {
+  const { signOut } = useAuth();
+  const go = (p: string) => () => router.push(p as never);
+  return (
+    <Screen>
+      <Header title="Settings and privacy" />
+      <Page>
+        <SettingsList
+          id="settings"
+          groups={[
+            {
+              h: "Account",
+              rows: [
+                { i: "person", n: "Account", go: go("/settings/account") },
+                { i: "lock", n: "Privacy", sample: "Public", go: go("/settings/privacy") },
+                { i: "shield", n: "Security & permissions", go: go("/settings/security") },
+                { i: "monetization-on", n: "Balance", sample: "1,240 coins" },
+              ],
+            },
+            {
+              h: "Content & display",
+              rows: [
+                { i: "notifications", n: "Notifications", go: go("/settings/notifications") },
+                { i: "tune", n: "Content preferences", go: go("/settings/content") },
+                { i: "family-restroom", n: "Family pairing", go: go("/settings/screen-time") },
+                { i: "schedule", n: "Screen time", sample: "1h 12m", go: go("/settings/screen-time") },
+              ],
+            },
+            {
+              h: "Support",
+              rows: [
+                { i: "flag", n: "My reports", go: go("/reports") },
+                { i: "help", n: "Help center" },
+              ],
+            },
+          ]}
+        />
+        <Pressable
+          onPress={() => void signOut().then(() => router.replace("/"))}
+          accessibilityRole="button"
+          accessibilityLabel="Log out"
+          style={styles.logout}
+        >
+          <Text style={styles.logoutText}>Log out</Text>
+        </Pressable>
+      </Page>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  logout: { alignItems: "center", minHeight: 48, justifyContent: "center", marginTop: 8 },
+  logoutText: { fontFamily: font.uiBold, fontSize: 14, color: color.live },
+});

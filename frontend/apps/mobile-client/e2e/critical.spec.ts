@@ -4,7 +4,7 @@ import { devPassword, fakeVideo, publish } from "../../web-client/e2e/stack";
 async function signIn(page: Page) {
   await page.goto("/");
   await expect(page.getByText("Short videos from people worth watching.")).toBeVisible();
-  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Use phone or email" }).click()]);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Log in" }).click()]);
   // With a live Keycloak session the popup closes on its own.
   const form = await popup.locator("#username").waitFor({ timeout: 10_000 }).then(() => true, () => false);
   if (form) {
@@ -20,6 +20,7 @@ test("creator signs in, posts a video, and comments on it once published", async
 
   // 12 Post composer
   await page.getByRole("button", { name: "Post a video" }).click();
+  await page.getByRole("button", { name: "Upload" }).click();
   const caption = `mobile e2e ${Date.now()} #loop`;
   await page.getByLabel("Description").fill(caption);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Select a video" }).click()]);
@@ -37,7 +38,7 @@ test("creator signs in, posts a video, and comments on it once published", async
   await page.getByRole("button", { name: "Back to feed" }).click();
   await page.reload();
   await expect(page.getByRole("tab", { name: "For You" })).toBeVisible().catch(() => undefined);
-  if (await page.getByRole("button", { name: "Use phone or email" }).isVisible()) await signIn(page);
+  if (await page.getByRole("button", { name: "Log in" }).isVisible()) await signIn(page);
   await expect(page.getByText(caption.split(" #")[0]!).first()).toBeVisible();
 
   // 05 Comments sheet
@@ -47,4 +48,22 @@ test("creator signs in, posts a video, and comments on it once published", async
   await page.getByLabel("Add comment").fill(comment);
   await page.getByRole("button", { name: "Send comment" }).click();
   await expect(page.getByText(comment)).toBeVisible();
+
+  await page.getByRole("button", { name: "Close", exact: true }).last().click();
+
+  // Like: stored by the server, so the count includes it.
+  const slide = page.getByLabel(/^Video by /).first();
+  await slide.getByRole("button", { name: /^Like/ }).click();
+  await expect(slide.getByRole("button", { name: "Unlike, 1" })).toBeVisible();
+
+  // R3 Report: sent to the moderation API and listed in My reports.
+  await page.evaluate((id) => {
+    window.history.pushState({}, "", `/report?reason=Spam%20or%20scams&creator=me&video=${id}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, video_id);
+  await page.getByLabel("Details").fill("mobile e2e report");
+  await page.getByRole("button", { name: "Submit report" }).click();
+  await expect(page.getByText("Thanks for reporting")).toBeVisible();
+  await page.getByRole("button", { name: "View my reports" }).click();
+  await expect(page.getByText("Spam or scams").first()).toBeVisible();
 });

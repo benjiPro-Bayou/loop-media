@@ -1,11 +1,11 @@
 import {
+  AuthRequest,
   exchangeCodeAsync,
   makeRedirectUri,
   refreshAsync,
   revokeAsync,
   ResponseType,
   TokenResponse,
-  useAuthRequest,
   useAutoDiscovery,
 } from "expo-auth-session";
 import * as SecureStore from "expo-secure-store";
@@ -26,10 +26,19 @@ const persist = Platform.OS !== "web";
 
 export const redirectUri = makeRedirectUri({ scheme: "loop", path: "auth/callback" });
 
+export interface SignInOptions {
+  /** Open Keycloak's registration form instead of the sign-in form. */
+  register?: boolean;
+  /** Pre-fills the username or email field. */
+  loginHint?: string;
+  /** Goes straight to an identity provider (for example "google"), if the realm has it. */
+  idpHint?: string;
+}
+
 interface AuthState {
   ready: boolean;
   signedIn: boolean;
-  signIn: () => Promise<void>;
+  signIn: (opts?: SignInOptions) => Promise<void>;
   signOut: () => Promise<void>;
   /** A valid access token, refreshed when close to expiry. */
   accessToken: () => Promise<string | undefined>;
@@ -42,16 +51,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const { server } = useServer();
   const config = server;
   const discovery = useAutoDiscovery(server.oidcIssuer);
-  const [request, response, promptAsync] = useAuthRequest(
-    {
-      clientId: config.oidcClientId,
-      redirectUri,
-      responseType: ResponseType.Code,
-      scopes: ["openid", "profile"],
-      usePKCE: true,
-    },
-    discovery,
-  );
   const tokens = useRef<TokenResponse | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const [restored, setRestored] = useState(!persist);
@@ -80,44 +79,98 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, [discovery, keep, restored]);
 
-  // Exchange the authorization code for tokens.
-  useEffect(() => {
-    if (response?.type === "error") setError(response.error?.message ?? "Sign-in failed");
-    if (!discovery || !request || response?.type !== "success" || !response.params.code) return;
-    exchangeCodeAsync(
-      {
-        clientId: config.oidcClientId,
-        code: response.params.code,
-        redirectUri,
-        extraParams: request.codeVerifier ? { code_verifier: request.codeVerifier } : undefined,
-      },
-      discovery,
-    )
-      .then((t) => keep(t))
-      .catch((e: Error) => setError(e.message));
-  }, [discovery, request, response, keep]);
-
+  // Keycloak refresh tokens work once (rotation), so concurrent requests
+  // must share one refresh: a second refresh with the same token fails and
+  // would sign the user out. Refresh only when the access token has under
+  // 30 seconds left; the library's default margin (10 minutes) is longer
+  // than Keycloak's 10-minute tokens and would refresh on every request.
+  const refreshing = useRef<Promise<string | undefined> | null>(null);
   const accessToken = useCallback(async () => {
     const t = tokens.current;
     if (!t) return undefined;
-    if (discovery && t.refreshToken && t.shouldRefresh()) {
+    if (!discovery || !t.refreshToken || TokenResponse.isTokenFresh(t, -30)) return t.accessToken;
+    refreshing.current ??= (async () => {
       try {
         const next = await t.refreshAsync({ clientId: config.oidcClientId }, discovery);
         await keep(next);
         return next.accessToken;
       } catch {
-        await keep(null);
-        return undefined;
+        // Another refresh may have rotated the token first; only sign out
+        // if the session we tried to refresh is still the current one.
+        if (tokens.current === t) await keep(null);
+        return tokens.current?.accessToken;
+      } finally {
+        refreshing.current = null;
       }
-    }
-    return t.accessToken;
+    })();
+    return refreshing.current;
   }, [discovery, keep]);
 
-  const signIn = useCallback(async () => {
-    setError(null);
-    const r = await promptAsync();
-    if (r.type === "error") setError(r.error?.message ?? "Sign-in failed");
-  }, [promptAsync]);
+  // Authorization code flow with PKCE. A fresh request per attempt so each
+  // can carry its own hints (registration, prefilled email, provider). The
+  // common ones are prepared ahead so the web popup opens straight from the
+  // tap (browsers block popups opened after a delay).
+  const prepared = useRef(new Map<string, AuthRequest>());
+  const build = useCallback(
+    (opts: SignInOptions) => {
+      const extraParams: Record<string, string> = {};
+      if (opts.register) extraParams.prompt = "create";
+      if (opts.loginHint) extraParams.login_hint = opts.loginHint;
+      if (opts.idpHint) extraParams.kc_idp_hint = opts.idpHint;
+      return new AuthRequest({
+        clientId: config.oidcClientId,
+        redirectUri,
+        responseType: ResponseType.Code,
+        scopes: ["openid", "profile"],
+        usePKCE: true,
+        extraParams,
+      });
+    },
+    [config.oidcClientId],
+  );
+  const prepare = useCallback(
+    (opts: SignInOptions) => {
+      if (!discovery) return;
+      const req = build(opts);
+      void req.makeAuthUrlAsync(discovery).then(() => prepared.current.set(JSON.stringify(opts), req));
+    },
+    [build, discovery],
+  );
+  useEffect(() => {
+    prepared.current.clear();
+    prepare({});
+    prepare({ register: true });
+  }, [prepare]);
+
+  const signIn = useCallback(
+    async (opts: SignInOptions = {}) => {
+      setError(null);
+      if (!discovery) return;
+      const key = JSON.stringify(opts);
+      const request = prepared.current.get(key) ?? build(opts);
+      prepared.current.delete(key);
+      try {
+        const r = await request.promptAsync(discovery);
+        if (r.type === "error") return setError(r.error?.message ?? "Sign-in failed");
+        if (r.type !== "success" || !r.params.code) return;
+        const t = await exchangeCodeAsync(
+          {
+            clientId: config.oidcClientId,
+            code: r.params.code,
+            redirectUri,
+            extraParams: request.codeVerifier ? { code_verifier: request.codeVerifier } : undefined,
+          },
+          discovery,
+        );
+        await keep(t);
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        if (key === "{}" || key === '{"register":true}') prepare(opts);
+      }
+    },
+    [discovery, keep, build, prepare],
+  );
 
   const signOut = useCallback(async () => {
     const t = tokens.current;
@@ -128,8 +181,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [discovery, keep]);
 
   const value = useMemo<AuthState>(
-    () => ({ ready: !!discovery && !!request && restored, signedIn, signIn, signOut, accessToken, error }),
-    [discovery, request, restored, signedIn, signIn, signOut, accessToken, error],
+    () => ({ ready: !!discovery && restored, signedIn, signIn, signOut, accessToken, error }),
+    [discovery, restored, signedIn, signIn, signOut, accessToken, error],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,18 +1,23 @@
 import { unwrap, type Schemas } from "@loop/api-client";
 import * as Crypto from "expo-crypto";
 import * as ImagePicker from "expo-image-picker";
-import { Redirect, router } from "expo-router";
-import { useState } from "react";
+import { router } from "expo-router";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button, Icon, Notice, Screen } from "../components/ui";
-import { useApi } from "../lib/api";
-import { useAuth } from "../lib/auth";
-import { color, font, radius } from "../lib/theme";
+import { Group, Row } from "../../components/kit";
+import { Button, Icon, Notice, Screen } from "../../components/ui";
+import { useApi } from "../../lib/api";
+import { setCreation, useCreation } from "../../lib/creation";
+import { usePref } from "../../lib/prefs";
+import { color, font, radius } from "../../lib/theme";
 
 // Screen 12 Post composer. The video goes straight to object storage on a
-// presigned URL; the API never sees the bytes. Cover editing, mentions,
-// links, location, permission toggles and drafts wait for their APIs.
+// presigned URL; the API never sees the bytes. A clip recorded in Create
+// arrives through the creation store; Upload picks one from the gallery.
+// Who can watch, comments and Duet & Stitch are kept on this device as
+// posting defaults until the video settings API (S6) stores them per video.
+// Drafts are kept on this device.
 type ContentType = Schemas["StartUploadRequest"]["content_type"];
 const ACCEPTED: ContentType[] = ["video/mp4", "video/quicktime", "video/webm"];
 const MAX_CAPTION = 2200;
@@ -38,9 +43,25 @@ function putWithProgress(url: string, body: Blob, headers: Record<string, string
   });
 }
 
+const AUDIENCE = ["Everyone", "Friends", "Only me"] as const;
+interface PostDefaults {
+  audience: (typeof AUDIENCE)[number];
+  comments: boolean;
+  duet: boolean;
+}
+
+function typeFor(uri: string): string {
+  if (/\.mov$/i.test(uri)) return "video/quicktime";
+  if (/\.webm$/i.test(uri)) return "video/webm";
+  return "video/mp4";
+}
+
 export default function Post() {
-  const { signedIn } = useAuth();
   const { api } = useApi();
+  const creation = useCreation();
+  const [defaults, setDefaults] = usePref<PostDefaults>("post.defaults", { audience: "Everyone", comments: true, duet: true });
+  const [drafts, setDrafts] = usePref<{ caption: string; at: string }[]>("post.drafts", []);
+  const [draftSaved, setDraftSaved] = useState(false);
   const insets = useSafeAreaInsets();
   const [video, setVideo] = useState<Picked | null>(null);
   const [caption, setCaption] = useState("");
@@ -48,7 +69,16 @@ export default function Post() {
   const typeOk = video ? ACCEPTED.includes(video.type as ContentType) : false;
   const busy = phase.kind === "uploading";
 
-  if (!signedIn) return <Redirect href="/" />;
+  useEffect(() => {
+    if (creation.uri && !video) setVideo({ uri: creation.uri, name: "Recorded clip", type: typeFor(creation.uri), size: 0 });
+  }, [creation.uri, video]);
+
+  const insert = (t: string) => setCaption((c) => (c && !c.endsWith(" ") ? `${c} ${t}` : `${c}${t}`));
+  function saveDraft() {
+    if (!caption.trim()) return;
+    setDrafts([{ caption: caption.trim(), at: new Date().toISOString() }, ...drafts].slice(0, 20));
+    setDraftSaved(true);
+  }
 
   async function pick() {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: false, quality: 1 });
@@ -78,6 +108,7 @@ export default function Post() {
       await putWithProgress(ticket.upload_url, body, ticket.required_headers, (pct) => setPhase({ kind: "uploading", pct }));
       unwrap(await api.POST("/videos/{video_id}/complete", { params: { path: { video_id: ticket.video_id } } }));
       setPhase({ kind: "done" });
+      setCreation({ uri: null });
     } catch (e) {
       setPhase({ kind: "error", message: (e as Error).message });
     }
@@ -108,17 +139,34 @@ export default function Post() {
           />
           <Pressable style={styles.cover} onPress={() => void pick()} disabled={busy} accessibilityRole="button" accessibilityLabel={video ? "Replace video" : "Select a video"}>
             <Icon name={video ? (typeOk ? "check-circle" : "error") : "video-library"} size={28} tint={video ? (typeOk ? color.accent : color.live) : color.muted} />
-            <Text style={styles.coverLabel}>{video ? "Replace" : "Select video"}</Text>
+            <View style={styles.coverBar}>
+              <Text style={styles.coverLabel}>{video ? "Replace video" : "Select a video"}</Text>
+            </View>
           </Pressable>
         </View>
         <View style={styles.chips}>
-          <Pressable style={styles.chip} onPress={() => setCaption((c) => (c && !c.endsWith(" ") ? `${c} #` : `${c}#`))} accessibilityRole="button">
+          <Pressable style={styles.chip} onPress={() => insert("#")} accessibilityRole="button">
             <Text style={styles.chipText}># Hashtags</Text>
+          </Pressable>
+          <Pressable style={styles.chip} onPress={() => insert("@")} accessibilityRole="button">
+            <Text style={styles.chipText}>@ Mention</Text>
+          </Pressable>
+          <Pressable style={styles.chip} onPress={() => insert("https://")} accessibilityRole="button">
+            <Icon name="link" size={16} />
+            <Text style={styles.chipText}>Link</Text>
           </Pressable>
           <Text style={styles.count}>
             {caption.length}/{MAX_CAPTION}
           </Text>
         </View>
+        {creation.sound ? (
+          <View style={styles.fileRow}>
+            <Icon name="music-note" tint={color.muted} />
+            <Text style={styles.fileName}>
+              {creation.sound.t} · {creation.sound.a}
+            </Text>
+          </View>
+        ) : null}
         {video ? (
           <View style={styles.fileRow}>
             <Icon name="movie" tint={color.muted} />
@@ -127,11 +175,23 @@ export default function Post() {
                 {video.name}
               </Text>
               <Text style={styles.fileMeta}>
-                {(video.size / 1_000_000).toFixed(1)} MB · {typeOk ? video.type : "MP4, MOV or WebM only"}
+                {video.size ? `${(video.size / 1_000_000).toFixed(1)} MB · ` : ""}{typeOk ? video.type : "MP4, MOV or WebM only"}
               </Text>
             </View>
           </View>
         ) : null}
+        <Group>
+          <Row
+            icon="public"
+            label="Who can watch"
+            value={defaults.audience}
+            onPress={() => setDefaults({ ...defaults, audience: AUDIENCE[(AUDIENCE.indexOf(defaults.audience) + 1) % AUDIENCE.length]! })}
+          />
+          <Row icon="chat" label="Allow comments" toggle={{ value: defaults.comments, onChange: (v) => setDefaults({ ...defaults, comments: v }) }} />
+          <Row icon="view-agenda" label="Allow Duet & Stitch" toggle={{ value: defaults.duet, onChange: (v) => setDefaults({ ...defaults, duet: v }) }} last />
+        </Group>
+        <Text style={styles.fileMeta}>These choices are saved on this phone as your posting defaults.</Text>
+        {draftSaved ? <Notice tone="ok" title="Saved to drafts on this phone." detail={`${drafts.length} draft${drafts.length === 1 ? "" : "s"}`} /> : null}
         {phase.kind === "uploading" ? (
           <View style={styles.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: phase.pct }} accessibilityLabel="Upload progress">
             <View style={[styles.progressFill, { width: `${phase.pct}%` }]} />
@@ -144,7 +204,10 @@ export default function Post() {
         {phase.kind === "done" ? (
           <Button label="Back to feed" variant="secondary" onPress={() => router.replace("/feed")} style={{ flex: 1 }} />
         ) : (
-          <Button label={busy ? "Uploading…" : "Post"} icon="arrow-upward" onPress={() => void post()} disabled={!video || !typeOk} busy={busy} style={{ flex: 1 }} />
+          <>
+            <Button label="Drafts" icon="drafts" variant="secondary" onPress={saveDraft} disabled={busy || !caption.trim()} style={{ flex: 1 }} />
+            <Button label={busy ? "Uploading…" : "Post"} icon="arrow-upward" onPress={() => void post()} disabled={!video || !typeOk} busy={busy} style={{ flex: 1.6 }} />
+          </>
         )}
       </View>
     </Screen>
@@ -158,10 +221,11 @@ const styles = StyleSheet.create({
   body: { padding: 16, gap: 16 },
   row: { flexDirection: "row", gap: 16 },
   caption: { flex: 1, minHeight: 120, fontFamily: font.ui, fontSize: 15, lineHeight: 21, color: color.text, textAlignVertical: "top" },
-  cover: { width: 100, height: 140, borderRadius: radius.md, backgroundColor: color.surface, alignItems: "center", justifyContent: "center", gap: 8 },
+  cover: { width: 100, height: 134, borderRadius: radius.md, backgroundColor: color.surface2, alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  coverBar: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(15,14,13,0.75)", paddingVertical: 5, alignItems: "center" },
   coverLabel: { fontFamily: font.uiBold, fontSize: 11, color: color.text },
-  chips: { flexDirection: "row", alignItems: "center", gap: 8 },
-  chip: { backgroundColor: color.surface3, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 9 },
+  chips: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  chip: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: color.surface3, borderRadius: radius.pill, paddingHorizontal: 12, minHeight: 34 },
   chipText: { fontFamily: font.uiBold, fontSize: 13, color: color.text },
   count: { marginLeft: "auto", fontFamily: font.ui, fontSize: 12, color: color.muted },
   fileRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.line2 },
@@ -169,5 +233,5 @@ const styles = StyleSheet.create({
   fileMeta: { fontFamily: font.ui, fontSize: 12, color: color.muted },
   progress: { height: 6, borderRadius: 3, backgroundColor: color.surface3, overflow: "hidden" },
   progressFill: { height: 6, backgroundColor: color.accent },
-  footer: { flexDirection: "row", paddingHorizontal: 16, paddingTop: 8 },
+  footer: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 8 },
 });

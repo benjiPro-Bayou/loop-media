@@ -98,7 +98,7 @@ export function CommentsSheet({ video, onClose }: { video: Video | null; onClose
           renderItem={({ item }) => {
             const name = item.author_id === me?.id ? meLabel : creatorLabel(item.author_id);
             return (
-              <View style={styles.comment} accessibilityLabel={`${name}: ${item.body}`}>
+              <View style={styles.comment}>
                 <Avatar name={name} size={36} />
                 <View style={{ flex: 1, gap: 3 }}>
                   <Text style={styles.author}>{name}</Text>
