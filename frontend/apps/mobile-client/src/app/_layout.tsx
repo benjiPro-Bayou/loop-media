@@ -23,9 +23,7 @@ export default function RootLayout() {
                 the app as a centred phone-width column, like the design. */}
             <View style={{ flex: 1, backgroundColor: color.bg }}>
               <View style={{ flex: 1, width: "100%", maxWidth: 520, alignSelf: "center" }}>
-                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: "fade" }}>
-                  <Stack.Screen name="post" options={{ animation: "slide_from_bottom" }} />
-                </Stack>
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: "fade" }} />
               </View>
             </View>
           </ApiProvider>

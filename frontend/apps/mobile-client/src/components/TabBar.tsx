@@ -2,25 +2,47 @@ import { router, usePathname } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color, font, radius } from "../lib/theme";
-import { Icon } from "./ui";
+import { Icon, type IconName } from "./ui";
 
-// Bottom bar from screen 04. Discover, Inbox and Me wait for their APIs,
-// so only Home and Post are shown.
+// Bottom bar from screens 04, 07, 13 and 16: Home, Discover, Create,
+// Inbox and Me. Selected tabs use the filled icon and bold label.
+const TABS: { path: string; label: string; icon: IconName; iconOn: IconName }[] = [
+  { path: "/feed", label: "Home", icon: "home", iconOn: "home" },
+  { path: "/discover", label: "Discover", icon: "explore", iconOn: "explore" },
+  { path: "/inbox", label: "Inbox", icon: "chat-bubble-outline", iconOn: "chat-bubble" },
+  { path: "/me", label: "Me", icon: "person-outline", iconOn: "person" },
+];
+
 export function TabBar() {
   const path = usePathname();
   const insets = useSafeAreaInsets();
-  const home = path === "/feed";
-  return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]} accessibilityLabel="Main">
-      <Pressable accessibilityRole="button" accessibilityState={{ selected: home }} accessibilityLabel="Home" style={styles.tab} onPress={() => router.replace("/feed")}>
-        <Icon name="home" tint={home ? color.text : color.muted} />
-        <Text style={[styles.label, { color: home ? color.text : color.muted }]}>Home</Text>
+  const tab = (t: (typeof TABS)[number]) => {
+    const on = path === t.path;
+    return (
+      <Pressable
+        key={t.path}
+        accessibilityRole="button"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={t.label}
+        style={styles.tab}
+        onPress={() => !on && router.replace(t.path as never)}
+      >
+        <Icon name={on ? t.iconOn : t.icon} tint={on ? color.text : color.muted} />
+        <Text style={[styles.label, { color: on ? color.text : color.muted, fontFamily: on ? font.uiBold : font.uiMedium }]}>{t.label}</Text>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Post a video" style={styles.tab} onPress={() => router.push("/post")}>
+    );
+  };
+  return (
+    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) }]} role="navigation" accessibilityLabel="Main">
+      {tab(TABS[0]!)}
+      {tab(TABS[1]!)}
+      <Pressable accessibilityRole="button" accessibilityLabel="Post a video" style={styles.tab} onPress={() => router.push("/camera")}>
         <View style={styles.add}>
           <Icon name="add" tint={color.onAccent} />
         </View>
       </Pressable>
+      {tab(TABS[2]!)}
+      {tab(TABS[3]!)}
     </View>
   );
 }
@@ -35,7 +57,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.line2,
   },
-  tab: { alignItems: "center", gap: 2, minWidth: 64, minHeight: 44, justifyContent: "center" },
-  label: { fontFamily: font.uiMedium, fontSize: 11 },
-  add: { backgroundColor: color.accent, borderRadius: radius.sm, paddingHorizontal: 10, paddingVertical: 4 },
+  tab: { alignItems: "center", gap: 2, flex: 1, minHeight: 44, justifyContent: "center" },
+  label: { fontSize: 11 },
+  add: { backgroundColor: color.accent, borderRadius: radius.sm, paddingHorizontal: 12, paddingVertical: 4 },
 });
