@@ -95,3 +95,42 @@ func (m *MinIO) Size(ctx context.Context, bucket, key string) (int64, error) {
 	}
 	return info.Size, nil
 }
+
+// FGet downloads an object to a local file.
+func (m *MinIO) FGet(ctx context.Context, bucket, key, path string) error {
+	err := m.client.FGetObject(ctx, bucket, key, path, minio.GetObjectOptions{})
+	if err != nil && minio.ToErrorResponse(err).StatusCode == http.StatusNotFound {
+		return ErrNotFound
+	}
+	return err
+}
+
+// FPut uploads a local file.
+func (m *MinIO) FPut(ctx context.Context, bucket, key, path, contentType string) error {
+	_, err := m.client.FPutObject(ctx, bucket, key, path, minio.PutObjectOptions{ContentType: contentType})
+	return err
+}
+
+// Move copies an object to another bucket and key, then deletes the
+// original. A missing source is ErrNotFound.
+func (m *MinIO) Move(ctx context.Context, srcBucket, srcKey, dstBucket, dstKey string) error {
+	_, err := m.client.CopyObject(ctx, minio.CopyDestOptions{Bucket: dstBucket, Object: dstKey}, minio.CopySrcOptions{Bucket: srcBucket, Object: srcKey})
+	if err != nil {
+		if minio.ToErrorResponse(err).StatusCode == http.StatusNotFound {
+			return ErrNotFound
+		}
+		return err
+	}
+	return m.client.RemoveObject(ctx, srcBucket, srcKey, minio.RemoveObjectOptions{})
+}
+
+// RemovePrefix deletes every object under prefix (which should end in /).
+func (m *MinIO) RemovePrefix(ctx context.Context, bucket, prefix string) error {
+	objs := m.client.ListObjects(ctx, bucket, minio.ListObjectsOptions{Prefix: prefix, Recursive: true})
+	for e := range m.client.RemoveObjects(ctx, bucket, objs, minio.RemoveObjectsOptions{}) {
+		if e.Err != nil {
+			return e.Err
+		}
+	}
+	return nil
+}

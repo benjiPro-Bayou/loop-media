@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Development only: marks uploaded videos as published, standing in for the
+# Development only: marks uploaded videos as published without the media
+# pipeline (for a stack started without media-worker; normally media-worker
+# publishes them, ADR 0015). Originally it stood in for the
 # moderation and transcoding pipeline that arrives in sprint S7, so the
 # feed and comments can be exercised locally. It also writes the
 # video.published event (as content.Publish does) so search indexes the

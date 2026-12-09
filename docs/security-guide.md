@@ -49,6 +49,9 @@ Attribute-based rules (ABAC, OPA in `security/opa/`) are not written yet.
   environment file. Keycloak's bootstrap admin password is only accepted
   as an environment variable; a wrapper reads the file and exports it to
   that one process.
+- Uploads are scanned with ClamAV before anything decodes them; infected
+  or unreadable files go to a restricted bucket. FFmpeg may open only
+  known video containers from local files (ADR 0015).
 - Search queries are sent to OpenSearch as structured JSON, never as a
   query string, and results are re-checked through the owning module.
 - Redis uses TLS with a certificate from Vault's PKI engine (`pki/`, role
@@ -107,7 +110,6 @@ Findings and their triage: [security assessment, 8 December 2026](reports/securi
 
 - ABAC policy set (checklist item "RBAC and ABAC policies tested").
 - Anchor the audit chain head outside the database; retention (OQ-H1).
-- Malware scanning of uploads (ClamAV).
 - TLS everywhere, Linkerd mTLS, Vault HA, admission control that verifies
   image signatures: all part of the RKE2 work (T-011).
 - Service accounts in Keycloak for service-to-service calls (T-003).

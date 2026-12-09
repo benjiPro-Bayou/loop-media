@@ -33,7 +33,7 @@ func (h *Handlers) SearchVideos(ctx context.Context, req SearchVideosRequestObje
 	}
 	items := make([]Video, len(page.Items))
 	for i, v := range page.Items {
-		items[i] = videoOut(v)
+		items[i] = h.videoOut(v)
 	}
 	return SearchVideos200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }

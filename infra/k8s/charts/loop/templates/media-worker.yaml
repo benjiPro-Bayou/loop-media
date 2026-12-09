@@ -1,0 +1,78 @@
+# media-worker (ADR 0015): scans uploads with ClamAV, transcodes them to
+# HLS with FFmpeg and reports to core-api over JetStream. No database
+# access and no inbound traffic; its own NATS and MinIO logins.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: media-worker
+  labels: {{- include "loop.labels" . | nindent 4 }}
+automountServiceAccountToken: true # Vault Kubernetes auth only
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-worker
+  labels: {{- include "loop.labels" . | nindent 4 }}
+    app.kubernetes.io/name: media-worker
+spec:
+  replicas: {{ .Values.mediaWorker.replicas }}
+  selector:
+    matchLabels: { app.kubernetes.io/name: media-worker }
+  template:
+    metadata:
+      labels: {{- include "loop.labels" . | nindent 8 }}
+        app.kubernetes.io/name: media-worker
+      annotations:
+        {{- include "loop.meshAnnotations" . | nindent 8 }}
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: {{ .Values.vault.mediaWorkerRole | quote }}
+        vault.hashicorp.com/agent-run-as-user: "65532"
+        vault.hashicorp.com/agent-inject-secret-s3-access-key: {{ .Values.vault.mediaWorkerS3Path | quote }}
+        vault.hashicorp.com/agent-inject-template-s3-access-key: |
+          {{`{{- with secret "`}}{{ .Values.vault.mediaWorkerS3Path }}{{`" }}{{ .Data.data.access_key }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-s3-secret-key: {{ .Values.vault.mediaWorkerS3Path | quote }}
+        vault.hashicorp.com/agent-inject-template-s3-secret-key: |
+          {{`{{- with secret "`}}{{ .Values.vault.mediaWorkerS3Path }}{{`" }}{{ .Data.data.secret_key }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-nats-password: {{ .Values.vault.mediaWorkerNatsPath | quote }}
+        vault.hashicorp.com/agent-inject-template-nats-password: |
+          {{`{{- with secret "`}}{{ .Values.vault.mediaWorkerNatsPath }}{{`" }}{{ .Data.data.password }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-nats-ca.crt: {{ .Values.vault.mediaWorkerNatsPath | quote }}
+        vault.hashicorp.com/agent-inject-template-nats-ca.crt: |
+          {{`{{- with secret "`}}{{ .Values.vault.mediaWorkerNatsPath }}{{`" }}{{ .Data.data.ca_crt }}{{ end }}`}}
+    spec:
+      serviceAccountName: media-worker
+      {{- include "loop.podSecurity" . | nindent 6 }}
+      # A job in progress is given back to JetStream on shutdown and
+      # redelivered; long transcodes get time to finish first.
+      terminationGracePeriodSeconds: 120
+      containers:
+        - name: media-worker
+          image: {{ include "loop.image" (list . .Values.images.mediaWorker) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          {{- include "loop.containerSecurity" . | nindent 10 }}
+          ports:
+            - { name: health, containerPort: 8080 }
+          env:
+            - { name: LOOP_NATS_URL, value: {{ .Values.platform.natsURL | quote }} }
+            - { name: LOOP_NATS_PASSWORD_FILE, value: /vault/secrets/nats-password }
+            - { name: LOOP_NATS_CA_FILE, value: /vault/secrets/nats-ca.crt }
+            - { name: LOOP_S3_ENDPOINT, value: {{ .Values.platform.s3Endpoint | quote }} }
+            - { name: LOOP_S3_SECURE, value: {{ .Values.platform.s3Secure | quote }} }
+            - { name: LOOP_S3_ACCESS_KEY_FILE, value: /vault/secrets/s3-access-key }
+            - { name: LOOP_S3_SECRET_KEY_FILE, value: /vault/secrets/s3-secret-key }
+            - { name: LOOP_QUARANTINE_BUCKET, value: {{ .Values.platform.uploadBucket | quote }} }
+            - { name: LOOP_MEDIA_BUCKET, value: {{ .Values.platform.mediaBucket | quote }} }
+            - { name: LOOP_CLAMD_ADDR, value: {{ .Values.platform.clamdAddr | quote }} }
+            - { name: LOOP_JOB_TIMEOUT, value: {{ .Values.mediaWorker.jobTimeout | quote }} }
+          volumeMounts:
+            - { name: work, mountPath: /work }
+          livenessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /healthz, port: health }
+            periodSeconds: 10
+          resources: {{- toYaml .Values.mediaWorker.resources | nindent 12 }}
+      volumes:
+        - name: work
+          emptyDir: { sizeLimit: {{ .Values.mediaWorker.workDirSize }} }

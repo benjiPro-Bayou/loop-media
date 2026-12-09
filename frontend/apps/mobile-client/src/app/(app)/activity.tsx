@@ -74,6 +74,7 @@ const LOOK: Record<Notification["kind"], { icon: IconName; bg: string; text: str
   like: { icon: "favorite", bg: color.live, text: "liked your video." },
   comment: { icon: "chat-bubble", bg: color.accent, text: "commented on your video." },
   report_decided: { icon: "outlined-flag", bg: color.muted, text: "" },
+  upload_rejected: { icon: "error-outline", bg: color.live, text: "" },
 };
 
 function NotificationRow({ n }: { n: Notification }) {
@@ -86,7 +87,11 @@ function NotificationRow({ n }: { n: Notification }) {
       ? n.status === "action_taken"
         ? "We reviewed your report and took action. Thanks for keeping Loop safe."
         : "We reviewed your report and found no violation."
-      : look.text;
+      : n.kind === "upload_rejected"
+        ? n.status === "infected"
+          ? "Your upload was blocked: our scan found harmful content in the file."
+          : "Your upload couldn’t be processed. Try exporting it again as MP4 or WebM."
+        : look.text;
   const followed = n.actor_id ? eng.has("follow", n.actor_id) : false;
   const open = () => (n.kind === "report_decided" ? router.push("/reports") : n.actor_id && n.kind === "follow" ? router.push({ pathname: "/u/[id]", params: { id: n.actor_id } }) : router.push("/me"));
   return (

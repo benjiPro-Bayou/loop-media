@@ -8,7 +8,7 @@ hosts:
   api: api.loop.example.internal      # /v1 (core-api) and /auth (Keycloak)
   admin: admin.loop.example.internal
   finance: finance.loop.example.internal
-  uploads: media.loop.example.internal # MinIO S3 endpoint used for presigned uploads
+  uploads: media.loop.example.internal # MinIO: presigned uploads, and published video files under /<mediaBucket>/videos/
 
 ingress:
   className: nginx
@@ -22,6 +22,7 @@ images:
   pullPolicy: IfNotPresent
   coreApi: { name: core-api, digest: "" }
   migrate: { name: migrate, digest: "" }
+  mediaWorker: { name: media-worker, digest: "" }
   webClient: { name: web-client, digest: "" }
   adminPortal: { name: admin-portal, digest: "" }
   financePortal: { name: finance-portal, digest: "" }
@@ -37,7 +38,9 @@ platform:
   s3Endpoint: minio.storage.svc:9000
   s3Secure: true
   uploadBucket: quarantine
-  namespaces: [data, storage, identity, messaging, vault, monitoring]
+  mediaBucket: media              # anonymous GET on videos/* objects only, no listing (ADR 0015)
+  clamdAddr: clamav.media.svc:3310
+  namespaces: [data, storage, identity, messaging, vault, monitoring, media]
   ingressNamespace: ingress-nginx
   monitoringNamespace: monitoring
 
@@ -53,6 +56,9 @@ vault:
   redisPath: kv/data/loop/core-api/redis # keys: password, ca_crt
   natsPath: kv/data/loop/core-api/nats # keys: password, ca_crt
   searchPath: kv/data/loop/core-api/search # keys: password, ca_crt
+  mediaWorkerRole: loop-media-worker
+  mediaWorkerS3Path: kv/data/loop/media-worker/s3     # keys: access_key, secret_key
+  mediaWorkerNatsPath: kv/data/loop/media-worker/nats # keys: password, ca_crt
   dbHost: postgres-rw.data.svc:5432
   dbName: loop
 
@@ -69,6 +75,14 @@ coreApi:
     requests: { cpu: 250m, memory: 256Mi }
     limits: { memory: 512Mi }
   pdbMinAvailable: 2
+
+mediaWorker:
+  replicas: 2
+  jobTimeout: 30m
+  workDirSize: 8Gi # one job: a 2 GiB original plus its renditions
+  resources:
+    requests: { cpu: "1", memory: 512Mi }
+    limits: { memory: 2Gi }
 
 portals:
   replicas: 2

@@ -17,6 +17,11 @@ minio/root-password
 minio-init/root-user
 minio-init/root-password
 minio-init/core-api-secret-key
+minio-init/media-worker-secret-key
+media-worker/nats-password
+media-worker/nats-ca.crt
+media-worker/s3-access-key
+media-worker/s3-secret-key
 keycloak/admin-password
 keycloak-init/admin-password
 keycloak-init/docs-proxy-client-secret

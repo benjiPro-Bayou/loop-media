@@ -35,6 +35,9 @@ flowchart LR
   C -->|outbox relay, TLS| N[(NATS JetStream<br/>stream LOOP)]
   N -->|consumers notifications, search-indexer| C
   C -->|index, query| OS[(OpenSearch<br/>users and videos)]
+  N -->|video.uploaded| MW[media-worker<br/>ClamAV + FFmpeg]
+  MW -->|media.transcoded / rejected| N
+  MW -->|HLS, thumbnails| S3
   V[Vault + agent] -.secret files.-> C & P & R & S3 & K & O
 ```
 
@@ -43,7 +46,7 @@ flowchart LR
 | Module | Schema | What it does today |
 | --- | --- | --- |
 | users | `users` | Profile created on first call from the Keycloak subject (`GET /v1/users/me`) |
-| content | `content` | Upload tickets (presigned PUT to MinIO, type and size enforced), upload completion, video lookup |
+| content | `content` | Upload tickets (presigned PUT to MinIO, type and size enforced), upload completion, publishing from media-worker results, video lookup with playback URLs |
 | feed | (reads content through its Service) | Cursor-paged feed of published videos |
 | social | `social` | Comments, follows, blocks, likes, saves, profile and video counts |
 | moderation | `moderation` | Reports from users; moderator queue and decisions (ADR 0012) |
@@ -57,7 +60,7 @@ flowchart LR
 
 Not built yet: identity (beyond Keycloak), admin (beyond connectors), help
 desk, push notifications and real-time delivery (the apps poll),
-media processing (scan, transcode, playback), live.
+live.
 
 ## Main flows
 
@@ -72,8 +75,10 @@ core-api records a video in state `awaiting_upload` and returns a presigned PUT
 URL for the `quarantine` bucket. The client uploads straight to MinIO, then
 calls `POST /v1/videos/{id}/complete`; core-api checks the stored object's
 size and moves the video to `uploaded` and writes `video.uploaded` to the
-outbox. Today a development script stands in for moderation and transcoding
-and marks videos `published` (`infra/compose/dev-publish.sh`).
+outbox. media-worker scans the original with ClamAV, transcodes it to HLS
+(720p and 360p) with a thumbnail, and reports `media.transcoded` or
+`media.rejected`; core-api then publishes the video (with `playback` URLs)
+or marks it rejected and tells the creator (ADR 0015).
 
 **Feed and comments.** `GET /v1/feed` returns published videos with a
 cursor. Comments are created with an Idempotency-Key and listed with a
@@ -87,8 +92,9 @@ an audit row. A second finance user approves it; the requester cannot.
 Sending money to a bank is not built (bank connectors, R-01).
 
 **Events.** Every business write that others need writes an outbox row in
-the same transaction (`platform.outbox`). The relay that publishes those
-rows to NATS JetStream, and the consumers, are not built yet.
+the same transaction (`platform.outbox`); the relay publishes them to NATS
+JetStream (ADR 0013). media-worker, which has no database, publishes its
+results to JetStream directly.
 
 ## Communication matrix
 
@@ -103,11 +109,15 @@ on 127.0.0.1. Everything else is on the private compose network.
 | gateway | core-api | HTTP 8080 | `/v1`, `/healthz`, `/docs`, `/openapi` | Passes the JWT through |
 | gateway | Keycloak | HTTP 8080 | `/auth` | None |
 | gateway | oauth2-proxy | HTTP 4180 | `auth_request` for docs | Session cookie |
+| gateway | MinIO | HTTP 9000 | `/media/videos/` (published HLS, thumbnails), GET only | None (unguessable folder; no listing) |
 | core-api | PostgreSQL | TCP 5432 | Data | Role `loop_app` (no DDL) |
 | migrate | PostgreSQL | TCP 5432 | Schema changes | Role `loop_migrator` |
 | core-api | Redis | TLS 6379 | Rate limits | ACL user `core-api`, CA from Vault PKI |
 | core-api | MinIO | HTTP 9000 | Presign, object size | User `core-api`, upload bucket only |
 | core-api | Keycloak | HTTP 8080 | JWKS | None |
+| core-api, media-worker | NATS | TLS 4222 | Events (JetStream) | Own user each; media-worker publishes `loop.media.>` only |
+| media-worker | ClamAV | TCP 3310 | Scan uploads (INSTREAM) | Private network only |
+| media-worker | MinIO | HTTP 9000 | Read quarantine; write media, originals, restricted | User `media-worker` |
 | Vault agent | Vault | HTTP 8200 | Render secret files | AppRole |
 | Every service | secrets volume | file | Read its own folder | Read-only mount |
 

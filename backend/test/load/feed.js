@@ -12,12 +12,13 @@
 // Thresholds are the proposed SLOs (open question OQ-I4 until confirmed):
 // reads p95 < 300 ms and p99 < 800 ms, under 1% errors.
 import http from "k6/http";
-import { check } from "k6";
+import { check, sleep } from "k6";
 
 const BASE = __ENV.LOOP_BASE_URL || "http://localhost:8080";
 const USERS = ["creator", "maya.okafor", "leo.martins", "ana.silva", "kenji.watanabe"];
 
 export const options = {
+  setupTimeout: "180s",
   scenarios: {
     reads: { executor: "constant-arrival-rate", rate: 15, timeUnit: "1s", duration: __ENV.LOOP_DURATION || "60s",
       preAllocatedVUs: 20, maxVUs: 50, exec: "reads" },
@@ -39,7 +40,16 @@ export function setup() {
     if (r.status !== 200) throw new Error(`sign in as ${u}: ${r.status}`);
     return r.json("access_token");
   });
-  const feed = http.get(`${BASE}/v1/feed?limit=20`, { headers: { Authorization: `Bearer ${tokens[0]}` } });
+  // Steps that ran just before (the ZAP scan signs in as creator) can leave
+  // a user at the per-user limit; wait out the window so the read scenario
+  // starts with every user's full budget.
+  let feed;
+  for (let i = 0; i < 3; i++) {
+    feed = http.get(`${BASE}/v1/feed?limit=20`, { headers: { Authorization: `Bearer ${tokens[0]}` } });
+    if (feed.status !== 429) break;
+    sleep(Number(feed.headers["Retry-After"]) || 60);
+  }
+  if (feed.status !== 200) throw new Error(`GET /v1/feed: ${feed.status}`);
   const ids = feed.json("items").map((v) => v.id);
   if (ids.length === 0) throw new Error("no published videos: run infra/compose/seed.sh first");
   return { tokens, ids };
