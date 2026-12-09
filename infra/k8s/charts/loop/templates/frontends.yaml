@@ -48,6 +48,7 @@ spec:
             # The web client's API and sign-in URLs are fixed when its image
             # is built (NEXT_PUBLIC_* build arguments); see the deployment guide.
             - { name: LOOP_UPLOAD_ORIGIN, value: "https://{{ $root.Values.hosts.uploads }}" }
+            - { name: LOOP_MEDIA_ORIGIN, value: "https://{{ $root.Values.hosts.uploads }}" }
             {{- end }}
           livenessProbe:
             httpGet: { path: /healthz, port: http }

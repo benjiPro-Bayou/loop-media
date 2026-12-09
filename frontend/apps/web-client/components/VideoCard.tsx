@@ -1,5 +1,6 @@
 import type { Video } from "@loop/api-client";
 import { timeAgo } from "@loop/ui";
+import { Player } from "./Player";
 
 /** Short label for a creator until profiles are in the API (S6). */
 export function creatorLabel(id: string): string {
@@ -10,20 +11,34 @@ const STATE_LABEL: Record<Video["state"], string> = {
   awaiting_upload: "Waiting for upload",
   uploaded: "Uploaded · processing starts soon",
   processing: "Processing",
-  published: "Vertical video 9:16",
+  published: "Preparing playback",
   rejected: "Not published",
   removed: "Removed",
 };
 
-/** The 9:16 player area. Playback URLs arrive with the media pipeline (S7). */
+/** The 9:16 player area: the HLS player once the video is published, otherwise its state. */
 export function VideoFrame({ video, children, className }: { video: Video; children?: React.ReactNode; className?: string }) {
+  if (video.playback) {
+    return (
+      <div className={`video-frame video-playing ${className ?? ""}`} data-state={video.state}>
+        <Player key={video.id} playback={video.playback} label={`Video by ${creatorLabel(video.creator_id)}`} />
+        {children}
+      </div>
+    );
+  }
+  const label = video.state === "rejected" && video.reject_reason ? REJECT_LABEL[video.reject_reason] : STATE_LABEL[video.state];
   return (
     <div className={`lp-video-placeholder video-frame ${className ?? ""}`} data-state={video.state}>
-      <span>{STATE_LABEL[video.state]}</span>
+      <span>{label}</span>
       {children}
     </div>
   );
 }
+
+const REJECT_LABEL: Record<NonNullable<Video["reject_reason"]>, string> = {
+  infected: "Not published · failed the safety scan",
+  unreadable: "Not published · file could not be read",
+};
 
 export function CaptionBlock({ video }: { video: Video }) {
   return (
