@@ -84,6 +84,38 @@ type Service interface {
 	Queue(ctx context.Context, status string, after *httpx.Cursor, limit int) (httpx.Page[Report], error)
 	// Decide closes an open report. Moderators only.
 	Decide(ctx context.Context, id uuid.UUID, status, note string) (Report, error)
+	// Get returns one report. Moderators only.
+	Get(ctx context.Context, id uuid.UUID) (Report, error)
+	// ForTarget lists every report on a target, newest first. Moderators only.
+	ForTarget(ctx context.Context, target uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Report], error)
+	// Stats summarises the review queue. Moderators only.
+	Stats(ctx context.Context, now time.Time) (Stats, error)
+}
+
+// SLA is the review target from report to decision (design: "actioned
+// within 4h"; open question OQ-T1 until policy confirms it).
+const SLA = 4 * time.Hour
+
+// Stats is the Trust and Safety overview.
+type Stats struct {
+	Open, BreachingSLA, Received24h, Decided24h int64
+	// MedianToDecision24h is nil when nothing was decided in the window.
+	MedianToDecision24h *time.Duration
+	OpenByReason        []ReasonCount
+	// Hourly holds the last 24 hours, oldest first.
+	Hourly []HourCount
+}
+
+// ReasonCount is the number of open reports with one reason.
+type ReasonCount struct {
+	Reason string
+	Count  int64
+}
+
+// HourCount is reports received and decided in one hour.
+type HourCount struct {
+	Hour              time.Time
+	Received, Decided int64
 }
 
 // New returns the PostgreSQL-backed service.
@@ -308,4 +340,96 @@ func (s *service) Decide(ctx context.Context, id uuid.UUID, status, note string)
 		}
 	}
 	return out, nil
+}
+
+func (s *service) Get(ctx context.Context, id uuid.UUID) (Report, error) {
+	if _, err := s.authorizeModerator(ctx); err != nil {
+		return Report{}, err
+	}
+	r, err := s.q.GetReport(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Report{}, httpx.NotFound("")
+	}
+	if err != nil {
+		return Report{}, err
+	}
+	return toReport(r), nil
+}
+
+func (s *service) ForTarget(ctx context.Context, target uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Report], error) {
+	if _, err := s.authorizeModerator(ctx); err != nil {
+		return httpx.Page[Report]{}, err
+	}
+	arg := store.ListReportsByTargetParams{TargetID: target, RowLimit: httpx.RowLimit(limit)}
+	if after != nil {
+		arg.AfterAt = &after.At
+		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.ListReportsByTarget(ctx, arg)
+	if err != nil {
+		return httpx.Page[Report]{}, err
+	}
+	return page(rows, limit), nil
+}
+
+func (s *service) Stats(ctx context.Context, now time.Time) (Stats, error) {
+	if _, err := s.authorizeModerator(ctx); err != nil {
+		return Stats{}, err
+	}
+	now = now.UTC()
+	// 24 whole hours ending with the current one.
+	first := now.Truncate(time.Hour).Add(-23 * time.Hour)
+	since := now.Add(-24 * time.Hour)
+	t, err := s.q.ReportTotals(ctx, store.ReportTotalsParams{SlaCutoff: now.Add(-SLA), Since: since})
+	if err != nil {
+		return Stats{}, err
+	}
+	out := Stats{Open: t.Open, BreachingSLA: t.Breaching, Received24h: t.Received, Decided24h: t.Decided}
+	if t.MedianSeconds >= 0 {
+		d := time.Duration(t.MedianSeconds * float64(time.Second))
+		out.MedianToDecision24h = &d
+	}
+	reasons, err := s.q.OpenReportsByReason(ctx)
+	if err != nil {
+		return Stats{}, err
+	}
+	for _, r := range reasons {
+		out.OpenByReason = append(out.OpenByReason, ReasonCount{Reason: r.Reason, Count: r.N})
+	}
+	recv, err := s.q.ReportsReceivedHourly(ctx, first)
+	if err != nil {
+		return Stats{}, err
+	}
+	dec, err := s.q.ReportsDecidedHourly(ctx, &first)
+	if err != nil {
+		return Stats{}, err
+	}
+	out.Hourly = hourly(first, recv, dec)
+	return out, nil
+}
+
+// hourly lays the sparse per-hour counts onto 24 consecutive hours.
+func hourly(first time.Time, recv []store.ReportsReceivedHourlyRow, dec []store.ReportsDecidedHourlyRow) []HourCount {
+	out := make([]HourCount, 24)
+	for i := range out {
+		out[i].Hour = first.Add(time.Duration(i) * time.Hour)
+	}
+	slot := func(h time.Time) int {
+		i := int(h.UTC().Sub(first) / time.Hour)
+		if i < 0 || i >= len(out) {
+			return -1
+		}
+		return i
+	}
+	for _, r := range recv {
+		if i := slot(r.Hour); i >= 0 {
+			out[i].Received += r.N
+		}
+	}
+	for _, r := range dec {
+		if i := slot(r.Hour); i >= 0 {
+			out[i].Decided += r.N
+		}
+	}
+	return out
 }

@@ -75,7 +75,8 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 CMD ["/sta
 ENTRYPOINT ["/static-server"]
 
 FROM portal-base AS admin-portal
-ENV LOOP_OIDC_CLIENT_ID=admin-portal
+ENV LOOP_OIDC_CLIENT_ID=admin-portal \
+    LOOP_MEDIA_SRC=http://localhost:8080
 COPY --from=portals-build /src/apps/admin-portal/dist /srv
 
 FROM portal-base AS finance-portal

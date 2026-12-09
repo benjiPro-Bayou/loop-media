@@ -1,7 +1,7 @@
 {{- $root := . }}
 {{- range $app := list
   (dict "name" "web-client" "image" .Values.images.webClient "port" 3000 "replicas" .Values.webClient.replicas "resources" .Values.webClient.resources "tmp" "/app/apps/web-client/.next/cache")
-  (dict "name" "admin-portal" "image" .Values.images.adminPortal "port" 8080 "replicas" .Values.portals.replicas "resources" .Values.portals.resources "client" "admin-portal" "host" .Values.hosts.admin)
+  (dict "name" "admin-portal" "image" .Values.images.adminPortal "port" 8080 "replicas" .Values.portals.replicas "resources" .Values.portals.resources "client" "admin-portal" "host" .Values.hosts.admin "media" true)
   (dict "name" "finance-portal" "image" .Values.images.financePortal "port" 8080 "replicas" .Values.portals.replicas "resources" .Values.portals.resources "client" "finance-portal" "host" .Values.hosts.finance) }}
 ---
 apiVersion: v1
@@ -44,6 +44,9 @@ spec:
             - { name: LOOP_OIDC_AUTHORITY, value: "https://{{ $root.Values.hosts.api }}/auth/realms/loop" }
             - { name: LOOP_OIDC_CLIENT_ID, value: {{ $app.client }} }
             - { name: LOOP_CONNECT_SRC, value: "https://{{ $root.Values.hosts.api }}" }
+            {{- if $app.media }}
+            - { name: LOOP_MEDIA_SRC, value: "https://{{ $root.Values.hosts.uploads }}" }
+            {{- end }}
             {{- else }}
             # The web client's API and sign-in URLs are fixed when its image
             # is built (NEXT_PUBLIC_* build arguments); see the deployment guide.

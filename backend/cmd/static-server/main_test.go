@@ -78,6 +78,7 @@ func TestRejectsBadConfig(t *testing.T) {
 		func(c *Config) { c.OIDCAuthority = "javascript:alert(1)" },
 		func(c *Config) { c.ConnectSrc = "http://a 'unsafe-inline'" },
 		func(c *Config) { c.APIBaseURL = "ftp://a" },
+		func(c *Config) { c.MediaSrc = "https://m.example *" },
 	}
 	for i, mutate := range bad {
 		c := ok
@@ -88,5 +89,19 @@ func TestRejectsBadConfig(t *testing.T) {
 	}
 	if _, err := Handler(fstest.MapFS{}, ok); err == nil {
 		t.Error("missing index.html accepted")
+	}
+}
+
+func TestMediaOriginsJoinImageMediaAndConnectSources(t *testing.T) {
+	files := fstest.MapFS{"index.html": {Data: []byte("x")}}
+	h, err := Handler(files, Config{APIBaseURL: "http://a/v1", OIDCAuthority: "http://a/auth", OIDCClientID: "c", ConnectSrc: "http://a", MediaSrc: "https://m.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	csp := get(h, "GET", "/").Header().Get("Content-Security-Policy")
+	for _, want := range []string{"img-src 'self' data: https://m.example;", "media-src 'self' blob: https://m.example;", "connect-src 'self' http://a https://m.example;"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("CSP %q lacks %q", csp, want)
+		}
 	}
 }

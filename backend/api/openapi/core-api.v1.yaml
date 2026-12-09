@@ -45,6 +45,7 @@ tags:
   - name: notifications
   - name: messages
   - name: search
+  - name: audit
 paths:
   /users/me:
     get:
@@ -1072,6 +1073,193 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /moderation/stats:
+    get:
+      operationId: getModerationStats
+      tags: [moderation]
+      summary: Review queue health
+      description: >-
+        Counts for the Trust and Safety overview: open reports, reports past
+        the 4-hour review target, the last 24 hours received and actioned
+        (total and hourly), median time to a decision, and open reports by
+        reason. Moderator role and step-up MFA required.
+      responses:
+        "200":
+          description: Current queue figures.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationStats"
+              examples:
+                stats:
+                  value:
+                    open: 12
+                    breaching_sla: 2
+                    sla_minutes: 240
+                    received_24h: 30
+                    decided_24h: 25
+                    median_minutes_to_decision_24h: 47
+                    open_by_reason:
+                      - reason: Spam or scams
+                        count: 7
+                    hourly:
+                      - hour: "2026-12-09T20:00:00Z"
+                        received: 3
+                        decided: 2
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/reports/{report_id}:
+    parameters:
+      - name: report_id
+        in: path
+        required: true
+        description: Report ID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getModerationReport
+      tags: [moderation]
+      summary: One report
+      description: Moderator role and step-up MFA required.
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationReport"
+              examples:
+                report:
+                  value:
+                    id: 3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d
+                    reporter_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    target_type: video
+                    target_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    reason: Harassment or bullying
+                    sub_reason: Targets me
+                    details: ""
+                    at_ms: 7000
+                    status: open
+                    decision_note: ""
+                    created_at: "2026-12-09T20:31:00Z"
+                    decided_at: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/targets/{target_id}/reports:
+    parameters:
+      - name: target_id
+        in: path
+        required: true
+        description: ID of the reported video, user or comment.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listTargetReports
+      tags: [moderation]
+      summary: Every report on one target
+      description: Newest first, in any status, for a case's report breakdown and history. Moderator role and step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationReportPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/audit:
+    get:
+      operationId: listAuditEvents
+      tags: [audit]
+      summary: Audit trail
+      description: >-
+        Privileged actions from the append-only audit log, newest first,
+        optionally for one action or one subject. Admin role and step-up MFA
+        required.
+      parameters:
+        - name: action
+          in: query
+          required: false
+          description: Only this action, for example `report.decided`.
+          schema:
+            type: string
+            pattern: "^[a-z][a-z0-9_.]{2,63}$"
+        - name: subject_id
+          in: query
+          required: false
+          description: Only events about this subject.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of audit events.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditEventPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - seq: 42
+                        id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                        occurred_at: "2026-12-09T21:00:00Z"
+                        actor_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        action: report.decided
+                        subject_type: report
+                        subject_id: 3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d
+                        details: { status: action_taken }
+                        hash: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /notifications:
     get:
       operationId: listNotifications
@@ -1471,6 +1659,7 @@ components:
       schema:
         type: string
         minLength: 1
+        pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
         maxLength: 100
     ConversationId:
       name: conversation_id
@@ -1734,6 +1923,7 @@ components:
         reason:
           type: string
           minLength: 1
+          pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
           maxLength: 80
         sub_reason:
           type: string
@@ -1889,6 +2079,7 @@ components:
         body:
           type: string
           minLength: 1
+          pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
           maxLength: 1000
 
     ReportPage:
@@ -1936,6 +2127,96 @@ components:
           type: string
           maxLength: 500
 
+    ModerationStats:
+      type: object
+      required: [open, breaching_sla, sla_minutes, received_24h, decided_24h, median_minutes_to_decision_24h, open_by_reason, hourly]
+      properties:
+        open:
+          type: integer
+          minimum: 0
+        breaching_sla:
+          type: integer
+          minimum: 0
+          description: Open reports older than the review target.
+        sla_minutes:
+          type: integer
+          description: The review target, from first report to decision.
+        received_24h:
+          type: integer
+          minimum: 0
+        decided_24h:
+          type: integer
+          minimum: 0
+        median_minutes_to_decision_24h:
+          type: [integer, "null"]
+          description: Over reports decided in the last 24 hours; null when none were.
+        open_by_reason:
+          type: array
+          items:
+            type: object
+            required: [reason, count]
+            properties:
+              reason:
+                type: string
+              count:
+                type: integer
+        hourly:
+          type: array
+          description: The last 24 hours, oldest first, one entry per hour.
+          items:
+            type: object
+            required: [hour, received, decided]
+            properties:
+              hour:
+                type: string
+                format: date-time
+              received:
+                type: integer
+              decided:
+                type: integer
+
+    AuditEvent:
+      type: object
+      required: [seq, id, occurred_at, actor_id, action, subject_type, subject_id, details, hash]
+      properties:
+        seq:
+          type: integer
+          format: int64
+        id:
+          type: string
+          format: uuid
+        occurred_at:
+          type: string
+          format: date-time
+        actor_id:
+          type: [string, "null"]
+          format: uuid
+          description: Null for system actions.
+        action:
+          type: string
+        subject_type:
+          type: string
+        subject_id:
+          type: string
+          format: uuid
+        details:
+          type: object
+          additionalProperties: true
+        hash:
+          type: string
+          description: Hex SHA-256 of this row in the hash chain.
+
+    AuditEventPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        next_cursor:
+          type: [string, "null"]
+
     CreateCommentRequest:
       type: object
       additionalProperties: false
@@ -1944,6 +2225,7 @@ components:
         body:
           type: string
           minLength: 1
+          pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
           maxLength: 2000
 
     Comment:

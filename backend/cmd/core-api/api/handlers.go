@@ -8,6 +8,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
+	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
@@ -31,6 +32,12 @@ type Services struct {
 	Search        search.Service
 	Payments      payments.Service
 	Integrations  integrations.Service
+	Audit         AuditTrail
+}
+
+// AuditTrail reads the audit log (audit.Trail).
+type AuditTrail interface {
+	List(ctx context.Context, f audit.Filter, after *httpx.Cursor, limit int) (httpx.Page[audit.Event], error)
 }
 
 // Handlers implements StrictServerInterface.

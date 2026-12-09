@@ -32,6 +32,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
+	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
@@ -204,6 +205,7 @@ func run(m *testing.M) int {
 			Messages:      messages.New(pool, people, soc),
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),
+			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Search:        finder,
 		},
 		Verifier:    verifier,
