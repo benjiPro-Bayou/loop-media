@@ -411,7 +411,7 @@ export const kit = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
-  iconBtn: { minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center" },
+  iconBtn: { minWidth: 40, minHeight: 40, flexShrink: 0, alignItems: "center", justifyContent: "center" },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 8, minHeight: 52 },
   headerSide: { width: 96, flexDirection: "row", alignItems: "center" },
   headerCenter: { flex: 1, alignItems: "center" },
@@ -450,5 +450,5 @@ const styles = StyleSheet.create({
   emptyTitle: { fontFamily: font.uiBold, fontSize: 15, color: color.text, textAlign: "center" },
   emptyDetail: { fontFamily: font.ui, fontSize: 13, color: color.muted, textAlign: "center", lineHeight: 18, maxWidth: 300 },
   search: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: color.surface3, borderRadius: radius.sm, paddingLeft: 12, paddingRight: 2, minHeight: 44, flex: 1 },
-  searchInput: { flex: 1, fontFamily: font.ui, fontSize: 14, color: color.text, paddingVertical: 8 },
+  searchInput: { flex: 1, minWidth: 0, fontFamily: font.ui, fontSize: 14, color: color.text, paddingVertical: 8 },
 });
