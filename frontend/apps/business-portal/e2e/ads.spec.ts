@@ -68,13 +68,13 @@ test("ads ops registers and verifies an advertiser, then a campaign goes from re
   await go(page, "/campaigns");
   await page.getByRole("button", { name: "New campaign" }).click();
   const form = page.getByRole("form", { name: "New campaign" });
-  await form.getByLabel("Advertiser").selectOption({ label: advertiser });
-  await form.getByLabel("Campaign name").fill(campaign);
+  await form.getByLabel("Advertiser", { exact: true }).selectOption({ label: advertiser });
+  await form.getByLabel("Campaign name", { exact: true }).fill(campaign);
   await form.getByLabel(/^Video ID/).fill(video);
   await form.getByLabel(/^Landing page/).fill("https://northwind.example/winter");
   await form.getByLabel(/^Countries/).fill("us, ca");
-  await form.getByLabel("Budget").fill("2500");
-  await form.getByLabel("Ends").fill("2030-01-31");
+  await form.getByLabel("Budget", { exact: true }).fill("2500");
+  await form.getByLabel("Ends", { exact: true }).fill("2030-01-31");
   await form.getByRole("button", { name: "Submit for review" }).click();
   await expect(page.getByText(`${campaign} submitted for creative review.`)).toBeVisible();
 
