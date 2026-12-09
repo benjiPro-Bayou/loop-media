@@ -25,11 +25,13 @@ const BasePath = "/v1"
 
 // RouterDeps wires the router.
 type RouterDeps struct {
-	Services    Services
-	Verifier    authz.Verifier
-	Idempotency httpx.IdempotencyStore
-	RateLimiter httpx.RateLimiter
-	CORS        httpx.CORS
+	Services Services
+	// MediaBaseURL is the public base URL of the media bucket (ADR 0015).
+	MediaBaseURL string
+	Verifier     authz.Verifier
+	Idempotency  httpx.IdempotencyStore
+	RateLimiter  httpx.RateLimiter
+	CORS         httpx.CORS
 	// Docs says who may read Swagger UI (/docs/) and the versioned
 	// OpenAPI file (/openapi/v1.json).
 	Docs apidocs.Policy
@@ -73,7 +75,7 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 		return nil, err
 	}
 
-	strict := NewStrictHandlerWithOptions(&Handlers{S: d.Services}, nil, StrictHTTPServerOptions{
+	strict := NewStrictHandlerWithOptions(&Handlers{S: d.Services, MediaBaseURL: strings.TrimRight(d.MediaBaseURL, "/")}, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			httpx.WriteProblem(w, r, httpx.Validation(err.Error()))
 		},

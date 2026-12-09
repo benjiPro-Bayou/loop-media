@@ -1,0 +1,208 @@
+package media
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"mime"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
+
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+)
+
+// Subjects the worker consumes.
+var Subjects = []string{events.SubjectVideoUploaded, events.SubjectVideoRemoved}
+
+// Store is the object storage the worker needs.
+type Store interface {
+	FGet(ctx context.Context, bucket, key, path string) error
+	FPut(ctx context.Context, bucket, key, path, contentType string) error
+	Move(ctx context.Context, srcBucket, srcKey, dstBucket, dstKey string) error
+	RemovePrefix(ctx context.Context, bucket, prefix string) error
+}
+
+// Transcoder probes and transcodes a local file.
+type Transcoder interface {
+	Probe(ctx context.Context, path string) (Probe, error)
+	Transcode(ctx context.Context, src string, p Probe, dir string) (Output, error)
+}
+
+// Publisher sends a result to JetStream with a fixed message ID.
+type Publisher func(ctx context.Context, subject string, id uuid.UUID, payload any) error
+
+// JetStreamPublisher publishes to the LOOP stream as loop.<subject>.
+func JetStreamPublisher(js jetstream.JetStream) Publisher {
+	return func(ctx context.Context, subject string, id uuid.UUID, payload any) error {
+		body, err := json.Marshal(payload)
+		if err != nil {
+			return err
+		}
+		msg := &nats.Msg{Subject: events.SubjectPrefix + subject, Data: body, Header: nats.Header{}}
+		msg.Header.Set(jetstream.MsgIDHeader, id.String())
+		_, err = js.PublishMsg(ctx, msg)
+		return err
+	}
+}
+
+// Buckets the worker reads and writes.
+type Buckets struct {
+	Quarantine string // uploads land here, unscanned
+	Media      string // HLS and thumbnails, served read-only to clients
+	Originals  string // clean originals, kept for re-transcoding
+	Restricted string // infected files, for investigation only
+}
+
+// Worker handles video.uploaded (scan, transcode, report) and
+// video.removed (delete the served files).
+type Worker struct {
+	Store      Store
+	Scanner    Scanner
+	Transcoder Transcoder
+	Publish    Publisher
+	Buckets    Buckets
+	WorkDir    string        // scratch space; each job uses its own folder
+	JobTimeout time.Duration // default 30 minutes
+}
+
+type uploaded struct {
+	VideoID     uuid.UUID `json:"video_id"`
+	ObjectKey   string    `json:"object_key"`
+	ContentType string    `json:"content_type"`
+	MediaToken  string    `json:"media_token"`
+}
+
+var token = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// Handle is the events.Handler for the worker's consumer. A returned
+// error is retried; a bad file is reported as media.rejected, not retried.
+func (w *Worker) Handle(ctx context.Context, _ uuid.UUID, subject string, body []byte) error {
+	var e uploaded
+	if err := json.Unmarshal(body, &e); err != nil || e.VideoID == uuid.Nil {
+		return nil // malformed: skip
+	}
+	switch subject {
+	case events.SubjectVideoUploaded:
+		if !token.MatchString(e.MediaToken) || e.ObjectKey != "videos/"+e.VideoID.String()+"/original" {
+			slog.Error("video.uploaded without a valid media token or key; skipped", "video_id", e.VideoID)
+			return nil
+		}
+		return w.process(ctx, e)
+	case events.SubjectVideoRemoved:
+		// Takes the served files down; the original stays for appeals.
+		return w.Store.RemovePrefix(ctx, w.Buckets.Media, "videos/"+e.VideoID.String()+"/")
+	}
+	return nil
+}
+
+func (w *Worker) process(ctx context.Context, e uploaded) error {
+	timeout := w.JobTimeout
+	if timeout <= 0 {
+		timeout = 30 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	dir, err := os.MkdirTemp(w.WorkDir, "job-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	log := slog.With("video_id", e.VideoID)
+
+	src := filepath.Join(dir, "original")
+	switch err := w.Store.FGet(ctx, w.Buckets.Quarantine, e.ObjectKey, src); {
+	case errors.Is(err, storage.ErrNotFound):
+		// Already handled: the original left quarantine after a scan, so a
+		// redelivery only needs the result sent again (de-duplicated).
+		log.Info("original no longer in quarantine; nothing to do")
+		return nil
+	case err != nil:
+		return fmt.Errorf("download: %w", err)
+	}
+
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	verdict, err := w.Scanner.Scan(ctx, f)
+	f.Close()
+	if err != nil {
+		return fmt.Errorf("scan: %w", err)
+	}
+	if verdict.Infected {
+		log.Warn("upload infected; moved to restricted storage", "signature", verdict.Signature)
+		if err := w.Publish(ctx, events.SubjectMediaRejected, events.ResultID(e.VideoID, events.SubjectMediaRejected),
+			events.MediaRejected{VideoID: e.VideoID, Reason: events.RejectInfected}); err != nil {
+			return err
+		}
+		return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
+	}
+
+	probe, err := w.Transcoder.Probe(ctx, src)
+	var out Output
+	if err == nil {
+		out, err = w.Transcoder.Transcode(ctx, src, probe, filepath.Join(dir, "hls"))
+	}
+	if errors.Is(err, ErrUnreadable) {
+		log.Info("upload is not a readable video", "err", err)
+		if err := w.Publish(ctx, events.SubjectMediaRejected, events.ResultID(e.VideoID, events.SubjectMediaRejected),
+			events.MediaRejected{VideoID: e.VideoID, Reason: events.RejectUnreadable}); err != nil {
+			return err
+		}
+		return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
+	}
+	if err != nil {
+		return fmt.Errorf("transcode: %w", err)
+	}
+
+	prefix := "videos/" + e.VideoID.String() + "/" + e.MediaToken
+	if err := w.upload(ctx, filepath.Join(dir, "hls"), prefix); err != nil {
+		return fmt.Errorf("upload renditions: %w", err)
+	}
+	if err := w.Publish(ctx, events.SubjectMediaTranscoded, events.ResultID(e.VideoID, events.SubjectMediaTranscoded),
+		events.MediaTranscoded{VideoID: e.VideoID, Prefix: prefix, DurationMS: probe.DurationMS, Width: out.Width, Height: out.Height}); err != nil {
+		return err
+	}
+	log.Info("video transcoded", "renditions", len(out.Renditions), "duration_ms", probe.DurationMS)
+	// Last: the original leaves quarantine only once the result is sent.
+	return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Originals, e.ObjectKey)
+}
+
+// upload copies every file under dir to bucket/prefix/<relative path>.
+func (w *Worker) upload(ctx context.Context, dir, prefix string) error {
+	return filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		return w.Store.FPut(ctx, w.Buckets.Media, prefix+"/"+filepath.ToSlash(rel), p, contentType(p))
+	})
+}
+
+func contentType(p string) string {
+	switch strings.ToLower(filepath.Ext(p)) {
+	case ".m3u8":
+		return "application/vnd.apple.mpegurl"
+	case ".ts":
+		return "video/mp2t"
+	case ".jpg":
+		return "image/jpeg"
+	}
+	if t := mime.TypeByExtension(filepath.Ext(p)); t != "" {
+		return t
+	}
+	return "application/octet-stream"
+}

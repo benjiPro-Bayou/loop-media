@@ -34,13 +34,32 @@ type Services struct {
 }
 
 // Handlers implements StrictServerInterface.
-type Handlers struct{ S Services }
+type Handlers struct {
+	S Services
+	// MediaBaseURL is the public URL of the media bucket, without a
+	// trailing slash, e.g. https://loop.example/media.
+	MediaBaseURL string
+}
 
 var _ StrictServerInterface = (*Handlers)(nil)
 
-func videoOut(v content.Video) Video {
-	return Video{Id: v.ID, CreatorId: v.CreatorID, State: VideoState(v.State), Caption: v.Caption,
+func (h *Handlers) videoOut(v content.Video) Video {
+	out := Video{Id: v.ID, CreatorId: v.CreatorID, State: VideoState(v.State), Caption: v.Caption,
 		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt}
+	// Files are served only while the video is published.
+	if v.Media != nil && v.State == content.StatePublished && h.MediaBaseURL != "" {
+		base := h.MediaBaseURL + "/" + v.Media.Prefix + "/"
+		p := Playback{HlsUrl: base + "master.m3u8", ThumbnailUrl: base + "thumb.jpg", DurationMs: v.Media.DurationMS}
+		if v.Media.Width > 0 && v.Media.Height > 0 {
+			p.Width, p.Height = &v.Media.Width, &v.Media.Height
+		}
+		out.Playback = &p
+	}
+	if v.RejectReason != "" {
+		r := VideoRejectReason(v.RejectReason)
+		out.RejectReason = &r
+	}
+	return out
 }
 
 func payoutOut(p payments.Payout) Payout {
@@ -78,7 +97,7 @@ func (h *Handlers) GetVideo(ctx context.Context, req GetVideoRequestObject) (Get
 	if err != nil {
 		return nil, err
 	}
-	return GetVideo200JSONResponse(videoOut(v)), nil
+	return GetVideo200JSONResponse(h.videoOut(v)), nil
 }
 
 func (h *Handlers) CompleteVideoUpload(ctx context.Context, req CompleteVideoUploadRequestObject) (CompleteVideoUploadResponseObject, error) {
@@ -86,7 +105,7 @@ func (h *Handlers) CompleteVideoUpload(ctx context.Context, req CompleteVideoUpl
 	if err != nil {
 		return nil, err
 	}
-	return CompleteVideoUpload202JSONResponse(videoOut(v)), nil
+	return CompleteVideoUpload202JSONResponse(h.videoOut(v)), nil
 }
 
 func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFeedResponseObject, error) {
@@ -100,7 +119,7 @@ func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFe
 	}
 	items := make([]Video, len(page.Items))
 	for i, v := range page.Items {
-		items[i] = videoOut(v)
+		items[i] = h.videoOut(v)
 	}
 	return GetFeed200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }

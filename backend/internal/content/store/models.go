@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type ContentVideoState string
@@ -59,14 +60,20 @@ func (ns NullContentVideoState) Value() (driver.Value, error) {
 }
 
 type ContentVideo struct {
-	ID          uuid.UUID
-	CreatorID   uuid.UUID
-	State       ContentVideoState
-	Caption     string
-	ContentType string
-	SizeBytes   int64
-	ObjectKey   string
-	CreatedAt   time.Time
-	UploadedAt  *time.Time
-	PublishedAt *time.Time
+	ID           uuid.UUID
+	CreatorID    uuid.UUID
+	State        ContentVideoState
+	Caption      string
+	ContentType  string
+	SizeBytes    int64
+	ObjectKey    string
+	CreatedAt    time.Time
+	UploadedAt   *time.Time
+	PublishedAt  *time.Time
+	MediaToken   string
+	MediaPrefix  *string
+	DurationMs   pgtype.Int4
+	Width        pgtype.Int4
+	Height       pgtype.Int4
+	RejectReason *string
 }

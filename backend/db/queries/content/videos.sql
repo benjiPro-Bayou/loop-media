@@ -47,3 +47,17 @@ LIMIT sqlc.arg(row_limit);
 -- name: ListPublishedAfter :many
 -- Keyset walk over published videos, for "core-api search-reindex".
 SELECT * FROM content.videos WHERE state = 'published' AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);
+
+-- name: MarkTranscoded :one
+-- The media pipeline finished. Only an uploaded video moves on, so a
+-- redelivered result (or one for a removed video) changes nothing.
+UPDATE content.videos
+SET state = 'published', published_at = sqlc.arg(published_at), media_prefix = sqlc.arg(media_prefix),
+    duration_ms = sqlc.arg(duration_ms), width = sqlc.arg(width), height = sqlc.arg(height)
+WHERE id = sqlc.arg(id) AND state = 'uploaded'
+RETURNING *;
+
+-- name: MarkRejected :one
+UPDATE content.videos SET state = 'rejected', reject_reason = sqlc.arg(reason)
+WHERE id = sqlc.arg(id) AND state = 'uploaded'
+RETURNING *;

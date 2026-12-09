@@ -26,7 +26,43 @@ const (
 	SubjectUserCreated     = "user.created"
 	SubjectVideoPublished  = "video.published"
 	SubjectVideoRemoved    = "video.removed"
+	SubjectVideoRejected   = "video.rejected"
 )
+
+// Subjects published by media-worker straight to JetStream (it has no
+// database, so no outbox); core-api consumes them (ADR 0015).
+const (
+	SubjectMediaTranscoded = "media.transcoded"
+	SubjectMediaRejected   = "media.rejected"
+)
+
+// MediaTranscoded is the media.transcoded payload: the HLS renditions and
+// thumbnail are under Prefix in the media bucket.
+type MediaTranscoded struct {
+	VideoID    uuid.UUID `json:"video_id"`
+	Prefix     string    `json:"prefix"`
+	DurationMS int32     `json:"duration_ms"`
+	Width      int32     `json:"width"`
+	Height     int32     `json:"height"`
+}
+
+// Reasons a media.rejected carries.
+const (
+	RejectInfected   = "infected"   // the scanner found malware
+	RejectUnreadable = "unreadable" // not a video FFmpeg can decode
+)
+
+// MediaRejected is the media.rejected payload.
+type MediaRejected struct {
+	VideoID uuid.UUID `json:"video_id"`
+	Reason  string    `json:"reason"`
+}
+
+// ResultID is the Nats-Msg-Id of a media result, the same on every retry
+// for one video and outcome, so JetStream stores a retried result once.
+func ResultID(videoID uuid.UUID, subject string) uuid.UUID {
+	return uuid.NewSHA1(videoID, []byte(subject))
+}
 
 // Event is one outbox row. Payloads carry IDs and the fields consumers
 // need, never full PII.

@@ -20,14 +20,15 @@ import (
 
 // Kinds of notification.
 const (
-	KindFollow        = "follow"
-	KindLike          = "like"
-	KindComment       = "comment"
-	KindReportDecided = "report_decided"
+	KindFollow         = "follow"
+	KindLike           = "like"
+	KindComment        = "comment"
+	KindReportDecided  = "report_decided"
+	KindUploadRejected = "upload_rejected"
 )
 
 // Subjects are the events the consumer subscribes to.
-var Subjects = []string{events.SubjectUserFollowed, events.SubjectVideoLiked, events.SubjectCommentCreated, events.SubjectReportDecided}
+var Subjects = []string{events.SubjectUserFollowed, events.SubjectVideoLiked, events.SubjectCommentCreated, events.SubjectReportDecided, events.SubjectVideoRejected}
 
 // Notification is one item in a user's activity.
 type Notification struct {
@@ -37,7 +38,7 @@ type Notification struct {
 	VideoID   *uuid.UUID
 	CommentID *uuid.UUID
 	ReportID  *uuid.UUID
-	Status    string // report outcome for report_decided
+	Status    string // report outcome for report_decided; reason for upload_rejected
 	CreatedAt time.Time
 	Read      bool
 }
@@ -72,6 +73,7 @@ type payload struct {
 	ReportID   uuid.UUID `json:"report_id"`
 	ReporterID uuid.UUID `json:"reporter_id"`
 	Status     string    `json:"status"`
+	Reason     string    `json:"reason"`
 }
 
 func ref(id uuid.UUID) uuid.NullUUID { return uuid.NullUUID{UUID: id, Valid: id != uuid.Nil} }
@@ -91,6 +93,8 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 		n.UserID, n.Kind, n.ActorID, n.VideoID, n.CommentID = p.CreatorID, KindComment, ref(p.AuthorID), ref(p.VideoID), ref(p.CommentID)
 	case events.SubjectReportDecided:
 		n.UserID, n.Kind, n.ReportID, n.Status = p.ReporterID, KindReportDecided, ref(p.ReportID), p.Status
+	case events.SubjectVideoRejected:
+		n.UserID, n.Kind, n.VideoID, n.Status = p.CreatorID, KindUploadRejected, ref(p.VideoID), p.Reason
 	default:
 		return nil
 	}

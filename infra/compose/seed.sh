@@ -13,9 +13,9 @@
 #   - earnings credited to each creator in the double-entry ledger
 #   - payouts (some pending approval, some approved) and 3 sandbox
 #     connectors, through the payments and integrations services
-# Needs curl and jq. If ffmpeg is installed the videos are real 4-second
-# clips; otherwise they are small placeholder files (playback arrives with
-# the media pipeline).
+# Needs curl and jq. If ffmpeg is installed each video is its own 4-second
+# clip; otherwise every video is the 2-second test clip. media-worker
+# transcodes them, so they play in the apps.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 COMPOSE=(docker compose -f "${COMPOSE_FILE_PATH:-compose.dev.yml}")
@@ -57,7 +57,7 @@ clip() { # n -> file
     ffmpeg -loglevel error -f lavfi -i "color=c=0x1a1917:s=720x1280:d=4,hue=h=${hues[$(($1 % 6))]}" \
       -f lavfi -i "sine=frequency=$((220 + $1 * 40)):duration=4" -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac "$f"
   else
-    head -c $((16384 + $1 * 512)) /dev/urandom >"$f"
+    cp backend/internal/media/testdata/clip.mp4 "$f" # a real 2-second clip
   fi
   echo "$f"
 }
@@ -89,9 +89,18 @@ for entry in "${captions[@]}"; do
   videos+=("$vid|$u")
   i=$((i + 1))
 done
-# Stands in for moderation and transcoding (sprint S7), as dev-publish.sh does.
-for v in "${videos[@]}"; do bash infra/compose/dev-publish.sh "${v%%|*}" >/dev/null; done
-say "   ${#videos[@]} videos published"
+# media-worker scans and transcodes each upload; core-api then publishes it.
+for v in "${videos[@]}"; do
+  vid=${v%%|*}; owner=${v#*|}; state=""
+  for _ in $(seq 1 120); do
+    state=$(curl -sf -H "Authorization: Bearer ${token[$owner]}" "$BASE/v1/videos/$vid" | jq -r .state) || state=""
+    [ "$state" = published ] && break
+    [ "$state" = rejected ] && die "video $vid was rejected by the media pipeline"
+    sleep 2
+  done
+  [ "$state" = published ] || die "video $vid not published after 4 minutes (state: $state); is media-worker running?"
+done
+say "   ${#videos[@]} videos transcoded and published"
 
 say "3/5 comments"
 lines=("This is so good" "Saving this for later" "How long did this take?" "The colours here!" "Okay I need to try this"

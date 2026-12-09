@@ -65,7 +65,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - { key: app.kubernetes.io/name, operator: In, values: [core-api, migrate] }
+      - { key: app.kubernetes.io/name, operator: In, values: [core-api, migrate, media-worker] }
   policyTypes: [Egress]
   egress:
     - to:

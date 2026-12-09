@@ -42,6 +42,18 @@ type Video struct {
 	Caption     string
 	CreatedAt   time.Time
 	PublishedAt *time.Time
+	// Media is set once the media pipeline has transcoded the video.
+	Media *Media
+	// RejectReason says why the pipeline refused it (state rejected).
+	RejectReason string
+}
+
+// Media locates a transcoded video in the media bucket.
+type Media struct {
+	Prefix     string // folder holding master.m3u8 and thumb.jpg
+	DurationMS int32
+	Width      int32
+	Height     int32
 }
 
 // UploadTicket is returned when an upload starts.
@@ -98,8 +110,15 @@ type service struct {
 }
 
 func toVideo(v store.ContentVideo) Video {
-	return Video{ID: v.ID, CreatorID: v.CreatorID, State: State(v.State), Caption: v.Caption,
+	out := Video{ID: v.ID, CreatorID: v.CreatorID, State: State(v.State), Caption: v.Caption,
 		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt}
+	if v.MediaPrefix != nil {
+		out.Media = &Media{Prefix: *v.MediaPrefix, DurationMS: v.DurationMs.Int32, Width: v.Width.Int32, Height: v.Height.Int32}
+	}
+	if v.RejectReason != nil {
+		out.RejectReason = *v.RejectReason
+	}
+	return out
 }
 
 func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket, error) {
@@ -170,6 +189,7 @@ func (s *service) CompleteUpload(ctx context.Context, id uuid.UUID) (Video, erro
 		}
 		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoUploaded, Payload: map[string]any{
 			"video_id": v.ID, "creator_id": v.CreatorID, "object_key": v.ObjectKey, "content_type": v.ContentType,
+			"media_token": v.MediaToken,
 		}}); err != nil {
 			return err
 		}

@@ -53,6 +53,10 @@ once dev-users    creator="$(gen)" staff="$(gen)" finance="$(gen)" admin="$(gen)
 # A second finance user, so payouts can be approved by someone other than
 # the requester (maker-checker). Separate path so existing stacks get it.
 once dev-users-approver finance_approver="$(gen)"
+# media-worker (ADR 0015): its own NATS and MinIO logins, in separate paths
+# so existing stacks get them.
+once nats-media-worker  password="$(gen)"
+once minio-media-worker secret_key="$(gen)"
 
 if ! vault auth list | grep -q '^approle/'; then
   vault auth enable approle >/dev/null
