@@ -9,6 +9,7 @@ import { Group, Row } from "../../components/kit";
 import { Button, Icon, Notice, Screen } from "../../components/ui";
 import { useApi } from "../../lib/api";
 import { setCreation, useCreation } from "../../lib/creation";
+import { mock, mockUpload } from "../../lib/mock";
 import { usePref } from "../../lib/prefs";
 import { color, font, radius } from "../../lib/theme";
 
@@ -105,7 +106,8 @@ export default function Post() {
           body: { content_type: video.type as ContentType, size_bytes: body.size, ...(caption.trim() ? { caption: caption.trim() } : {}) },
         }),
       );
-      await putWithProgress(ticket.upload_url, body, ticket.required_headers, (pct) => setPhase({ kind: "uploading", pct }));
+      const onPct = (pct: number) => setPhase({ kind: "uploading", pct });
+      await (mock ? mockUpload(onPct) : putWithProgress(ticket.upload_url, body, ticket.required_headers, onPct));
       unwrap(await api.POST("/videos/{video_id}/complete", { params: { path: { video_id: ticket.video_id } } }));
       setPhase({ kind: "done" });
       setCreation({ uri: null });

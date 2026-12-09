@@ -12,6 +12,7 @@ import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { mock } from "./mock";
 import { useServer } from "./server";
 
 // Finishes the sign-in popup on web; no effect on native.
@@ -48,6 +49,28 @@ interface AuthState {
 const Ctx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  return mock ? <MockAuthProvider>{children}</MockAuthProvider> : <OidcAuthProvider>{children}</OidcAuthProvider>;
+}
+
+// Offline demo builds: every sign-in button signs in the demo account at
+// once, with no Keycloak. The session lasts until the app is closed.
+function MockAuthProvider({ children }: { children: ReactNode }) {
+  const [signedIn, setSignedIn] = useState(false);
+  const value = useMemo<AuthState>(
+    () => ({
+      ready: true,
+      signedIn,
+      signIn: async () => setSignedIn(true),
+      signOut: async () => setSignedIn(false),
+      accessToken: async () => (signedIn ? "demo" : undefined),
+      error: null,
+    }),
+    [signedIn],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+function OidcAuthProvider({ children }: { children: ReactNode }) {
   const { server } = useServer();
   const config = server;
   const discovery = useAutoDiscovery(server.oidcIssuer);

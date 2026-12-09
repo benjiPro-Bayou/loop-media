@@ -12,6 +12,7 @@ import { OptionsSheet, ReportSheet, ShareSheet, type VideoRef } from "../../comp
 import { useApi } from "../../lib/api";
 import { useEngagement } from "../../lib/engagement";
 import { creatorLabel, timeAgo } from "../../lib/format";
+import { mockTint } from "../../lib/mock";
 import { color, font } from "../../lib/theme";
 
 // Screen 04 Feed: full-screen vertical paging with cursor pagination, the
@@ -147,7 +148,7 @@ function Slide({ video, height, onComments, onShare, onLongPress }: { video: Vid
   const following = eng.has("follow", video.creator_id);
   const long = video.caption.length > 90;
   return (
-    <Pressable style={[styles.slide, { height }]} onLongPress={onLongPress} delayLongPress={350} accessibilityLabel={`Video by ${name}`} accessibilityHint="Long press for more options">
+    <Pressable style={[styles.slide, { height }, mockTint(video.id) ? { backgroundColor: mockTint(video.id) } : null]} onLongPress={onLongPress} delayLongPress={350} accessibilityLabel={`Video by ${name}`} accessibilityHint="Long press for more options">
       <Text style={styles.placeholder}>VERTICAL VIDEO 9:16</Text>
       <View style={styles.rail}>
         <View style={{ marginBottom: 6 }}>

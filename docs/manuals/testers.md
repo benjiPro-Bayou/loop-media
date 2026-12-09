@@ -18,6 +18,17 @@ The test build is named **Loop (test)**, is signed with a development key,
 and is allowed to use plain HTTP on the local network. It is for internal
 testing only; never publish it.
 
+### Offline demo APK (no server)
+
+The same run also produces **loop-demo-apk** (`loop-demo-<commit>.apk`). It
+installs as **Loop (demo)**, next to the test build, and needs no Loop
+server, no Keycloak and no network: every API call is answered from sample
+data bundled in the app (`src/lib/mock.ts`), and any sign-in button signs
+you in as `@loop.tester`. Comments and uploads you make stay in memory until
+the app is closed. Use it to review the UI; use the test build for anything
+that must reach a real server. Screens marked PREVIEW show sample content in
+both builds.
+
 ## 2. Install it
 
 On the Android phone (Android 8 or later): copy the APK over, open it, and

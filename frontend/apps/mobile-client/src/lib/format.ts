@@ -1,8 +1,9 @@
 // Small display helpers shared by the mobile screens.
+import { mockHandle } from "./mock";
 
 /** Short label for a creator until profiles are in the API (S6). */
 export function creatorLabel(id: string): string {
-  return `creator-${id.slice(0, 6)}`;
+  return mockHandle(id) ?? `creator-${id.slice(0, 6)}`;
 }
 
 export function initials(name: string): string {
