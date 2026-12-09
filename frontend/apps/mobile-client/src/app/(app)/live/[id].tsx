@@ -46,7 +46,7 @@ export default function Live() {
             <Text style={styles.hostName}>kai.builds</Text>
             <Text style={styles.hostSub}>12.4K likes</Text>
           </View>
-          {!following ? <SmallButton label="Follow" tone="coral" onPress={() => eng.toggle("follow", "kai.builds", true)} style={{ minHeight: 30 }} /> : null}
+          {!following ? <SmallButton label="Follow" tone="coral" onPress={() => void eng.toggle("follow", "kai.builds", true)} style={{ minHeight: 30 }} /> : null}
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
           <View style={styles.viewers}>

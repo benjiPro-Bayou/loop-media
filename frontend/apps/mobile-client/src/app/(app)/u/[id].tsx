@@ -7,11 +7,12 @@ import { useEngagement } from "../../../lib/engagement";
 import { creatorLabel } from "../../../lib/format";
 import { creator, grid, preview } from "../../../lib/preview";
 import { color, font, radius } from "../../../lib/theme";
-import { useCreatorVideos } from "../../../lib/videos";
+import { compact, useCreatorVideos, useProfile } from "../../../lib/videos";
 
-// Screen 17 Creator profile. Videos come from the feed; name, counts, bio,
-// links and playlists arrive with the profiles API (S6). Test builds show
-// the design's sample creator for sample links (ids that are not UUIDs).
+// Screen 17 Creator profile. Name, counts and follow state come from
+// /users/{id}, videos from /users/{id}/videos. Bio, links and playlists
+// have no API yet. Test builds show the design's sample creator for sample
+// links (ids that are not UUIDs).
 const UUID = /^[0-9a-f-]{36}$/i;
 
 export default function CreatorProfile() {
@@ -20,10 +21,11 @@ export default function CreatorProfile() {
   const real = UUID.test(id ?? "");
   const sample = !real && preview;
   const { videos, loading } = useCreatorVideos(real ? id : undefined);
-  const name = sample ? creator.name : creatorLabel(id ?? "");
-  const handle = sample ? creator.handle : creatorLabel(id ?? "");
+  const { profile, followers: liveFollowers } = useProfile(real ? id : undefined);
+  const name = sample ? creator.name : (profile?.display_name ?? creatorLabel(id ?? ""));
+  const handle = sample ? creator.handle : (profile?.handle ?? creatorLabel(id ?? ""));
   const following = eng.has("follow", id ?? "");
-  const followers = sample ? (creator.followers + (following ? 1 : 0)).toLocaleString("en-US") : "–";
+  const followers = sample ? (creator.followers + (following ? 1 : 0)).toLocaleString("en-US") : profile ? compact(liveFollowers) : "–";
   return (
     <Screen>
       <Header
@@ -31,7 +33,7 @@ export default function CreatorProfile() {
         right={
           <>
             <IconButton icon="notifications-none" label="Post notifications" />
-            <IconButton icon="more-horiz" label="More" onPress={() => router.push({ pathname: "/report", params: { creator: handle, reason: "Something else" } })} />
+            <IconButton icon="more-horiz" label="More" onPress={() => router.push({ pathname: "/report", params: { creator: handle, ...(real ? { creatorId: id } : {}), reason: "Something else" } })} />
           </>
         }
       />
@@ -40,11 +42,17 @@ export default function CreatorProfile() {
         name={name}
         handle={handle}
         verified={sample}
-        stats={sample ? { following: creator.following, followers, likes: creator.likes } : { following: "–", followers: "–", likes: "–" }}
+        stats={
+          sample
+            ? { following: creator.following, followers, likes: creator.likes }
+            : profile
+              ? { following: compact(profile.following_count), followers, likes: compact(profile.likes_count) }
+              : { following: "–", followers: "–", likes: "–" }
+        }
         bio={sample ? creator.bio : undefined}
         actions={
           <>
-            <SmallButton label={following ? "Following" : "Follow"} tone={following ? "surface" : "accent"} onPress={() => eng.toggle("follow", id ?? "")} style={{ minWidth: 110 }} />
+            <SmallButton label={following ? "Following" : "Follow"} tone={following ? "surface" : "accent"} onPress={() => void eng.toggle("follow", id ?? "")} style={{ minWidth: 110 }} />
             <SmallButton label="Message" onPress={() => router.push({ pathname: "/dm/[id]", params: { id: handle } })} style={{ minWidth: 110 }} />
             <SmallButton label="" a11yLabel="Suggested accounts" icon="expand-more" />
           </>

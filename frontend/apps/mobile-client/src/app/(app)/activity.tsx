@@ -44,7 +44,7 @@ export default function Activity() {
                     {n.t} <Text style={styles.time}>{n.time}</Text>
                   </Text>
                   {n.follow ? (
-                    <SmallButton label={followed ? "Friends" : "Follow back"} tone={followed ? "surface" : "accent"} onPress={() => eng.toggle("follow", n.n)} />
+                    <SmallButton label={followed ? "Friends" : "Follow back"} tone={followed ? "surface" : "accent"} onPress={() => void eng.toggle("follow", n.n)} />
                   ) : (
                     <Tile style={styles.thumb} a11y="Your video" onPress={() => router.push("/me")} />
                   )}

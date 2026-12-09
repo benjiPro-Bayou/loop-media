@@ -49,7 +49,7 @@ export default function Search() {
                   <Text style={styles.meta}>{creator.name} · 1.2M followers</Text>
                 </View>
               </Pressable>
-              <SmallButton label={following ? "Following" : "Follow"} tone={following ? "surface" : "accent"} onPress={() => eng.toggle("follow", creator.handle)} />
+              <SmallButton label={following ? "Following" : "Follow"} tone={following ? "surface" : "accent"} onPress={() => void eng.toggle("follow", creator.handle)} />
             </View>
           ) : null}
           {tab === "Sounds"

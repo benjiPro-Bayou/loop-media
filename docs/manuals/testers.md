@@ -68,13 +68,16 @@ of the first release. Tap **Log in** on the welcome screen to sign in;
 
 What works against the server today: sign-in and sign-up (email, through
 Keycloak), the feed, comments, upload and post, your own videos on **Me**,
-and the account and security pages (they open Keycloak's account console).
+likes, saves, follows and blocks, profile counts, reports and **My
+reports**, and the account and security pages (they open Keycloak's
+account console). Sign up from the app is on: it opens Keycloak's
+registration page.
 
 Screens whose server part is not built yet (search and trends, inbox and
-messages, activity, analytics, LIVE, sounds, reports, family pairing) show
+messages, activity, analytics, LIVE, sounds, family pairing) show
 the design's sample content in the test APK, marked with a **PREVIEW**
-label. Release builds show an empty state there instead. Likes, saves,
-follows and settings are kept on the phone until their APIs exist.
+label. Release builds show an empty state there instead. "Not interested"
+and settings are kept on the phone until their APIs exist.
 Recording uses the phone camera; editing tools, Go LIVE and phone sign-up
 say they are not available yet.
 

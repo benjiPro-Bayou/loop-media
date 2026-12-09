@@ -8,7 +8,7 @@ import { color, font } from "../../../lib/theme";
 
 // Screen R4 Report submitted.
 export default function ReportDone() {
-  const { creator } = useLocalSearchParams<{ creator?: string }>();
+  const { creator, creatorId } = useLocalSearchParams<{ creator?: string; creatorId?: string }>();
   const insets = useSafeAreaInsets();
   const who = creator ?? "this account";
   return (
@@ -28,7 +28,7 @@ export default function ReportDone() {
         <PreviewTag />
       </View>
       <Group style={{ marginBottom: 12 }}>
-        <Row icon="block" label={`Block ${who}`} onPress={() => { toggle("block", who, true); router.replace("/feed"); }} />
+        <Row icon="block" label={`Block ${who}`} onPress={() => { void toggle("block", creatorId ?? who, true); router.replace("/feed"); }} />
         <Row icon="visibility-off" label="See fewer videos like this" onPress={() => router.push("/settings/content")} />
         <Row icon="receipt-long" label="View my reports" onPress={() => router.push("/reports")} last />
       </Group>
