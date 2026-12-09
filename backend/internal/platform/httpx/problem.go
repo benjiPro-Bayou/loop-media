@@ -98,3 +98,9 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, err error) {
 	w.WriteHeader(out.Status)
 	_ = json.NewEncoder(w).Encode(out)
 }
+
+// IsStatus reports whether err is a Problem with the given HTTP status.
+func IsStatus(err error, status int) bool {
+	var p *Problem
+	return errors.As(err, &p) && p.Status == status
+}

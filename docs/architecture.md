@@ -33,9 +33,9 @@ flowchart LR
   C -->|presign, size check| S3
   C -.JWKS.-> K
   C -->|outbox relay, TLS| N[(NATS JetStream<br/>stream LOOP)]
-  N -->|consumer notifications| C
+  N -->|consumers notifications, search-indexer| C
+  C -->|index, query| OS[(OpenSearch<br/>users and videos)]
   V[Vault + agent] -.secret files.-> C & P & R & S3 & K & O
-  OS[(OpenSearch<br/>running, not used yet)]
 ```
 
 ## Modules in core-api
@@ -49,13 +49,14 @@ flowchart LR
 | moderation | `moderation` | Reports from users; moderator queue and decisions (ADR 0012) |
 | notifications | `notifications` | Activity (follows, likes, comments, report outcomes), filled from JetStream (ADR 0013) |
 | messages | `messages` | One-to-one direct messages (ADR 0013) |
+| search | (none; OpenSearch indexes) | People and video search, indexed from events (ADR 0014) |
 | payments | `payments` | Double-entry ledger; payout request and approval (maker-checker, step-up MFA, Idempotency-Key) |
 | integrations | `integrations` | Connector registry and draft versions; secrets only as Vault references |
 | audit | `audit` | Append-only, hash-chained log of staff actions (ADR 0008) |
 | platform | `platform` | Shared: outbox and its relay to NATS, idempotency keys, HTTP middleware, auth, config, secrets |
 
 Not built yet: identity (beyond Keycloak), admin (beyond connectors), help
-desk, search, push notifications and real-time delivery (the apps poll),
+desk, push notifications and real-time delivery (the apps poll),
 media processing (scan, transcode, playback), live.
 
 ## Main flows
