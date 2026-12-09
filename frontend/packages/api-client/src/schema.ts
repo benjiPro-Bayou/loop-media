@@ -733,6 +733,28 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             published_at?: string;
+            playback?: components["schemas"]["Playback"];
+            /**
+             * @description Why the media pipeline refused the upload (state rejected). Shown to the creator only.
+             * @enum {string}
+             */
+            reject_reason?: "infected" | "unreadable";
+        };
+        /** @description Where to stream a published video. Present once the media pipeline has transcoded it. */
+        Playback: {
+            /**
+             * Format: uri
+             * @description HLS master playlist (H.264/AAC renditions).
+             */
+            hls_url: string;
+            /** Format: uri */
+            thumbnail_url: string;
+            /** Format: int32 */
+            duration_ms: number;
+            /** Format: int32 */
+            width?: number;
+            /** Format: int32 */
+            height?: number;
         };
         VideoPage: {
             items: components["schemas"]["Video"][];
@@ -806,7 +828,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        NotificationKind: "follow" | "like" | "comment" | "report_decided";
+        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -822,7 +844,7 @@ export interface components {
             comment_id: string | null;
             /** Format: uuid */
             report_id: string | null;
-            /** @description For report_decided, the outcome (action_taken or no_violation); otherwise empty. */
+            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); otherwise empty. */
             status: string;
             read: boolean;
             /** Format: date-time */

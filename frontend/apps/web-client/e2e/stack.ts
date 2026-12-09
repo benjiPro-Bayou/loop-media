@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 
 const root = path.resolve(__dirname, "../../../..");
@@ -11,14 +12,24 @@ export function devPassword(user: "creator" | "staff" | "finance" | "finance-app
   return execFileSync("docker", [...compose, "exec", "-T", "vault-agent", "cat", `/secrets/keycloak-init/${file}`], { encoding: "utf8" }).trim();
 }
 
-/** Stand-in for the S7 moderation and transcoding pipeline (dev only). */
-export function publish(videoId: string): void {
-  execFileSync("bash", [path.join(root, "infra/compose/dev-publish.sh"), videoId], { cwd: root, stdio: "ignore" });
+/** Waits until media-worker has scanned and transcoded the video and core-api has published it. */
+export function publish(videoId: string, timeoutMs = 180_000): void {
+  if (!/^[0-9a-f-]{36}$/.test(videoId)) throw new Error(`not a video id: ${videoId}`);
+  const deadline = Date.now() + timeoutMs;
+  let state = "";
+  while (Date.now() < deadline) {
+    state = execFileSync("docker", [...compose, "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "loop", "-qtA",
+      "-c", `SELECT state FROM content.videos WHERE id = '${videoId}'`], { encoding: "utf8" }).trim();
+    if (state === "published") return;
+    if (state === "rejected") throw new Error(`video ${videoId} was rejected by the media pipeline`);
+    execFileSync("sleep", ["2"]);
+  }
+  throw new Error(`video ${videoId} not published in ${timeoutMs / 1000}s (state: ${state})`);
 }
 
-/** A few bytes with an .mp4 name: object storage only checks size and type. */
+/** A real 2-second H.264/AAC clip: the media pipeline rejects anything that is not a video. */
 export function fakeVideo(name = "loop-e2e.mp4") {
-  return { name, mimeType: "video/mp4", buffer: Buffer.from("loop end-to-end test video ".repeat(64)) };
+  return { name, mimeType: "video/mp4", buffer: readFileSync(path.join(root, "backend/internal/media/testdata/clip.mp4")) };
 }
 
 /** Dev only: clears a user's OTP device so a test can enrol a known one. */

@@ -160,7 +160,24 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, subjec
 			return
 		}
 		subject := m.Subject()[len(SubjectPrefix):]
-		if err := h(ctx, id, subject, m.Data()); err != nil {
+		// Long handlers (transcoding) keep the message theirs by telling
+		// JetStream they are still working, well inside AckWait.
+		done := make(chan struct{})
+		go func() {
+			t := time.NewTicker(10 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-t.C:
+					_ = m.InProgress()
+				}
+			}
+		}()
+		err = h(ctx, id, subject, m.Data())
+		close(done)
+		if err != nil {
 			slog.Error("event handler", "consumer", durable, "subject", subject, "id", id, "err", err)
 			_ = m.NakWithDelay(5 * time.Second)
 			return

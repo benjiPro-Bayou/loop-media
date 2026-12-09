@@ -37,7 +37,7 @@ func (h *Handlers) ListUserVideos(ctx context.Context, req ListUserVideosRequest
 	}
 	items := make([]Video, len(page.Items))
 	for i, v := range page.Items {
-		items[i] = videoOut(v)
+		items[i] = h.videoOut(v)
 	}
 	return ListUserVideos200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }

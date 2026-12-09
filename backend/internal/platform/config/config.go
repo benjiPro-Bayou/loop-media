@@ -41,6 +41,7 @@ type CoreAPI struct {
 	SearchUser      string // empty = no authentication (development only)
 	SearchPassFile  string
 	SearchCAFile    string
+	MediaBaseURL    string // public URL of the media bucket (ADR 0015); empty = no playback URLs
 	RateLimit       int
 	RateWindow      time.Duration
 	CORSOrigins     []string
@@ -85,6 +86,7 @@ func LoadCoreAPI() (CoreAPI, error) {
 		SearchUser:      os.Getenv("LOOP_SEARCH_USER"),
 		SearchPassFile:  os.Getenv("LOOP_SEARCH_PASSWORD_FILE"),
 		SearchCAFile:    os.Getenv("LOOP_SEARCH_CA_FILE"),
+		MediaBaseURL:    os.Getenv("LOOP_MEDIA_PUBLIC_URL"),
 		CORSOrigins:     splitList(os.Getenv("LOOP_CORS_ORIGINS")),
 	}
 	if c.RateLimit, err = strconv.Atoi(envOr("LOOP_RATE_LIMIT", "300")); err != nil || c.RateLimit < 1 {
@@ -124,4 +126,67 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// MediaWorker is media-worker's configuration (ADR 0015).
+type MediaWorker struct {
+	HealthAddr       string // /healthz, private network only
+	NATSURL          string
+	NATSUser         string
+	NATSPassFile     string
+	NATSCAFile       string
+	S3Endpoint       string
+	S3Secure         bool
+	S3Region         string
+	S3AccessKeyFile  string
+	S3SecretKeyFile  string
+	QuarantineBucket string
+	MediaBucket      string
+	OriginalsBucket  string
+	RestrictedBucket string
+	ClamdAddr        string
+	FFmpegPath       string
+	FFprobePath      string
+	WorkDir          string
+	JobTimeout       time.Duration
+}
+
+// LoadMediaWorker reads MediaWorker from the environment.
+func LoadMediaWorker() (MediaWorker, error) {
+	var errs []string
+	req := func(k string) string {
+		v := os.Getenv(k)
+		if v == "" {
+			errs = append(errs, k)
+		}
+		return v
+	}
+	c := MediaWorker{
+		HealthAddr:       envOr("LOOP_HEALTH_ADDR", ":8080"),
+		NATSURL:          req("LOOP_NATS_URL"),
+		NATSUser:         envOr("LOOP_NATS_USER", "media-worker"),
+		NATSPassFile:     req("LOOP_NATS_PASSWORD_FILE"),
+		NATSCAFile:       os.Getenv("LOOP_NATS_CA_FILE"),
+		S3Endpoint:       req("LOOP_S3_ENDPOINT"),
+		S3Secure:         envOr("LOOP_S3_SECURE", "true") == "true",
+		S3Region:         envOr("LOOP_S3_REGION", "us-east-1"),
+		S3AccessKeyFile:  req("LOOP_S3_ACCESS_KEY_FILE"),
+		S3SecretKeyFile:  req("LOOP_S3_SECRET_KEY_FILE"),
+		QuarantineBucket: envOr("LOOP_QUARANTINE_BUCKET", "quarantine"),
+		MediaBucket:      envOr("LOOP_MEDIA_BUCKET", "media"),
+		OriginalsBucket:  envOr("LOOP_ORIGINALS_BUCKET", "originals"),
+		RestrictedBucket: envOr("LOOP_RESTRICTED_BUCKET", "restricted"),
+		ClamdAddr:        req("LOOP_CLAMD_ADDR"),
+		FFmpegPath:       envOr("LOOP_FFMPEG", "ffmpeg"),
+		FFprobePath:      envOr("LOOP_FFPROBE", "ffprobe"),
+		WorkDir:          envOr("LOOP_WORK_DIR", os.TempDir()),
+	}
+	var err error
+	if c.JobTimeout, err = time.ParseDuration(envOr("LOOP_JOB_TIMEOUT", "30m")); err != nil || c.JobTimeout <= 0 {
+		errs = append(errs, "LOOP_JOB_TIMEOUT")
+	}
+	if len(errs) > 0 {
+		return c, fmt.Errorf("config: missing or invalid %v", errs)
+	}
+	return c, nil
 }

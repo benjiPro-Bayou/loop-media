@@ -96,6 +96,7 @@ spec:
             - { name: LOOP_SEARCH_USER, value: {{ .Values.platform.searchUser | quote }} }
             - { name: LOOP_SEARCH_PASSWORD_FILE, value: /vault/secrets/search-password }
             - { name: LOOP_SEARCH_CA_FILE, value: /vault/secrets/search-ca.crt }
+            - { name: LOOP_MEDIA_PUBLIC_URL, value: "https://{{ .Values.hosts.uploads }}/{{ .Values.platform.mediaBucket }}" }
             - { name: LOOP_RATE_LIMIT, value: {{ .Values.coreApi.rateLimit | quote }} }
             - { name: LOOP_STEPUP_MAX_AGE, value: {{ .Values.coreApi.stepUpMaxAge | quote }} }
             - { name: LOOP_CORS_ORIGINS, value: "https://{{ .Values.hosts.app }},https://{{ .Values.hosts.admin }},https://{{ .Values.hosts.finance }}" }

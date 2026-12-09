@@ -47,17 +47,41 @@ ct=$(curl -s -o /dev/null -w '%{content_type}' "$BASE/v1/users/me")
 [ "$(status "${auth[@]}" "$BASE/v1/admin/connectors")" = 403 ] || fail "creator reached an admin endpoint"
 pass "401 problem+json without a token, 403 for a missing role"
 
-# 4. Upload flow: core-api -> MinIO presigned PUT -> complete.
-file=$(mktemp); head -c 4096 /dev/urandom >"$file"
-up=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
-  -H 'Content-Type: application/json' -d '{"content_type":"video/mp4","size_bytes":4096,"caption":"smoke test"}' \
-  "$BASE/v1/videos/uploads") || fail "POST /v1/videos/uploads"
-vid=$(jq -r .video_id <<<"$up"); url=$(jq -r .upload_url <<<"$up")
-[ "$(status -X PUT -H 'Content-Type: video/mp4' --data-binary @"$file" "$url")" = 200 ] || fail "PUT to MinIO presigned URL"
-[ "$(status -X POST "${auth[@]}" "$BASE/v1/videos/$vid/complete")" = 202 ] || fail "complete upload"
-state=$(curl -sf "${auth[@]}" "$BASE/v1/videos/$vid" | jq -r .state)
-[ "$state" = uploaded ] || fail "video state $state"
-pass "upload: presigned PUT to MinIO, complete, video is uploaded"
+# 4. Upload flow: core-api -> MinIO presigned PUT -> complete -> media-worker
+#    (ClamAV scan, FFmpeg HLS) -> published, playable through the gateway.
+upload() { # file -> video id
+  local size up vid url
+  size=$(stat -c %s "$1")
+  up=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
+    -H 'Content-Type: application/json' -d "{\"content_type\":\"video/mp4\",\"size_bytes\":$size,\"caption\":\"smoke test\"}" \
+    "$BASE/v1/videos/uploads") || fail "POST /v1/videos/uploads"
+  vid=$(jq -r .video_id <<<"$up"); url=$(jq -r .upload_url <<<"$up")
+  [ "$(status -X PUT -H 'Content-Type: video/mp4' --data-binary @"$1" "$url")" = 200 ] || fail "PUT to MinIO presigned URL"
+  [ "$(status -X POST "${auth[@]}" "$BASE/v1/videos/$vid/complete")" = 202 ] || fail "complete upload"
+  echo "$vid"
+}
+wait_state() { # video id, wanted state -> video JSON
+  local v state
+  for _ in $(seq 1 90); do
+    v=$(curl -sf "${auth[@]}" "$BASE/v1/videos/$1"); state=$(jq -r .state <<<"$v")
+    [ "$state" = "$2" ] && { echo "$v"; return; }
+    sleep 2
+  done
+  fail "video $1 is $state, wanted $2"
+}
+vid=$(upload backend/internal/media/testdata/clip.mp4)
+video=$(wait_state "$vid" published)
+hls=$(jq -r .playback.hls_url <<<"$video"); thumb=$(jq -r .playback.thumbnail_url <<<"$video")
+[ "$(status "$hls")" = 200 ] || fail "HLS playlist $hls"
+curl -sf "$hls" | grep -q '^360p/index.m3u8$' || fail "master playlist has no 360p rendition"
+[ "$(status "${hls%master.m3u8}360p/seg_0000.ts")" = 200 ] || fail "first HLS segment"
+[ "$(status "$thumb")" = 200 ] || fail "thumbnail $thumb"
+[ "$(status "$BASE/media/videos/")" != 200 ] || fail "media bucket listing is open"
+pass "upload: presigned PUT, complete, scanned and transcoded, published, HLS and thumbnail served"
+junk=$(mktemp); head -c 4096 /dev/urandom >"$junk"
+video=$(wait_state "$(upload "$junk")" rejected)
+[ "$(jq -r .reject_reason <<<"$video")" = unreadable ] || fail "junk upload rejected for the wrong reason"
+pass "upload: a file that is not a video is rejected"
 
 # 5. Docs are behind sign-in at the gateway.
 loc=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/docs/")

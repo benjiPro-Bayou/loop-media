@@ -19,6 +19,7 @@ lists the same decisions by D-number; this table links the two.
 | [0012](0012-reports-moderation-and-engagement.md) | Reports, moderation and engagement (follows, blocks, likes, saves) | Accepted | |
 | [0013](0013-outbox-relay-notifications-messages.md) | Outbox relay, in-app notifications and direct messages | Accepted | |
 | [0014](0014-search-on-opensearch.md) | Search on OpenSearch, fed by the outbox | Accepted | |
+| [0015](0015-media-pipeline.md) | Media pipeline (scan, transcode, publish) | Accepted | |
 
 ## How to add one
 

@@ -67,6 +67,30 @@ template {
 }
 
 template {
+  destination = "/secrets/media-worker/nats-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/nats-media-worker\" }}{{ .Data.data.password }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/media-worker/s3-access-key"
+  perms       = "0444"
+  contents    = "media-worker"
+}
+
+template {
+  destination = "/secrets/media-worker/s3-secret-key"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/minio-media-worker\" }}{{ .Data.data.secret_key }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/minio-init/media-worker-secret-key"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/minio-media-worker\" }}{{ .Data.data.secret_key }}{{ end }}"
+}
+
+template {
   destination = "/secrets/core-api/redis-password"
   perms       = "0444"
   contents    = "{{ with secret \"secret/data/loop/redis\" }}{{ .Data.data.core_api }}{{ end }}"
@@ -94,7 +118,7 @@ EOT
 template {
   destination = "/secrets/.pki/nats.issued"
   perms       = "0400"
-  contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=nats\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/nats/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/nats/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/core-api/nats-ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
+  contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=nats\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/nats/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/nats/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/core-api/nats-ca.crt\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/media-worker/nats-ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
 }
 
 template {
@@ -120,6 +144,15 @@ jetstream {
 authorization {
   users = [
     { user: "core-api", password: "{{ with secret "secret/data/loop/nats" }}{{ .Data.data.core_api }}{{ end }}" }
+    # media-worker: consumes video.* and publishes media.* only (ADR 0015).
+    {
+      user: "media-worker"
+      password: "{{ with secret "secret/data/loop/nats-media-worker" }}{{ .Data.data.password }}{{ end }}"
+      permissions: {
+        publish: { allow: ["loop.media.>", "$JS.API.INFO", "$JS.API.STREAM.INFO.LOOP", "$JS.API.CONSUMER.CREATE.LOOP.>", "$JS.API.CONSUMER.INFO.LOOP.media-worker", "$JS.API.CONSUMER.MSG.NEXT.LOOP.media-worker", "$JS.ACK.LOOP.media-worker.>"] }
+        subscribe: { allow: ["_INBOX.>"] }
+      }
+    }
   ]
 }
 EOT

@@ -58,6 +58,8 @@ const (
 	rateLimit = 40
 	// portalOrigin is the one browser origin allowed by CORS in tests.
 	portalOrigin = "https://admin.loop.test"
+	// mediaBase is the public media URL tests expect in playback URLs.
+	mediaBase = "https://media.loop.test"
 )
 
 var (
@@ -187,9 +189,11 @@ func run(m *testing.M) int {
 	notes := notifications.New(pool)
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
+	go func() { _ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool)) }()
 	finder := search.New(searchClient, people, videos)
 	go func() { _ = events.Consume(bg, js, "search-indexer", search.Subjects, finder.Handle) }()
 	deps = api.RouterDeps{
+		MediaBaseURL: mediaBase,
 		Services: api.Services{
 			Users:         people,
 			Content:       videos,

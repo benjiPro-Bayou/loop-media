@@ -31,6 +31,8 @@ jobs:
           cache-dependency-path: backend/tools/package-lock.json
       - name: Install tools
         run: make tools
+      - name: FFmpeg (media worker tests run the real binaries)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: Generated code is up to date
         run: make check-generated
       - name: Lint (Spectral, go vet)

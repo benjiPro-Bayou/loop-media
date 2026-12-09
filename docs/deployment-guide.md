@@ -9,7 +9,7 @@ Compose, what every setting means, and what is missing for Kubernetes.
 
 - Linux or macOS with Docker Engine 24+ and Compose v2.27+ (Compose must
   support `additional_contexts` and volume `subpath`).
-- 4 CPU, 8 GB RAM, 10 GB disk. OpenSearch alone wants 1 GB.
+- 4 CPU, 10 GB RAM, 15 GB disk. OpenSearch wants 1 GB and ClamAV about 1.5 GB; media-worker uses up to 6 GB of memory-backed scratch space while transcoding a large upload.
 - Outbound access to Docker Hub, gcr.io and the Go module proxy for the
   first build (MinIO, mc and oauth2-proxy are compiled from pinned source).
 - Ports 3000 to 3002, 8080 and 9000 free on 127.0.0.1.

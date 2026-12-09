@@ -196,7 +196,13 @@ func run() error {
 			slog.Error("notifications consumer stopped", "err", err)
 		}
 	}()
+	go func() {
+		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool)); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("media results consumer stopped", "err", err)
+		}
+	}()
 	handler, err := api.NewRouter(api.RouterDeps{
+		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
 			Users:         people,
 			Content:       videos,
