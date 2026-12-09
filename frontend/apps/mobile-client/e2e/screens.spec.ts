@@ -10,7 +10,7 @@ test("screens", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("Short videos from people worth watching.")).toBeVisible();
   await page.screenshot({ path: `${dir}/m01_welcome.png` });
-  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Use phone or email" }).click()]);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Log in" }).click()]);
   if (await popup.locator("#username").waitFor({ timeout: 10_000 }).then(() => true, () => false)) {
     await popup.locator("#username").fill("creator");
     await popup.locator("#password").fill(devPassword("creator"));

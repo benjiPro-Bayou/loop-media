@@ -16,8 +16,10 @@ const AVATAR_TINTS = ["#e8a87c", "#6fd0c9", "#c4f252", "#b5a3f5", "#f2c14e"];
 export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   const tint = AVATAR_TINTS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_TINTS.length];
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: tint }]} accessibilityLabel={name}>
-      <Text style={[styles.avatarText, { fontSize: size * 0.34 }]}>{initials(name)}</Text>
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: tint }]} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Text style={[styles.avatarText, { fontSize: size * 0.34 }]} aria-hidden>
+        {initials(name)}
+      </Text>
     </View>
   );
 }

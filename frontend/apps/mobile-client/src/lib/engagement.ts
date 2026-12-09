@@ -1,0 +1,88 @@
+import { unwrap, type LoopClient } from "@loop/api-client";
+import { useSyncExternalStore } from "react";
+
+// Likes, saves, follows and blocks are stored by core-api; this store is
+// the app's cache of the caller's own state, so every screen agrees and a
+// tap shows at once. A toggle updates the cache, sends PUT or DELETE, and
+// puts the old state back if the server refuses. Screens seed the cache
+// from /videos/{id}/stats and /users/{id}. "Not interested" (hide) stays
+// on the device. Ids that are not UUIDs are sample content in test builds
+// and are never sent.
+type Kind = "like" | "save" | "follow" | "block" | "hide";
+const sets: Record<Kind, Set<string>> = { like: new Set(), save: new Set(), follow: new Set(), hide: new Set(), block: new Set() };
+const subs = new Set<() => void>();
+let version = 0;
+let client: LoopClient | null = null;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function emit() {
+  version++;
+  subs.forEach((fn) => fn());
+}
+
+function set(kind: Kind, id: string, on: boolean) {
+  if (sets[kind].has(id) === on) return false;
+  if (on) sets[kind].add(id);
+  else sets[kind].delete(id);
+  return true;
+}
+
+/** Called by ApiProvider so toggles reach the signed-in user's account. */
+export function bindEngagementApi(api: LoopClient | null) {
+  client = api;
+  for (const k of Object.keys(sets) as Kind[]) sets[k].clear();
+  emit();
+}
+
+/** Records the server's state without sending anything. */
+export function seed(kind: Kind, id: string, on: boolean) {
+  if (set(kind, id, on)) emit();
+}
+
+async function send(api: LoopClient, kind: Exclude<Kind, "hide">, id: string, on: boolean) {
+  const video = { params: { path: { video_id: id } } };
+  const user = { params: { path: { user_id: id } } };
+  switch (kind) {
+    case "like":
+      return unwrap(on ? await api.PUT("/videos/{video_id}/like", video) : await api.DELETE("/videos/{video_id}/like", video));
+    case "save":
+      return unwrap(on ? await api.PUT("/videos/{video_id}/save", video) : await api.DELETE("/videos/{video_id}/save", video));
+    case "follow":
+      return unwrap(on ? await api.PUT("/users/{user_id}/follow", user) : await api.DELETE("/users/{user_id}/follow", user));
+    case "block":
+      return unwrap(on ? await api.PUT("/users/{user_id}/block", user) : await api.DELETE("/users/{user_id}/block", user));
+  }
+}
+
+/** Flips (or sets) one item. Resolves false if the server refused. */
+export async function toggle(kind: Kind, id: string, on?: boolean): Promise<boolean> {
+  const next = on ?? !sets[kind].has(id);
+  if (!set(kind, id, next)) return true;
+  // Blocking someone also ends following them, as on the server.
+  const unfollowed = kind === "block" && next && set("follow", id, false);
+  emit();
+  if (kind === "hide" || !client || !UUID.test(id)) return true;
+  try {
+    await send(client, kind, id, next);
+    return true;
+  } catch {
+    set(kind, id, !next);
+    if (unfollowed) set("follow", id, true);
+    emit();
+    return false;
+  }
+}
+
+export function useEngagement() {
+  useSyncExternalStore(
+    (fn) => {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
+    () => version,
+  );
+  return {
+    has: (kind: Kind, id: string) => sets[kind].has(id),
+    toggle,
+  };
+}

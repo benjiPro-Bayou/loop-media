@@ -1,0 +1,160 @@
+import { Redirect } from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Header, IconButton, PreviewTag, Tabs, goBack } from "../components/kit";
+import { Button, Icon, Notice, Screen } from "../components/ui";
+import { useAuth } from "../lib/auth";
+import { preview } from "../lib/preview";
+import { color, font, radius } from "../lib/theme";
+
+// Screen 02 Sign up. Email sign-up opens Keycloak's registration form with
+// the address filled in; Keycloak verifies the address. Phone sign-up needs
+// an SMS provider, which is an open question, so the phone tab explains
+// that; test builds also show the design's code step (labelled Preview).
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const TABS = ["Phone", "Email"] as const;
+
+export default function SignUp() {
+  const { signedIn, signIn, ready, error } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Email");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [codeStep, setCodeStep] = useState(false);
+  if (signedIn) return <Redirect href="/interests" />;
+
+  const emailOk = EMAIL.test(email.trim());
+  const phoneOk = phone.replace(/\D/g, "").length >= 7;
+  const next = () => {
+    if (tab === "Email" && emailOk) void signIn({ register: true, loginHint: email.trim() });
+    if (tab === "Phone" && phoneOk && preview) setCodeStep(true);
+  };
+
+  return (
+    <Screen>
+      <Header back onBack={() => (codeStep ? setCodeStep(false) : goBack("/"))} right={<IconButton icon="help-outline" label="Help" />} />
+      <View style={styles.body}>
+        <Text style={styles.h1} accessibilityRole="header">
+          Sign up
+        </Text>
+        <Tabs tabs={TABS} value={tab} onChange={(t) => { setTab(t); setCodeStep(false); }} stretch />
+        {tab === "Email" ? (
+          <TextInput
+            style={styles.field}
+            value={email}
+            onChangeText={setEmail}
+            placeholder="Email address"
+            placeholderTextColor={color.muted}
+            accessibilityLabel="Email address"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            autoComplete="email"
+            maxLength={254}
+            onSubmitEditing={next}
+          />
+        ) : (
+          <>
+            <View style={styles.phoneRow}>
+              <View style={styles.cc}>
+                <Text style={styles.ccText}>US +1</Text>
+                <Icon name="expand-more" size={18} tint={color.muted} />
+              </View>
+              <TextInput
+                style={[styles.field, { flex: 1, borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }]}
+                value={phone}
+                onChangeText={(t) => setPhone(t.replace(/[^\d ()+-]/g, ""))}
+                placeholder="(415) 555-0142"
+                placeholderTextColor={color.muted}
+                accessibilityLabel="Phone number"
+                keyboardType="phone-pad"
+                autoComplete="tel"
+                maxLength={20}
+              />
+            </View>
+            {preview && codeStep ? <CodeStep /> : null}
+            {!preview ? <Notice title="Phone sign-up is not available yet" detail="Text-message codes need an SMS provider, which this server does not have yet. Use email for now." /> : null}
+          </>
+        )}
+        {error ? <Notice title="Could not open sign-up" detail={error} /> : null}
+      </View>
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <Text style={styles.legal}>By continuing, you agree to Loop’s Terms of Service and confirm you’ve read the Privacy Policy.</Text>
+        <Button
+          label="Next"
+          onPress={next}
+          disabled={!ready || (tab === "Email" ? !emailOk : !phoneOk || !preview || codeStep)}
+          variant={(tab === "Email" ? emailOk : phoneOk && preview && !codeStep) ? "primary" : "secondary"}
+        />
+      </View>
+    </Screen>
+  );
+}
+
+function CodeStep() {
+  const [code, setCode] = useState("");
+  const [left, setLeft] = useState(42);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text style={styles.hint}>We sent a 6-digit code to your number.</Text>
+        <PreviewTag />
+      </View>
+      <Pressable style={styles.boxes} onPress={() => input.current?.focus()} accessibilityLabel="Verification code">
+        {Array.from({ length: 6 }, (_, i) => {
+          const active = i === code.length;
+          return (
+            <View key={i} style={[styles.box, active && styles.boxOn]}>
+              <Text style={styles.boxText}>{code[i] ?? (active ? "|" : "")}</Text>
+            </View>
+          );
+        })}
+      </Pressable>
+      <TextInput
+        ref={input}
+        value={code}
+        onChangeText={(t) => setCode(t.replace(/\D/g, "").slice(0, 6))}
+        keyboardType="number-pad"
+        autoComplete="one-time-code"
+        textContentType="oneTimeCode"
+        accessibilityLabel="Verification code"
+        style={styles.hidden}
+        autoFocus
+      />
+      <Text style={styles.hint}>
+        {left > 0 ? (
+          <>
+            Resend code in <Text style={{ fontFamily: font.uiBold, color: color.text }}>0:{String(left).padStart(2, "0")}</Text>
+          </>
+        ) : (
+          <Text style={{ fontFamily: font.uiBold, color: color.text }} onPress={() => setLeft(42)}>
+            Resend code
+          </Text>
+        )}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { flex: 1, paddingHorizontal: 24, gap: 18 },
+  h1: { fontFamily: font.display, fontSize: 28, color: color.text, marginTop: 8 },
+  field: { minHeight: 52, backgroundColor: color.surface3, borderRadius: radius.md, paddingHorizontal: 14, color: color.text, fontFamily: font.ui, fontSize: 16 },
+  phoneRow: { flexDirection: "row", alignItems: "stretch" },
+  cc: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: color.surface3, paddingHorizontal: 14, borderTopLeftRadius: radius.md, borderBottomLeftRadius: radius.md, borderRightWidth: 1, borderRightColor: color.line2 },
+  ccText: { fontFamily: font.uiBold, fontSize: 14, color: color.text },
+  hint: { fontFamily: font.ui, fontSize: 12, color: color.muted },
+  boxes: { flexDirection: "row", gap: 8 },
+  box: { flex: 1, aspectRatio: 0.9, maxWidth: 56, borderRadius: radius.md, backgroundColor: color.surface3, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "transparent" },
+  boxOn: { borderColor: color.accent },
+  boxText: { fontFamily: font.uiBold, fontSize: 22, color: color.text },
+  hidden: { position: "absolute", opacity: 0, height: 1, width: 1 },
+  footer: { paddingHorizontal: 24, gap: 14 },
+  legal: { fontFamily: font.ui, fontSize: 11, lineHeight: 16, color: color.muted },
+});
