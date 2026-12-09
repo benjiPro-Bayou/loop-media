@@ -47,8 +47,6 @@ once postgres     superuser="$(gen)" migrator="$(gen)" app="$(gen)"
 once redis        core_api="$(gen)"
 once nats         core_api="$(gen)"
 once minio        root_user="loop-root" root_password="$(gen)" core_api_secret_key="$(gen)"
-# OpenSearch wants upper case, lower case, a digit and a symbol.
-once opensearch   admin_password="$(gen)Aa1-"
 once keycloak     admin_password="$(gen)" docs_proxy_client_secret="$(gen)"
 once oauth2-proxy cookie_secret="$(gen)"
 once dev-users    creator="$(gen)" staff="$(gen)" finance="$(gen)" admin="$(gen)"

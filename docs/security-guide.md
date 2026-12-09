@@ -46,9 +46,11 @@ Attribute-based rules (ABAC, OPA in `security/opa/`) are not written yet.
   `secret/loop/<service>`, and the Vault agent renders them to files in the
   `secrets` volume. Each container mounts only its own folder, read-only.
 - No secret is in code, an image, an environment variable or an
-  environment file. Two upstream programs (Keycloak's bootstrap admin,
-  OpenSearch's first admin password) only accept an environment variable; a
-  wrapper reads the file and exports it to that one process.
+  environment file. Keycloak's bootstrap admin password is only accepted
+  as an environment variable; a wrapper reads the file and exports it to
+  that one process.
+- Search queries are sent to OpenSearch as structured JSON, never as a
+  query string, and results are re-checked through the owning module.
 - Redis uses TLS with a certificate from Vault's PKI engine (`pki/`, role
   `internal`, 30-day maximum).
 - Connector secrets are stored as `vault:` references, never values.
@@ -58,7 +60,7 @@ Attribute-based rules (ABAC, OPA in `security/opa/`) are not written yet.
 | What | How today (development stack) | Production target |
 | --- | --- | --- |
 | Keycloak signing keys | Keycloak admin console or `kcadm.sh`: add a new RSA key provider with higher priority, wait for the longest token lifetime (10 minutes), then disable the old key. core-api picks up keys from JWKS automatically. | Same, scheduled every 90 days |
-| Service passwords (PostgreSQL roles, Redis, MinIO, OpenSearch) | Write a new value at `secret/loop/<service>` in Vault, then apply it to the data store (for example `ALTER ROLE loop_app PASSWORD ...`), and restart the service that reads it so it reads the new file. The development bootstrap only writes missing values, so it will not undo a rotation. | Vault database secrets engine with short leases, so rotation is automatic |
+| Service passwords (PostgreSQL roles, Redis, MinIO, OpenSearch in production) | Write a new value at `secret/loop/<service>` in Vault, then apply it to the data store (for example `ALTER ROLE loop_app PASSWORD ...`), and restart the service that reads it so it reads the new file. The development bootstrap only writes missing values, so it will not undo a rotation. | Vault database secrets engine with short leases, so rotation is automatic |
 | Redis TLS certificate | Issued by Vault PKI with a 30-day maximum; restart Redis and core-api after the agent renders a new one | Agent templates re-render before expiry |
 | oauth2-proxy cookie secret | New value at `secret/loop/oauth2-proxy`, restart oauth2-proxy (signs everyone out of the docs) | Same |
 | Vault unseal key and root token | Development: one key on the `vault-init` volume. | HA Vault with auto-unseal; root token revoked after setup |

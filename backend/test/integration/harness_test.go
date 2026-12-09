@@ -1,5 +1,5 @@
-// Package integration runs core-api end to end against a real PostgreSQL
-// and NATS JetStream in containers (testcontainers). Object storage is
+// Package integration runs core-api end to end against a real PostgreSQL,
+// NATS JetStream and OpenSearch in containers (testcontainers). Object storage is
 // faked; everything else (router, validation, auth, idempotency, modules,
 // SQL, outbox relay, event consumers) is real.
 package integration
@@ -46,6 +46,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/migrate"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+	"github.com/benjipro-bayou/loop-media/backend/internal/search"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -71,6 +72,8 @@ var (
 	limiterClient *redis.Client
 	// jetStream is the test NATS server's JetStream, with the LOOP stream.
 	jetStream jetstream.JetStream
+	// searchAddr is the test OpenSearch node's base URL.
+	searchAddr string
 )
 
 func TestMain(m *testing.M) {
@@ -139,6 +142,32 @@ func run(m *testing.M) int {
 	if _, err := events.EnsureStream(ctx, js); err != nil {
 		panic(err)
 	}
+	// A plain container rather than the opensearch module, which asks for
+	// an unlimited memlock rlimit that some hosts refuse.
+	osc, err := testcontainers.Run(ctx, "opensearchproject/opensearch:3.10.1",
+		testcontainers.WithEnv(map[string]string{
+			"discovery.type": "single-node", "DISABLE_SECURITY_PLUGIN": "true", "DISABLE_INSTALL_DEMO_CONFIG": "true",
+			"OPENSEARCH_JAVA_OPTS": "-Xms512m -Xmx512m",
+		}),
+		testcontainers.WithExposedPorts("9200/tcp"),
+		testcontainers.WithWaitStrategy(wait.ForHTTP("/_cluster/health").WithPort("9200/tcp").WithStartupTimeout(3*time.Minute)),
+	)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = osc.Terminate(ctx) }()
+	searchURL, err := osc.PortEndpoint(ctx, "9200/tcp", "http")
+	if err != nil {
+		panic(err)
+	}
+	searchAddr = searchURL
+	searchClient, err := search.NewClient(search.ClientConfig{URL: searchURL})
+	if err != nil {
+		panic(err)
+	}
+	if err := search.EnsureIndexes(ctx, searchClient); err != nil {
+		panic(err)
+	}
 	bg, stopBG := context.WithCancel(ctx)
 	defer stopBG()
 	jetStream = js
@@ -158,6 +187,8 @@ func run(m *testing.M) int {
 	notes := notifications.New(pool)
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
+	finder := search.New(searchClient, people, videos)
+	go func() { _ = events.Consume(bg, js, "search-indexer", search.Subjects, finder.Handle) }()
 	deps = api.RouterDeps{
 		Services: api.Services{
 			Users:         people,
@@ -169,6 +200,7 @@ func run(m *testing.M) int {
 			Messages:      messages.New(pool, people, soc),
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),
+			Search:        finder,
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},

@@ -12,7 +12,7 @@ section.
 | MinIO | `loop_minio-data` | Video files | `backup.sh` (mc mirror) |
 | Vault | `loop_vault-data`, `loop_vault-init` | Every secret; the unseal key and root token (development) | Volume copy, below. Keep apart: these are secrets |
 | Keycloak | `loop_keycloak-data` | Users, OTP enrolments, sessions, realm keys | Volume copy, below. Realm settings are also in `infra/compose/keycloak/loop-realm.json` |
-| NATS, OpenSearch, Redis | `loop_nats-data`, `loop_opensearch-data`, none | Nothing that is not rebuilt: NATS and OpenSearch are not used yet; Redis holds rate-limit counters | Not backed up |
+| NATS, OpenSearch, Redis | `loop_nats-data`, `loop_opensearch-data`, none | Nothing that is not rebuilt: NATS holds events for 7 days after they are sent, OpenSearch indexes are rebuilt from PostgreSQL with `core-api search-reindex`, Redis holds rate-limit counters | Not backed up |
 
 ## Back up
 
