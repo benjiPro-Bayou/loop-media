@@ -27,7 +27,7 @@ test("welcome and feed fit small phones, large phones and tablets", async ({ pag
     await expectAccessible(page, `mobile-welcome-${s.name}`);
   }
 
-  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Use phone or email" }).click()]);
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Log in" }).click()]);
   const form = await popup.locator("#username").waitFor({ timeout: 10_000 }).then(() => true, () => false);
   if (form) {
     await popup.locator("#username").fill("creator");
@@ -54,4 +54,46 @@ test("a tester can point the app at another server", async ({ page }) => {
   await field.fill("http://localhost:8080/");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("button", { name: /^Server: http:\/\/localhost:8080\s*Change$/ })).toBeVisible();
+});
+
+// Every screen of the app (screens 01 to 22, G1 and G4 to G9, R3 to R5) on
+// a small phone and a tablet: no sideways scrolling and no accessibility
+// violations. Screens are opened in-app (history navigation) because the
+// web build keeps the sign-in in memory only.
+const screens = [
+  "/discover", "/search?q=pasta", "/inbox", "/activity", "/dm/theo", "/me", "/u/00000000-0000-0000-0000-000000000000",
+  "/camera", "/edit", "/post", "/interests", "/live/preview", "/go-live", "/duet", "/analytics",
+  "/settings", "/settings/account", "/settings/privacy", "/settings/security", "/settings/notifications", "/settings/content", "/settings/screen-time",
+  "/report?reason=Spam%20or%20scams&creator=someone", "/report/done?creator=someone", "/reports",
+];
+
+test("every screen fits small phones and tablets and passes accessibility checks", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Use phone or email" }).click();
+  await expect(page.getByRole("heading", { name: "Sign up" })).toBeVisible();
+  await expectAccessible(page, "mobile-signup");
+  await page.getByRole("button", { name: "Back" }).click();
+  const [popup] = await Promise.all([page.waitForEvent("popup"), page.getByRole("button", { name: "Log in" }).click()]);
+  if (await popup.locator("#username").waitFor({ timeout: 10_000 }).then(() => true, () => false)) {
+    await popup.locator("#username").fill("creator");
+    await popup.locator("#password").fill(devPassword("creator"));
+    await popup.locator("#kc-login").click();
+  }
+  await expect(page.getByRole("tab", { name: "For You" })).toBeVisible();
+  for (const s of [sizes[0], sizes[2]]) {
+    await page.setViewportSize({ width: s.width, height: s.height });
+    for (const path of screens) {
+      await page.evaluate((to) => {
+        window.history.pushState({}, "", to);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }, path);
+      await expect(page).toHaveURL(new RegExp(path.split("?")[0]!.replace(/[/.]/g, "\\$&")));
+      await page.waitForTimeout(300);
+      await noSidewaysScroll(page);
+      const name = `mobile${path.replace(/[^a-z0-9]+/gi, "-").replace(/-$/, "")}-${s.name}`;
+      await page.screenshot({ path: `test-results/responsive/${name}.png` });
+      await expectAccessible(page, name);
+    }
+  }
 });

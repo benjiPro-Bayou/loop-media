@@ -24,7 +24,16 @@
       "expo-router",
       "expo-web-browser",
       "expo-secure-store",
-      "expo-image-picker"
+      "expo-image-picker",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Loop uses the camera to record videos and go LIVE.",
+          "microphonePermission": "Loop uses the microphone to record sound with your videos.",
+          "recordAudioAndroid": true
+        }
+      ],
+      "expo-video"
     ],
     "extra": {
       "apiBaseUrl": "http://localhost:8080/v1",

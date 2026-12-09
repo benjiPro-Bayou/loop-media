@@ -11,6 +11,8 @@ module.exports = ({ config }) => {
     plugins: [...(config.plugins || []), ...(test ? ["./plugins/with-test-build.js"] : [])],
     extra: {
       ...config.extra,
+      // Test builds show sample content on screens whose API is not built yet.
+      previewData: test,
       ...(origin ? { apiBaseUrl: `${origin}/v1`, oidcIssuer: `${origin}/auth/realms/loop` } : {}),
     },
   };
