@@ -63,6 +63,7 @@ bash infra/compose/seed.sh             # optional sample data (creators, videos,
 | http://localhost:3001 | Admin portal: Trust & Safety review (`staff`, a moderator), audit trail and connectors (`admin`); OTP required |
 | http://localhost:3002 | Finance portal: payouts with maker-checker (`finance` requests, `finance-approver` approves; OTP required) |
 | http://localhost:3003 | Help desk portal: support tickets (`staff`, who has the `support` role; OTP required). Customers write from the app's Settings > Contact support |
+| http://localhost:3004 | Business portal: ads operations, advertiser verification and creative review (`staff`, who has the `ads` role; OTP required) |
 | http://localhost:8080/v1/ | core-api (bearer token required) |
 | http://localhost:8080/docs/ | Swagger UI: sign in as a staff user, MFA (OTP) required |
 | http://localhost:8080/auth/ | Keycloak, realm `loop` |
@@ -106,6 +107,7 @@ npm run dev -w @loop/web-client           # :3000, against the running stack
 npm run dev -w @loop/admin-portal         # :3001
 npm run dev -w @loop/finance-portal       # :3002
 npm run dev -w @loop/helpdesk-portal      # :3003
+npm run dev -w @loop/business-portal      # :3004
 npm run web -w @loop/mobile-client        # Expo for web on :8081 (npm start for a phone)
 ```
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # One-shot job: sets the docs-proxy client secret and creates the
 # development users, with passwords from Vault, and adds new clients. Users with a staff, admin,
-# finance, moderator or support role must enrol an OTP app at first sign-in (MFA).
+# finance, moderator, support or ads role must enrol an OTP app at first sign-in (MFA).
 set -euo pipefail
 KC="/opt/keycloak/bin/kcadm.sh"
 CFG=(--config /tmp/kcadm.config)
@@ -46,7 +46,7 @@ user() { # name password-file roles...
   done
 }
 user creator creator-password
-user staff staff-password staff moderator support
+user staff staff-password staff moderator support ads
 user finance finance-password finance
 user finance-approver finance-approver-password finance
 user admin admin-user-password admin staff

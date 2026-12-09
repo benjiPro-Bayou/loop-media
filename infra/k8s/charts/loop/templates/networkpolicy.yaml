@@ -18,7 +18,7 @@ metadata:
 spec:
   podSelector:
     matchExpressions:
-      - { key: app.kubernetes.io/name, operator: In, values: [core-api, web-client, admin-portal, finance-portal, helpdesk-portal] }
+      - { key: app.kubernetes.io/name, operator: In, values: [core-api, web-client, admin-portal, finance-portal, helpdesk-portal, business-portal] }
   policyTypes: [Ingress]
   ingress:
     - from:

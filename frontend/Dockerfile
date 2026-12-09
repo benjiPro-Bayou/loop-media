@@ -28,7 +28,7 @@ COPY . .
 # Only the workspaces these images need (the mobile app is not built here).
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --no-audit --no-fund \
-      -w @loop/web-client -w @loop/admin-portal -w @loop/finance-portal -w @loop/helpdesk-portal
+      -w @loop/web-client -w @loop/admin-portal -w @loop/finance-portal -w @loop/helpdesk-portal -w @loop/business-portal
 
 FROM build AS web-client-build
 # Public settings are fixed at build time in Next.js (NEXT_PUBLIC_*).
@@ -50,8 +50,8 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
 CMD ["apps/web-client/server.js"]
 
 FROM build AS portals-build
-RUN npm run build -w @loop/admin-portal && npm run build -w @loop/finance-portal && npm run build -w @loop/helpdesk-portal && \
-    rm apps/admin-portal/dist/config.json apps/finance-portal/dist/config.json apps/helpdesk-portal/dist/config.json
+RUN npm run build -w @loop/admin-portal && npm run build -w @loop/finance-portal && npm run build -w @loop/helpdesk-portal && npm run build -w @loop/business-portal && \
+    rm apps/admin-portal/dist/config.json apps/finance-portal/dist/config.json apps/helpdesk-portal/dist/config.json apps/business-portal/dist/config.json
 
 # The portals' file server, from the backend module (build context
 # "backend"). Standard library only, so no download is needed.
@@ -86,3 +86,8 @@ COPY --from=portals-build /src/apps/finance-portal/dist /srv
 FROM portal-base AS helpdesk-portal
 ENV LOOP_OIDC_CLIENT_ID=helpdesk-portal
 COPY --from=portals-build /src/apps/helpdesk-portal/dist /srv
+
+FROM portal-base AS business-portal
+ENV LOOP_OIDC_CLIENT_ID=business-portal \
+    LOOP_MEDIA_SRC=http://localhost:8080
+COPY --from=portals-build /src/apps/business-portal/dist /srv
