@@ -42,6 +42,8 @@ echo "stack up in $(( $(date +%s) - start ))s"
 
 # 4. Compare with the backup manifest.
 "${COMPOSE[@]}" exec -T core-api /core-api audit-verify >/dev/null || { echo "audit chain broken after restore" >&2; exit 1; }
+# Search indexes are not backed up; queue them to be rebuilt (ADR 0014).
+"${COMPOSE[@]}" exec -T core-api /core-api search-reindex >/dev/null
 want=$(grep -E '^(videos|comments|journal_entries|payouts|connectors|audit_rows|audit_head)=' "$DIR/manifest.txt")
 got=$(psql <<'SQL'
 SELECT 'videos=' || count(*) FROM content.videos;

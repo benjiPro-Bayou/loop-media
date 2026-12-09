@@ -242,7 +242,15 @@ func (s *service) Remove(ctx context.Context, id uuid.UUID) (Video, error) {
 	if _, err := authz.RequireRole(ctx, authz.RoleModerator); err != nil {
 		return Video{}, err
 	}
-	v, err := s.q.RemoveVideo(ctx, id)
+	var v store.ContentVideo
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if v, err = s.q.WithTx(tx).RemoveVideo(ctx, id); err != nil {
+			return err
+		}
+		_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoRemoved, Payload: map[string]any{"video_id": id}})
+		return err
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// Already removed, or no such video.
 		cur, gerr := s.q.GetVideo(ctx, id)
@@ -256,3 +264,55 @@ func (s *service) Remove(ctx context.Context, id uuid.UUID) (Video, error) {
 	}
 	return toVideo(v), nil
 }
+
+// Publish marks a video published and writes video.published in the same
+// transaction, so search and feeds learn of it. It has no authorization
+// check: it is for the media pipeline (after scanning and transcoding) and
+// tests, never for a request handler.
+func Publish(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, at time.Time) error {
+	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
+		v, err := store.New(tx).PublishVideo(ctx, store.PublishVideoParams{ID: id, PublishedAt: &at})
+		if err != nil {
+			return err
+		}
+		_, err = events.Write(ctx, tx, publishedEvent(v))
+		return err
+	})
+}
+
+func publishedEvent(v store.ContentVideo) events.Event {
+	p := map[string]any{"video_id": v.ID, "creator_id": v.CreatorID, "caption": v.Caption}
+	if v.PublishedAt != nil {
+		p["published_at"] = v.PublishedAt.UTC()
+	}
+	return events.Event{Subject: events.SubjectVideoPublished, Payload: p}
+}
+
+// ReplayPublished writes video.published again for every published video,
+// in batches, so a new or rebuilt search index catches up. Consumers are
+// idempotent. It returns how many events it wrote.
+func ReplayPublished(ctx context.Context, pool *pgxpool.Pool) (int, error) {
+	n, after := 0, uuid.Nil
+	for {
+		var rows []store.ContentVideo
+		err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+			var err error
+			if rows, err = store.New(tx).ListPublishedAfter(ctx, store.ListPublishedAfterParams{After: after, Lim: replayBatch}); err != nil {
+				return err
+			}
+			for _, v := range rows {
+				if _, err := events.Write(ctx, tx, publishedEvent(v)); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil || len(rows) == 0 {
+			return n, err
+		}
+		n += len(rows)
+		after = rows[len(rows)-1].ID
+	}
+}
+
+const replayBatch = 500
