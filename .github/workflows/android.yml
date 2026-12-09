@@ -90,3 +90,36 @@ jobs:
           path: frontend/apps/mobile-client/out/
           retention-days: 30
           if-no-files-found: error
+
+  # Opens the offline demo APK on an Android 14 (API 34) emulator, signs in
+  # and checks the sample feed loads without a crash.
+  smoke:
+    name: smoke (demo, Android 14)
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: loop-demo-apk
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash frontend/apps/mobile-client/scripts/android-smoke.sh apk/*.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loop-demo-smoke
+          path: smoke/
+          retention-days: 14
