@@ -1,6 +1,7 @@
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import {
+  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -306,7 +307,7 @@ export function Sheet({
   );
 }
 
-/** Video thumbnail placeholder; real covers arrive with the media pipeline. */
+/** Video tile: the published thumbnail when there is one, else the striped placeholder. */
 export function Tile({
   label,
   pinned,
@@ -314,7 +315,9 @@ export function Tile({
   style,
   children,
   a11y,
+  cover,
 }: {
+  cover?: string;
   label?: string;
   pinned?: boolean;
   onPress?: () => void;
@@ -324,7 +327,7 @@ export function Tile({
 }) {
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : label ? undefined : "image"} accessibilityLabel={label ? undefined : (a11y ?? "Video")} style={[styles.tile, style]}>
-      <View style={styles.stripe} />
+      {cover ? <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : <View style={styles.stripe} />}
       {pinned ? (
         <View style={styles.pinned}>
           <Text style={styles.pinnedText}>Pinned</Text>

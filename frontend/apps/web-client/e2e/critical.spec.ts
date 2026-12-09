@@ -26,8 +26,14 @@ test("creator signs in, uploads, and comments once the video is published", asyn
   await expect(page.getByText("Comments open when the video is published.")).toBeVisible();
   const videoId = page.url().split("/v/")[1]!;
   publish(videoId);
+  // The player loads the HLS master playlist and thumbnail through the gateway,
+  // so this also proves the page's CSP and the media route's CORS allow them.
+  const media = (file: string) => page.waitForResponse((r) => r.url().includes(`/media/videos/${videoId}/`) && r.url().endsWith(file) && r.ok(), { timeout: 30_000 });
+  const loaded = Promise.all([media("master.m3u8"), media("thumb.jpg")]);
   await page.reload();
   await page.locator("#username").waitFor({ timeout: 3000 }).catch(() => undefined);
+  await expect(page.getByLabel(/^Video by /).first()).toHaveAttribute("poster", /thumb\.jpg$/);
+  await loaded;
 
   const comment = `nice one ${Date.now()}`;
   await page.getByLabel("Add comment").fill(comment);

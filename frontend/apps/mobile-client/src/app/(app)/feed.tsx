@@ -1,10 +1,11 @@
 import { unwrap, type Video } from "@loop/api-client";
 import { router } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, type ListViewToken, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Caption } from "../../components/Caption";
 import { CommentsSheet } from "../../components/CommentsSheet";
+import { FeedPlayer } from "../../components/FeedPlayer";
 import { Empty } from "../../components/kit";
 import { TabBar } from "../../components/TabBar";
 import { Avatar, Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
@@ -16,9 +17,8 @@ import { creatorLabel, timeAgo } from "../../lib/format";
 import { color, font } from "../../lib/theme";
 
 // Screen 04 Feed: full-screen vertical paging with cursor pagination, the
-// LIVE / Following / For You / search top bar, and the action rail. Like,
-// save and follow are kept on the device until the engagement API (S6);
-// counts and playback arrive with that API and the media pipeline (S7).
+// LIVE / Following / For You / search top bar, and the action rail. Only the
+// slide on screen plays (HLS from the media pipeline); tap to pause.
 const TOP = ["Following", "For You"] as const;
 
 export default function Feed() {
@@ -35,6 +35,10 @@ export default function Feed() {
   const [shareFor, setShareFor] = useState<VideoRef | null>(null);
   const [optionsFor, setOptionsFor] = useState<VideoRef | null>(null);
   const [reportFor, setReportFor] = useState<VideoRef | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    setActiveId((viewableItems[0]?.item as Video | undefined)?.id ?? null);
+  }).current;
 
   const loadMore = useCallback(async () => {
     if (loading || cursor === null) return;
@@ -72,10 +76,14 @@ export default function Feed() {
             onEndReached={() => void loadMore()}
             onEndReachedThreshold={2}
             getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
+            viewabilityConfig={VIEWABILITY}
+            onViewableItemsChanged={onViewable}
+            windowSize={3}
             renderItem={({ item }) => (
               <Slide
                 video={item}
                 height={height}
+                active={item.id === activeId}
                 onComments={() => setCommentsFor(item)}
                 onShare={() => setShareFor(ref(item))}
                 onLongPress={() => setOptionsFor(ref(item))}
@@ -139,9 +147,15 @@ function RailButton({ icon, label, count, tint = color.text, onPress }: { icon: 
   );
 }
 
-function Slide({ video, height, onComments, onShare, onLongPress }: { video: Video; height: number; onComments: () => void; onShare: () => void; onLongPress: () => void }) {
+const VIEWABILITY = { itemVisiblePercentThreshold: 60 };
+
+function Slide({ video, height, active, onComments, onShare, onLongPress }: { video: Video; height: number; active: boolean; onComments: () => void; onShare: () => void; onLongPress: () => void }) {
   const eng = useEngagement();
   const [more, setMore] = useState(false);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!active) setPaused(false);
+  }, [active]);
   const { profile } = useProfile(video.creator_id, { fresh: false });
   const name = profile?.handle ?? creatorLabel(video.creator_id);
   const liked = eng.has("like", video.id);
@@ -150,8 +164,16 @@ function Slide({ video, height, onComments, onShare, onLongPress }: { video: Vid
   const stats = useVideoStats(video.id);
   const long = video.caption.length > 90;
   return (
-    <Pressable style={[styles.slide, { height }]} onLongPress={onLongPress} delayLongPress={350} accessibilityLabel={`Video by ${name}`} accessibilityHint="Long press for more options">
-      <Text style={styles.placeholder}>VERTICAL VIDEO 9:16</Text>
+    <Pressable
+      style={[styles.slide, { height }]}
+      onPress={video.playback ? () => setPaused((p) => !p) : undefined}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      accessibilityLabel={`Video by ${name}`}
+      accessibilityState={video.playback ? { selected: !paused } : undefined}
+      accessibilityHint={video.playback ? "Tap to pause or play. Long press for more options" : "Long press for more options"}
+    >
+      {video.playback ? <FeedPlayer playback={video.playback} active={active} paused={paused} /> : <Text style={styles.placeholder}>PREPARING VIDEO</Text>}
       <View style={styles.rail}>
         <View style={{ marginBottom: 6 }}>
           <Avatar name={name} size={48} />

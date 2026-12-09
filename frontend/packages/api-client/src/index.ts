@@ -8,6 +8,7 @@ export type Schemas = components["schemas"];
 export type Video = Schemas["Video"];
 export type Comment = Schemas["Comment"];
 export type Problem = Schemas["Problem"];
+export type Playback = Schemas["Playback"];
 
 /** An RFC 9457 problem returned by the API, as an Error. */
 export class ProblemError extends Error {
