@@ -287,7 +287,7 @@ services:
     build: { context: backend, target: media-worker }
     read_only: true
     # Scratch space for one job: the original plus its renditions.
-    tmpfs: ["/work:size=6g"]
+    tmpfs: ["/work:size=6g,uid=65532,gid=65532,mode=0700"]
     environment:
       LOOP_NATS_URL: tls://nats:4222
       LOOP_NATS_PASSWORD_FILE: /run/secrets/nats-password
