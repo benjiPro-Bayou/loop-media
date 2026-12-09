@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -50,6 +51,48 @@ func (q *Queries) ApprovePayout(ctx context.Context, arg ApprovePayoutParams) (P
 		&i.ApprovedAt,
 	)
 	return i, err
+}
+
+const balancesByCode = `-- name: BalancesByCode :many
+SELECT a.code, a.currency, COALESCE(sum(p.amount_minor), 0)::bigint AS balance,
+       count(DISTINCT a.owner_id) FILTER (WHERE a.owner_id IS NOT NULL)::bigint AS owners
+FROM payments.accounts a
+LEFT JOIN payments.postings p ON p.account_id = a.id
+GROUP BY a.code, a.currency
+ORDER BY a.code, a.currency
+`
+
+type BalancesByCodeRow struct {
+	Code     string
+	Currency string
+	Balance  int64
+	Owners   int64
+}
+
+// Sum of postings per account code and currency (signed: debit positive).
+func (q *Queries) BalancesByCode(ctx context.Context) ([]BalancesByCodeRow, error) {
+	rows, err := q.db.Query(ctx, balancesByCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BalancesByCodeRow
+	for rows.Next() {
+		var i BalancesByCodeRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Currency,
+			&i.Balance,
+			&i.Owners,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const ensureAccount = `-- name: EnsureAccount :one
@@ -192,6 +235,176 @@ func (q *Queries) InsertPosting(ctx context.Context, arg InsertPostingParams) er
 	return err
 }
 
+const listJournalEntries = `-- name: ListJournalEntries :many
+SELECT id, kind, reference, created_by, created_at FROM payments.journal_entries
+WHERE ($1::uuid IS NULL OR reference = $1::uuid)
+  AND ($2::timestamptz IS NULL
+       OR (created_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $4
+`
+
+type ListJournalEntriesParams struct {
+	Reference uuid.NullUUID
+	AfterAt   *time.Time
+	AfterID   uuid.NullUUID
+	RowLimit  int32
+}
+
+func (q *Queries) ListJournalEntries(ctx context.Context, arg ListJournalEntriesParams) ([]PaymentsJournalEntry, error) {
+	rows, err := q.db.Query(ctx, listJournalEntries,
+		arg.Reference,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PaymentsJournalEntry
+	for rows.Next() {
+		var i PaymentsJournalEntry
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Reference,
+			&i.CreatedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPayeeAccounts = `-- name: ListPayeeAccounts :many
+SELECT a.id, a.owner_id, a.currency, a.created_at,
+       COALESCE((SELECT sum(p.amount_minor) FROM payments.postings p WHERE p.account_id = a.id), 0)::bigint AS balance,
+       COALESCE((SELECT sum(o.amount_minor) FROM payments.payouts o
+                 WHERE o.payee_id = a.owner_id AND o.currency = a.currency AND o.status = 'pending_approval'), 0)::bigint AS pending,
+       -- The Unix epoch when the payee has never had a payout.
+       COALESCE((SELECT max(o.created_at) FROM payments.payouts o WHERE o.payee_id = a.owner_id AND o.currency = a.currency),
+                'epoch'::timestamptz)::timestamptz AS last_payout_at
+FROM payments.accounts a
+WHERE a.code = 'payee_liability'
+  AND ($1::uuid IS NULL OR a.owner_id = $1::uuid)
+  AND ($2::timestamptz IS NULL
+       OR (a.created_at, a.id) < ($2::timestamptz, $3::uuid))
+ORDER BY a.created_at DESC, a.id DESC
+LIMIT $4
+`
+
+type ListPayeeAccountsParams struct {
+	OwnerID  uuid.NullUUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+type ListPayeeAccountsRow struct {
+	ID           uuid.UUID
+	OwnerID      uuid.NullUUID
+	Currency     string
+	CreatedAt    time.Time
+	Balance      int64
+	Pending      int64
+	LastPayoutAt time.Time
+}
+
+// Payee accounts with their balance and payouts awaiting approval.
+func (q *Queries) ListPayeeAccounts(ctx context.Context, arg ListPayeeAccountsParams) ([]ListPayeeAccountsRow, error) {
+	rows, err := q.db.Query(ctx, listPayeeAccounts,
+		arg.OwnerID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPayeeAccountsRow
+	for rows.Next() {
+		var i ListPayeeAccountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerID,
+			&i.Currency,
+			&i.CreatedAt,
+			&i.Balance,
+			&i.Pending,
+			&i.LastPayoutAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPayouts = `-- name: ListPayouts :many
+SELECT id, payee_id, currency, amount_minor, reference, status, requested_by, approved_by, created_at, approved_at FROM payments.payouts
+WHERE ($1::payments.payout_status IS NULL OR status = $1::payments.payout_status)
+  AND ($2::uuid IS NULL OR payee_id = $2::uuid)
+  AND ($3::timestamptz IS NULL
+       OR (created_at, id) < ($3::timestamptz, $4::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $5
+`
+
+type ListPayoutsParams struct {
+	Status   NullPaymentsPayoutStatus
+	PayeeID  uuid.NullUUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+func (q *Queries) ListPayouts(ctx context.Context, arg ListPayoutsParams) ([]PaymentsPayout, error) {
+	rows, err := q.db.Query(ctx, listPayouts,
+		arg.Status,
+		arg.PayeeID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PaymentsPayout
+	for rows.Next() {
+		var i PaymentsPayout
+		if err := rows.Scan(
+			&i.ID,
+			&i.PayeeID,
+			&i.Currency,
+			&i.AmountMinor,
+			&i.Reference,
+			&i.Status,
+			&i.RequestedBy,
+			&i.ApprovedBy,
+			&i.CreatedAt,
+			&i.ApprovedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAccount = `-- name: LockAccount :one
 SELECT id, code, owner_id, currency, created_at FROM payments.accounts WHERE id = $1 FOR UPDATE
 `
@@ -207,4 +420,89 @@ func (q *Queries) LockAccount(ctx context.Context, id uuid.UUID) (PaymentsAccoun
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const payoutTotals = `-- name: PayoutTotals :many
+SELECT currency, status::text AS status, count(*)::bigint AS n, sum(amount_minor)::bigint AS amount
+FROM payments.payouts
+WHERE status = 'pending_approval' OR created_at >= $1
+GROUP BY currency, status
+ORDER BY currency, status
+`
+
+type PayoutTotalsRow struct {
+	Currency string
+	Status   string
+	N        int64
+	Amount   int64
+}
+
+func (q *Queries) PayoutTotals(ctx context.Context, since time.Time) ([]PayoutTotalsRow, error) {
+	rows, err := q.db.Query(ctx, payoutTotals, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PayoutTotalsRow
+	for rows.Next() {
+		var i PayoutTotalsRow
+		if err := rows.Scan(
+			&i.Currency,
+			&i.Status,
+			&i.N,
+			&i.Amount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const postingsForEntries = `-- name: PostingsForEntries :many
+SELECT p.journal_entry_id, p.id, p.account_id, a.code, a.owner_id, p.amount_minor, p.currency
+FROM payments.postings p JOIN payments.accounts a ON a.id = p.account_id
+WHERE p.journal_entry_id = ANY($1::uuid[])
+ORDER BY p.journal_entry_id, p.amount_minor DESC, p.id
+`
+
+type PostingsForEntriesRow struct {
+	JournalEntryID uuid.UUID
+	ID             uuid.UUID
+	AccountID      uuid.UUID
+	Code           string
+	OwnerID        uuid.NullUUID
+	AmountMinor    int64
+	Currency       string
+}
+
+func (q *Queries) PostingsForEntries(ctx context.Context, entryIds []uuid.UUID) ([]PostingsForEntriesRow, error) {
+	rows, err := q.db.Query(ctx, postingsForEntries, entryIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PostingsForEntriesRow
+	for rows.Next() {
+		var i PostingsForEntriesRow
+		if err := rows.Scan(
+			&i.JournalEntryID,
+			&i.ID,
+			&i.AccountID,
+			&i.Code,
+			&i.OwnerID,
+			&i.AmountMinor,
+			&i.Currency,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

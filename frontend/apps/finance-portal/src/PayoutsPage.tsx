@@ -1,15 +1,16 @@
 import { idempotencyKey, ProblemError, unwrap, type Schemas } from "@loop/api-client";
 import { useAuth } from "@loop/auth";
 import { Icon } from "@loop/ui";
-import { OpsAvatar, OpsNotice, OpsShell } from "@loop/ui/ops";
-import { useState, type FormEvent } from "react";
+import { OpsAvatar, OpsNotice } from "@loop/ui/ops";
+import { useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./api";
 import { formatMoney, minorDigits, toMinorUnits } from "./money";
+import { FinanceShell } from "./Shell";
 
 // Ledger · Payouts, after the design's F2 settlement run: KPI tiles, a line
-// items table and an approvals panel with maker-checker. The API has no
-// payout list or settlement runs yet, so the table shows payouts handled
-// in this session and any payout can be approved by its ID.
+// items table and an approvals panel with maker-checker. The table lists
+// the latest payouts (GET /payouts); settlement runs and bank files wait
+// for the bank connectors (ADR 0018).
 type Payout = Schemas["Payout"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,11 +33,28 @@ function describe(e: unknown): string {
 
 export function PayoutsPage() {
   const api = useApi();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const me = user?.profile.sub;
   const name = (user?.profile.preferred_username as string | undefined) ?? "finance";
   const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const upsert = (p: Payout) => setPayouts((prev) => [p, ...prev.filter((x) => x.id !== p.id)]);
+  useEffect(() => {
+    // The latest payouts, plus every one still waiting for a checker.
+    Promise.all([
+      api.GET("/payouts", { params: { query: { limit: 50 } } }),
+      api.GET("/payouts", { params: { query: { status: "pending_approval", limit: 100 } } }),
+    ])
+      .then(([all, waiting]) => {
+        const seen = new Map<string, Payout>();
+        for (const p of [...unwrap(all).items, ...unwrap(waiting).items]) seen.set(p.id, p);
+        setPayouts((cur) => {
+          for (const p of cur) seen.set(p.id, p);
+          return [...seen.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+        });
+      })
+      .catch((e: Error) => setLoadError(e.message));
+  }, [api]);
 
   const pending = payouts.filter((p) => p.status === "pending_approval");
   const byCurrency = (list: Payout[]) =>
@@ -45,18 +63,11 @@ export function PayoutsPage() {
       .join(" · ") || "—";
 
   return (
-    <OpsShell
-      product="LEDGER"
-      productLabel="Ledger · Finance"
-      nav={[{ section: "Money out", items: [{ href: "/", icon: "payments", label: "Payouts", current: true }] }]}
-      crumb="Payouts"
-      title="Creator payouts"
-      user={name}
-      onSignOut={() => void signOut()}
-    >
+    <FinanceShell crumb="Payouts" title="Creator payouts">
+      {loadError ? <OpsNotice>Could not load payouts: {loadError}</OpsNotice> : null}
       <div className="op-grid op-kpis">
         <div className="op-card op-kpi">
-          <span className="kl">Handled this session</span>
+          <span className="kl">Latest payouts</span>
           <span className="kv">{payouts.length}</span>
         </div>
         <div className="op-card op-kpi">
@@ -78,6 +89,7 @@ export function PayoutsPage() {
                 Line items
               </h2>
             </div>
+            <div className="fi-scroll" tabIndex={0} role="region" aria-label="Line items table">
             <table className="op-table">
               <thead>
                 <tr>
@@ -105,12 +117,13 @@ export function PayoutsPage() {
                 ))}
               </tbody>
             </table>
-            {!payouts.length ? <div className="op-empty">Payouts you request or approve appear here.</div> : null}
+            </div>
+            {!payouts.length ? <div className="op-empty">No payouts yet.</div> : null}
           </section>
         </div>
         <Approvals payouts={payouts} me={me} myName={name} onApproved={upsert} />
       </div>
-    </OpsShell>
+    </FinanceShell>
   );
 }
 
