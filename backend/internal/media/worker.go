@@ -130,12 +130,7 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 		return fmt.Errorf("download: %w", err)
 	}
 
-	f, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	verdict, err := w.Scanner.Scan(ctx, f)
-	f.Close()
+	verdict, err := w.scanFile(ctx, dir, "original")
 	if err != nil {
 		return fmt.Errorf("scan: %w", err)
 	}
@@ -205,4 +200,19 @@ func contentType(p string) string {
 		return t
 	}
 	return "application/octet-stream"
+}
+
+// scanFile streams name, opened inside dir only, to the scanner.
+func (w *Worker) scanFile(ctx context.Context, dir, name string) (Verdict, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return Verdict{}, err
+	}
+	defer func() { _ = root.Close() }()
+	f, err := root.Open(name)
+	if err != nil {
+		return Verdict{}, err
+	}
+	defer func() { _ = f.Close() }()
+	return w.Scanner.Scan(ctx, f)
 }

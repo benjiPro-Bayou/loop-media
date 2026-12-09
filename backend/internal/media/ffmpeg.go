@@ -63,6 +63,7 @@ func (f FFmpeg) bin(p, def string) string {
 
 // Probe reads a file's container and first video stream.
 func (f FFmpeg) Probe(ctx context.Context, path string) (Probe, error) {
+	// #nosec G204 -- operator-configured binary, fixed flags; path is a file the worker wrote in its own work dir
 	cmd := exec.CommandContext(ctx, f.bin(f.FFprobePath, "ffprobe"), "-v", "error",
 		"-protocol_whitelist", "file", "-format_whitelist", allowedFormats,
 		"-show_entries", "format=format_name,duration:stream=codec_type,width,height:stream_side_data=rotation",
@@ -187,7 +188,7 @@ func (f FFmpeg) Transcode(ctx context.Context, src string, p Probe, dir string) 
 		filepath.Join(dir, "thumb.jpg")}); err != nil {
 		return Output{}, err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "master.m3u8"), []byte(masterPlaylist(p, out)), 0o640); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "master.m3u8"), []byte(masterPlaylist(p, out)), 0o600); err != nil {
 		return Output{}, err
 	}
 	return out, nil
@@ -223,6 +224,7 @@ func masterPlaylist(p Probe, o Output) string {
 }
 
 func (f FFmpeg) run(ctx context.Context, args []string) error {
+	// #nosec G204 -- operator-configured binary; args are built by Transcode from fixed flags and work-dir paths
 	cmd := exec.CommandContext(ctx, f.bin(f.FFmpegPath, "ffmpeg"), args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
