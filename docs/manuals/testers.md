@@ -18,11 +18,25 @@ The test build is named **Loop (test)**, is signed with a development key,
 and is allowed to use plain HTTP on the local network. It is for internal
 testing only; never publish it.
 
+### Offline demo APK (no server)
+
+The same run also produces **loop-demo-apk** (`loop-demo-<commit>.apk`). It
+installs as **Loop (demo)**, next to the test build, and needs no Loop
+server, no Keycloak and no network: every API call is answered from sample
+data bundled in the app (`src/lib/mock.ts`), and any sign-in button signs
+you in as `@loop.tester`. Likes, follows, comments, messages, reports and
+uploads work but stay in memory until the app is closed. CI opens it on an
+Android 14 emulator on every change (the loop-demo-smoke artifact has a
+screenshot). Use it to review the UI; use the test build for anything that
+must reach a real server.
+
 ## 2. Install it
 
-On the Android phone (Android 8 or later): copy the APK over, open it, and
+On the Android phone (Android 7.0 or later, 32-bit or 64-bit ARM): copy the APK over, open it, and
 allow "Install unknown apps" for the app you opened it from. Or, with USB
-debugging on: `adb install loop-test-<commit>.apk`.
+debugging on: `adb install loop-test-<commit>.apk`. If Play Protect says
+"App blocked to protect your device", tap **More details**, then **Install
+anyway**: both APKs are signed with a development key it does not know.
 
 ## 3. Point it at a Loop server
 

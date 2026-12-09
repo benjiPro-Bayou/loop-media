@@ -5,6 +5,10 @@ name: android
 # (LOOP_TEST_BUILD=1), so it is for internal testing only, never for the
 # Play Store. Download it from the run's "loop-test-apk" artifact; see
 # docs/manuals/testers.md.
+#
+# The same run also builds "loop-demo-apk": an offline demo (LOOP_MOCK_DATA=1)
+# that answers every API call from bundled sample data, needs no server or
+# sign-in, and installs next to the test build as "Loop (demo)".
 on:
   pull_request:
     paths: ["frontend/apps/mobile-client/**", "frontend/packages/**", ".github/workflows/android.yml"]
@@ -23,6 +27,15 @@ permissions:
 
 jobs:
   apk:
+    name: apk (${{ matrix.flavor }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flavor: test
+            mock: "0"
+          - flavor: demo
+            mock: "1"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -31,6 +44,7 @@ jobs:
     env:
       EXPO_OFFLINE: "1"
       LOOP_TEST_BUILD: "1"
+      LOOP_MOCK_DATA: ${{ matrix.mock }}
       LOOP_PUBLIC_URL: ${{ inputs.public_url || 'http://localhost:8080' }}
     steps:
       - uses: actions/checkout@v4
@@ -49,20 +63,63 @@ jobs:
         working-directory: frontend/apps/mobile-client
         run: npx expo prebuild -p android --no-install
       - name: Check the test-build manifest
+        if: matrix.flavor == 'test'
         working-directory: frontend/apps/mobile-client
         run: grep -q 'android:usesCleartextTraffic="true"' android/app/src/main/AndroidManifest.xml
+      - name: Check the demo-build manifest (no plain HTTP, own package id)
+        if: matrix.flavor == 'demo'
+        working-directory: frontend/apps/mobile-client
+        run: |
+          ! grep -q 'usesCleartextTraffic="true"' android/app/src/main/AndroidManifest.xml
+          grep -q 'example.loop.app.demo' android/app/build.gradle
+      # armeabi-v7a covers older and low-cost phones that run 32-bit Android
+      # (an APK without it is refused there as "not compatible"); x86_64 is
+      # for emulators. The floor is Android 7.0 (minSdk 24, React Native's).
       - name: Build the APK
         working-directory: frontend/apps/mobile-client/android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,x86_64
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64
       - name: Name the APK
         working-directory: frontend/apps/mobile-client
         run: |
           mkdir -p out
-          cp android/app/build/outputs/apk/release/app-release.apk "out/loop-test-${GITHUB_SHA::7}.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/loop-${{ matrix.flavor }}-${GITHUB_SHA::7}.apk"
           sha256sum out/*.apk | tee out/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: loop-test-apk
+          name: loop-${{ matrix.flavor }}-apk
           path: frontend/apps/mobile-client/out/
           retention-days: 30
           if-no-files-found: error
+
+  # Opens the offline demo APK on an Android 14 (API 34) emulator, signs in
+  # and checks the sample feed loads without a crash.
+  smoke:
+    name: smoke (demo, Android 14)
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: loop-demo-apk
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash frontend/apps/mobile-client/scripts/android-smoke.sh apk/*.apk
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loop-demo-smoke
+          path: smoke/
+          retention-days: 14
