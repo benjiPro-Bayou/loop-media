@@ -1,21 +1,28 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Chip, Empty, Header, IconButton, PreviewTag, SectionLabel, SmallButton, Tile } from "../../components/kit";
-import { Avatar, Icon, Screen } from "../../components/ui";
+import { Avatar, Icon, Screen, type IconName } from "../../components/ui";
 import { useEngagement } from "../../lib/engagement";
+import { timeAgo } from "../../lib/format";
+import { useNotifications, type Notification } from "../../lib/inbox";
 import { notifs, preview } from "../../lib/preview";
 import { color, font } from "../../lib/theme";
+import { useProfile } from "../../lib/videos";
 
-// Screen 14 Activity: notifications filtered by kind. The notifications
-// service (S8) feeds it; test builds show sample activity until then.
+// Screen 14 Activity: notifications filtered by kind, from /notifications
+// (opening the screen marks them read). Preview test builds show the
+// design's sample activity instead. Mentions have no event yet.
 const FILTERS = ["All", "Likes", "Comments", "Mentions", "Followers"] as const;
+const KIND: Record<string, Notification["kind"] | undefined> = { Likes: "like", Comments: "comment", Followers: "follow" };
 
 export default function Activity() {
   const params = useLocalSearchParams<{ f?: string }>();
   const [f, setF] = useState<string>(FILTERS.includes(params.f as never) ? params.f! : "All");
   const eng = useEngagement();
   const list = (preview ? notifs : []).filter((n) => f === "All" || n.kind === f);
+  const live = useNotifications();
+  const liveList = live.items.filter((n) => f === "All" || n.kind === KIND[f]);
   return (
     <Screen>
       <Header title="Activity" right={<IconButton icon="settings" label="Notification settings" onPress={() => router.push("/settings/notifications")} />} />
@@ -44,7 +51,7 @@ export default function Activity() {
                     {n.t} <Text style={styles.time}>{n.time}</Text>
                   </Text>
                   {n.follow ? (
-                    <SmallButton label={followed ? "Friends" : "Follow back"} tone={followed ? "surface" : "accent"} onPress={() => eng.toggle("follow", n.n)} />
+                    <SmallButton label={followed ? "Friends" : "Follow back"} tone={followed ? "surface" : "accent"} onPress={() => void eng.toggle("follow", n.n)} />
                   ) : (
                     <Tile style={styles.thumb} a11y="Your video" onPress={() => router.push("/me")} />
                   )}
@@ -52,11 +59,56 @@ export default function Activity() {
               );
             })}
           </>
-        ) : (
-          <Empty icon="notifications-none" title="No activity yet" detail={preview ? undefined : "Likes, comments, mentions and new followers show up here once notifications are turned on for this server."} />
+        ) : !preview && liveList.length ? (
+          liveList.map((n) => <NotificationRow key={n.id} n={n} />)
+        ) : !preview && live.loading ? null : (
+          <Empty icon="notifications-none" title="No activity yet" detail={preview ? undefined : "Likes, comments and new followers show up here."} />
         )}
       </ScrollView>
     </Screen>
+  );
+}
+
+const LOOK: Record<Notification["kind"], { icon: IconName; bg: string; text: string }> = {
+  follow: { icon: "person-add", bg: color.accent, text: "started following you." },
+  like: { icon: "favorite", bg: color.live, text: "liked your video." },
+  comment: { icon: "chat-bubble", bg: color.accent, text: "commented on your video." },
+  report_decided: { icon: "outlined-flag", bg: color.muted, text: "" },
+};
+
+function NotificationRow({ n }: { n: Notification }) {
+  const eng = useEngagement();
+  const { profile } = useProfile(n.actor_id ?? undefined, { fresh: false });
+  const look = LOOK[n.kind];
+  const who = n.actor_id ? (profile?.display_name ?? "Someone") : "Loop";
+  const text =
+    n.kind === "report_decided"
+      ? n.status === "action_taken"
+        ? "We reviewed your report and took action. Thanks for keeping Loop safe."
+        : "We reviewed your report and found no violation."
+      : look.text;
+  const followed = n.actor_id ? eng.has("follow", n.actor_id) : false;
+  const open = () => (n.kind === "report_decided" ? router.push("/reports") : n.actor_id && n.kind === "follow" ? router.push({ pathname: "/u/[id]", params: { id: n.actor_id } }) : router.push("/me"));
+  return (
+    <View style={styles.row}>
+      <Pressable style={[styles.row, { flex: 1 }]} onPress={open} accessibilityRole="button">
+        <View>
+          <Avatar name={who} size={48} />
+          <View style={[styles.kind, { backgroundColor: look.bg }]}>
+            <Icon name={look.icon} size={11} tint={color.onAccent} />
+          </View>
+        </View>
+        <Text style={styles.text}>
+          <Text style={styles.name}>{who} </Text>
+          {text} <Text style={styles.time}>{timeAgo(n.created_at)}</Text>
+        </Text>
+      </Pressable>
+      {n.kind === "follow" && n.actor_id ? (
+        <SmallButton label={followed ? "Friends" : "Follow back"} tone={followed ? "surface" : "accent"} onPress={() => void eng.toggle("follow", n.actor_id!)} />
+      ) : n.video_id ? (
+        <Tile style={styles.thumb} a11y="Your video" onPress={() => router.push("/me")} />
+      ) : null}
+    </View>
   );
 }
 

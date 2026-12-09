@@ -14,7 +14,7 @@ import (
 
 const modPath = "github.com/benjipro-bayou/loop-media/backend/internal/"
 
-var schemas = []string{"platform", "audit", "users", "content", "social", "payments", "integrations"}
+var schemas = []string{"platform", "audit", "users", "content", "social", "payments", "integrations", "moderation", "notifications", "messages"}
 
 // No module imports another module's store (its generated table access).
 func TestModulesDoNotImportOtherModulesStores(t *testing.T) {

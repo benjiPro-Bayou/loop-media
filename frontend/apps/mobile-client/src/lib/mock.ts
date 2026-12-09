@@ -84,6 +84,68 @@ videos.forEach((v, i) => {
 
 const byId = new Map(users.map((u) => [u.id, u]));
 
+// Engagement and social state of the demo account (kept in memory).
+const liked = new Set<string>([vid(2), vid(5)]);
+const saved = new Set<string>([vid(3)]);
+const following = new Set<string>([uid(2), uid(6)]);
+const blocked = new Set<string>();
+const followers: Record<string, number> = { [uid(1)]: 128, [uid(2)]: 1204118, [uid(3)]: 48210, [uid(4)]: 9120, [uid(5)]: 310442, [uid(6)]: 77100, [uid(7)]: 5320, [uid(8)]: 2100, [uid(9)]: 880 };
+const baseLikes = (id: string) => (Number(id.slice(-4)) * 7919) % 250000;
+
+type Notification = Schemas["Notification"];
+const notifications: Notification[] = [
+  { kind: "like", actor: 5, video: 13, m: 2 },
+  { kind: "follow", actor: 7, m: 14 },
+  { kind: "comment", actor: 4, video: 18, m: 32 },
+  { kind: "follow", actor: 8, m: 300 },
+  { kind: "like", actor: 2, video: 18, m: 900 },
+].map((n, i) => ({
+  id: cid(500 + i),
+  kind: n.kind as Notification["kind"],
+  actor_id: uid(n.actor),
+  video_id: n.video ? vid(n.video) : null,
+  comment_id: null,
+  report_id: null,
+  status: "",
+  read: i > 2,
+  created_at: ago(n.m),
+}));
+
+type Message = Schemas["Message"];
+type Conversation = Schemas["Conversation"];
+const threads: [number, [boolean, string, number][]][] = [
+  [9, [[false, "did you see the lemon pasta one", 40], [true, "making this tomorrow, no question", 30], [false, "you bring the parmesan", 26]]],
+  [7, [[false, "your desk setup video is so good", 120], [false, "where is the lamp from?", 118]]],
+  [6, [[false, "going live at 9, come through", 400]]],
+  [8, [[true, "haha that's exactly my landlord", 3000]]],
+];
+const messages = new Map<string, Message[]>();
+const conversations: Conversation[] = threads.map(([u, msgs], i) => {
+  const id = cid(800 + i);
+  const list = msgs.map(([mine, body, m], j) => ({ id: cid(900 + i * 10 + j), conversation_id: id, sender_id: mine ? me.id : uid(u), body, created_at: ago(m) }));
+  messages.set(id, list.slice().reverse());
+  const last = list[list.length - 1]!;
+  return { id, other_user_id: uid(u), last_message: last, unread: last.sender_id !== me.id && i < 3, updated_at: last.created_at };
+});
+
+type Report = Schemas["Report"];
+const reports: Report[] = [
+  { id: cid(700), target_type: "video", target_id: vid(4), reason: "Spam or scams", sub_reason: "Fake giveaway or money scam", details: "", at_ms: null, status: "action_taken", decision_note: "Video removed", created_at: ago(60 * 24 * 7), decided_at: ago(60 * 24 * 6) },
+  { id: cid(701), target_type: "user", target_id: uid(5), reason: "Misinformation", sub_reason: "Health or medical", details: "", at_ms: null, status: "no_violation", decision_note: "No violation found", created_at: ago(60 * 24 * 12), decided_at: ago(60 * 24 * 11) },
+];
+
+function profile(u: User): Schemas["UserProfile"] {
+  return {
+    ...u,
+    followers_count: (followers[u.id] ?? 0) + (following.has(u.id) ? 1 : 0),
+    following_count: u.id === me.id ? following.size : 87,
+    likes_count: videos.filter((v) => v.creator_id === u.id).reduce((n, v) => n + baseLikes(v.id), 0),
+    viewer_follows: following.has(u.id),
+    viewer_blocks: blocked.has(u.id),
+  };
+}
+const visible = () => videos.filter((v) => !blocked.has(v.creator_id));
+
 /** The handle of a demo account, for labels; undefined outside mock builds. */
 export function mockHandle(id: string): string | undefined {
   return mock ? byId.get(id)?.handle : undefined;
@@ -101,10 +163,12 @@ export function mockTint(id: string): string | undefined {
 // ---- request handling -------------------------------------------------
 
 const json = (status: number, body: unknown) =>
-  new Response(body === undefined ? null : JSON.stringify(body), {
-    status,
-    headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" },
-  });
+  body === undefined
+    ? new Response(null, { status })
+    : new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" },
+      });
 const problem = (status: number, title: string, detail?: string) => json(status, { type: "about:blank", title, status, detail });
 
 function page<T>(items: T[], url: URL, max = 50) {
@@ -134,10 +198,99 @@ export async function mockFetch(input: RequestInfo | URL, init?: RequestInit): P
   // A short delay so loading states are visible, as on a real network.
   await new Promise((r) => setTimeout(r, 250));
 
+  const q = (url.searchParams.get("q") ?? "").trim().toLowerCase().replace(/^@/, "");
   if (method === "GET" && path === "/users/me") return json(200, me);
-  if (method === "GET" && path === "/feed") return json(200, page(videos, url));
+  if (method === "GET" && path === "/feed") return json(200, page(visible(), url));
+  if (method === "GET" && path === "/search/users")
+    return json(200, page(users.filter((u) => u.id !== me.id && (u.handle.includes(q) || u.display_name.toLowerCase().includes(q))), url));
+  if (method === "GET" && path === "/search/videos")
+    return json(200, page(visible().filter((v) => v.caption.toLowerCase().includes(q)), url));
 
-  let m = path.match(/^\/videos\/([^/]+)\/comments$/);
+  let m = path.match(/^\/users\/([^/]+)(\/videos|\/follow|\/block)?$/);
+  if (m) {
+    const u = byId.get(decodeURIComponent(m[1]!));
+    if (!u) return problem(404, "Not Found", "No such user.");
+    if (!m[2] && method === "GET") return json(200, profile(u));
+    if (m[2] === "/videos" && method === "GET") return json(200, page(videos.filter((v) => v.creator_id === u.id), url));
+    const set = m[2] === "/follow" ? following : m[2] === "/block" ? blocked : null;
+    if (set && method === "PUT") return set.add(u.id), json(204, undefined);
+    if (set && method === "DELETE") return set.delete(u.id), json(204, undefined);
+  }
+
+  m = path.match(/^\/videos\/([^/]+)\/(like|save|stats)$/);
+  if (m) {
+    const id = decodeURIComponent(m[1]!);
+    if (!videos.some((v) => v.id === id)) return problem(404, "Not Found", "No such video.");
+    const set = m[2] === "like" ? liked : saved;
+    if (m[2] !== "stats" && method === "PUT") return set.add(id), json(204, undefined);
+    if (m[2] !== "stats" && method === "DELETE") return set.delete(id), json(204, undefined);
+    if (m[2] === "stats" && method === "GET")
+      return json(200, {
+        likes_count: baseLikes(id) + (liked.has(id) ? 1 : 0),
+        comments_count: comments.get(id)?.length ?? 0,
+        saves_count: Math.round(baseLikes(id) / 9) + (saved.has(id) ? 1 : 0),
+        liked: liked.has(id),
+        saved: saved.has(id),
+      });
+  }
+
+  if (method === "POST" && path === "/reports") {
+    const b = await readBody(req);
+    const r: Report = {
+      id: cid(++seq),
+      target_type: (b.target_type as Report["target_type"]) ?? "video",
+      target_id: String(b.target_id ?? ""),
+      reason: String(b.reason ?? ""),
+      sub_reason: String(b.sub_reason ?? ""),
+      details: String(b.details ?? ""),
+      at_ms: typeof b.at_ms === "number" ? b.at_ms : null,
+      status: "open",
+      decision_note: "",
+      created_at: new Date().toISOString(),
+      decided_at: null,
+    };
+    reports.unshift(r);
+    if (b.block === true && r.target_type === "user") blocked.add(r.target_id);
+    return json(201, r);
+  }
+  if (method === "GET" && path === "/reports/mine") return json(200, page(reports, url));
+
+  if (method === "GET" && path === "/notifications") return json(200, page(notifications, url));
+  if (method === "GET" && path === "/notifications/unread") return json(200, { count: notifications.filter((n) => !n.read).length });
+  if (method === "POST" && path === "/notifications/read") return notifications.forEach((n) => (n.read = true)), json(204, undefined);
+
+  if (method === "GET" && path === "/conversations") return json(200, page(conversations.filter((c) => !blocked.has(c.other_user_id)), url));
+  if (method === "POST" && path === "/conversations") {
+    const other = String((await readBody(req)).user_id ?? "");
+    if (!byId.has(other) || other === me.id) return problem(404, "Not Found", "No such user.");
+    let c = conversations.find((x) => x.other_user_id === other);
+    if (!c) {
+      c = { id: cid(++seq), other_user_id: other, unread: false, updated_at: new Date().toISOString() };
+      conversations.unshift(c);
+      messages.set(c.id, []);
+    }
+    return json(200, c);
+  }
+  m = path.match(/^\/conversations\/([^/]+)\/(messages|read)$/);
+  if (m) {
+    const c = conversations.find((x) => x.id === decodeURIComponent(m![1]!));
+    if (!c) return problem(404, "Not Found", "No such conversation.");
+    const list = messages.get(c.id) ?? [];
+    if (m[2] === "read" && method === "POST") return (c.unread = false), json(204, undefined);
+    if (m[2] === "messages" && method === "GET") return json(200, page(list, url));
+    if (m[2] === "messages" && method === "POST") {
+      const body = String((await readBody(req)).body ?? "").trim();
+      if (!body) return problem(400, "Bad Request", "Write a message first.");
+      const msg: Message = { id: cid(++seq), conversation_id: c.id, sender_id: me.id, body, created_at: new Date().toISOString() };
+      list.unshift(msg);
+      messages.set(c.id, list);
+      Object.assign(c, { last_message: msg, updated_at: msg.created_at, unread: false });
+      conversations.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+      return json(201, msg);
+    }
+  }
+
+  m = path.match(/^\/videos\/([^/]+)\/comments$/);
   if (m) {
     const id = decodeURIComponent(m[1]!);
     if (!videos.some((v) => v.id === id)) return problem(404, "Not Found", "No such video.");

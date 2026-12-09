@@ -1,5 +1,6 @@
-// Package social owns comments (and later follows and blocks). It checks
-// video visibility through the content module's Service.
+// Package social owns comments, follows, likes, saves and blocks. It
+// checks video visibility through the content module's Service and user
+// existence through the users module's Service.
 package social
 
 import (
@@ -18,6 +19,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social/store"
+	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
 
 // Comment is a comment on a video.
@@ -36,17 +38,40 @@ const MaxCommentRunes = 2000
 type Service interface {
 	CreateComment(ctx context.Context, videoID uuid.UUID, body string) (Comment, error)
 	ListComments(ctx context.Context, videoID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Comment], error)
+	SetFollow(ctx context.Context, userID uuid.UUID, on bool) error
+	SetBlock(ctx context.Context, userID uuid.UUID, on bool) error
+	SetLike(ctx context.Context, videoID uuid.UUID, on bool) error
+	SetSave(ctx context.Context, videoID uuid.UUID, on bool) error
+	ProfileStats(ctx context.Context, userID uuid.UUID) (ProfileStats, error)
+	VideoStats(ctx context.Context, videoID uuid.UUID) (VideoStats, error)
+	CommentExists(ctx context.Context, id uuid.UUID) error
+	// Blocked reports whether either user has blocked the other. For other
+	// modules' own checks; it reveals nothing to a caller by itself.
+	Blocked(ctx context.Context, a, b uuid.UUID) (bool, error)
 }
 
 // New returns the PostgreSQL-backed service.
-func New(pool *pgxpool.Pool, videos content.Service) Service {
-	return &service{pool: pool, q: store.New(pool), videos: videos}
+func New(pool *pgxpool.Pool, videos content.Service, people users.Service) Service {
+	return &service{pool: pool, q: store.New(pool), videos: videos, users: people}
 }
 
 type service struct {
 	pool   *pgxpool.Pool
 	q      *store.Queries
 	videos content.Service
+	users  users.Service
+}
+
+// publishedVideo returns a video that accepts likes and saves.
+func (s *service) publishedVideo(ctx context.Context, id uuid.UUID) (content.Video, error) {
+	v, err := s.videos.Get(ctx, id)
+	if err != nil {
+		return v, err
+	}
+	if v.State != content.StatePublished {
+		return v, httpx.Conflict("only published videos can be liked or saved")
+	}
+	return v, nil
 }
 
 func toComment(c store.SocialComment) Comment {

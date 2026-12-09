@@ -20,6 +20,8 @@ const (
 	// RoleStaff marks employees (support, moderation, engineering). It
 	// grants nothing by itself beyond reading the API docs.
 	RoleStaff = "staff"
+	// RoleModerator reviews user reports and takes content down.
+	RoleModerator = "moderator"
 )
 
 // Principal is the authenticated caller.

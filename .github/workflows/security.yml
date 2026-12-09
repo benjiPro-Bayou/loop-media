@@ -4,7 +4,8 @@ name: security
 #   gosec   static analysis of the Go code (fails on any finding)
 #   trivy   image scan of every image built here (fails on a HIGH or
 #           CRITICAL finding that has a fix); third-party images are
-#           scanned and reported without failing the build
+#           scanned and reported without failing the build. Accepted
+#           findings, each with an expiry: security/scan/trivyignore
 #   sign    on main only: push the images to GHCR, sign them with cosign
 #           (keyless, GitHub OIDC) and attach a CycloneDX SBOM attestation
 # govulncheck runs in the backend workflow.
@@ -59,8 +60,9 @@ jobs:
           for name in $BUILT_IMAGES; do
             echo "::group::loop/$name"
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+              -v "$PWD/security/scan/trivyignore:/trivyignore:ro" \
               "$TRIVY_IMAGE" image --skip-db-update --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
-              "loop/$name:dev" || status=1
+              --ignorefile /trivyignore "loop/$name:dev" || status=1
             echo "::endgroup::"
           done
           exit $status

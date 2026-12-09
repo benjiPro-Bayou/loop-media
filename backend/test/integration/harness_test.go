@@ -1,6 +1,7 @@
-// Package integration runs core-api end to end against a real PostgreSQL
-// in a container (testcontainers). Object storage is faked; everything
-// else (router, validation, auth, idempotency, modules, SQL) is real.
+// Package integration runs core-api end to end against a real PostgreSQL,
+// NATS JetStream and OpenSearch in containers (testcontainers). Object storage is
+// faked; everything else (router, validation, auth, idempotency, modules,
+// SQL, outbox relay, event consumers) is real.
 package integration
 
 import (
@@ -21,8 +22,11 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
+	tcnats "github.com/testcontainers/testcontainers-go/modules/nats"
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -31,13 +35,18 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
+	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/migrate"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+	"github.com/benjipro-bayou/loop-media/backend/internal/search"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -61,6 +70,10 @@ var (
 	deps api.RouterDeps
 	// limiterClient is the Redis client behind deps.RateLimiter.
 	limiterClient *redis.Client
+	// jetStream is the test NATS server's JetStream, with the LOOP stream.
+	jetStream jetstream.JetStream
+	// searchAddr is the test OpenSearch node's base URL.
+	searchAddr string
 )
 
 func TestMain(m *testing.M) {
@@ -107,6 +120,58 @@ func run(m *testing.M) int {
 	}
 	defer pool.Close()
 
+	// NATS JetStream with the relay and consumers running, as in core-api.
+	nc, err := tcnats.Run(ctx, "nats:2.12-alpine")
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = nc.Terminate(ctx) }()
+	natsURL, err := nc.ConnectionString(ctx)
+	if err != nil {
+		panic(err)
+	}
+	conn, err := nats.Connect(natsURL)
+	if err != nil {
+		panic(err)
+	}
+	defer conn.Close()
+	js, err := jetstream.New(conn)
+	if err != nil {
+		panic(err)
+	}
+	if _, err := events.EnsureStream(ctx, js); err != nil {
+		panic(err)
+	}
+	// A plain container rather than the opensearch module, which asks for
+	// an unlimited memlock rlimit that some hosts refuse.
+	osc, err := testcontainers.Run(ctx, "opensearchproject/opensearch:3.10.1",
+		testcontainers.WithEnv(map[string]string{
+			"discovery.type": "single-node", "DISABLE_SECURITY_PLUGIN": "true", "DISABLE_INSTALL_DEMO_CONFIG": "true",
+			"OPENSEARCH_JAVA_OPTS": "-Xms512m -Xmx512m",
+		}),
+		testcontainers.WithExposedPorts("9200/tcp"),
+		testcontainers.WithWaitStrategy(wait.ForHTTP("/_cluster/health").WithPort("9200/tcp").WithStartupTimeout(3*time.Minute)),
+	)
+	if err != nil {
+		panic(err)
+	}
+	defer func() { _ = osc.Terminate(ctx) }()
+	searchURL, err := osc.PortEndpoint(ctx, "9200/tcp", "http")
+	if err != nil {
+		panic(err)
+	}
+	searchAddr = searchURL
+	searchClient, err := search.NewClient(search.ClientConfig{URL: searchURL})
+	if err != nil {
+		panic(err)
+	}
+	if err := search.EnsureIndexes(ctx, searchClient); err != nil {
+		panic(err)
+	}
+	bg, stopBG := context.WithCancel(ctx)
+	defer stopBG()
+	jetStream = js
+
 	signKey, err = rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		panic(err)
@@ -116,14 +181,26 @@ func run(m *testing.M) int {
 		Issuer:  issuer, Audience: "core-api",
 	}
 	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute})
+	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
+	people := users.New(pool)
+	soc := social.New(pool, videos, people)
+	notes := notifications.New(pool)
+	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
+	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
+	finder := search.New(searchClient, people, videos)
+	go func() { _ = events.Consume(bg, js, "search-indexer", search.Subjects, finder.Handle) }()
 	deps = api.RouterDeps{
 		Services: api.Services{
-			Users:        users.New(pool),
-			Content:      videos,
-			Feed:         feed.New(videos),
-			Social:       social.New(pool, videos),
-			Payments:     payments.New(pool, authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}),
-			Integrations: integrations.New(pool),
+			Users:         people,
+			Content:       videos,
+			Feed:          feed.New(videos),
+			Social:        soc,
+			Moderation:    moderation.New(pool, videos, people, soc, stepUp),
+			Notifications: notes,
+			Messages:      messages.New(pool, people, soc),
+			Payments:      payments.New(pool, stepUp),
+			Integrations:  integrations.New(pool),
+			Search:        finder,
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},

@@ -1,7 +1,8 @@
 import { createLoopClient, unwrap, type LoopClient, type Schemas } from "@loop/api-client";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "./auth";
-import { mockFetch, mock } from "./mock";
+import { bindEngagementApi } from "./engagement";
+import { mock, mockFetch } from "./mock";
 import { useServer } from "./server";
 
 interface ApiState {
@@ -20,6 +21,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   );
   const [me, setMe] = useState<Schemas["User"] | null>(null);
   useEffect(() => {
+    bindEngagementApi(signedIn ? api : null);
     if (!signedIn) return setMe(null);
     api.GET("/users/me").then((r) => setMe(unwrap(r))).catch(() => setMe(null));
   }, [api, signedIn]);

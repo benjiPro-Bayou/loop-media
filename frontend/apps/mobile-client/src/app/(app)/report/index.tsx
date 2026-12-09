@@ -1,22 +1,27 @@
+import { ProblemError, unwrap } from "@loop/api-client";
+import * as Crypto from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Group, Header, IconButton, Page, Row, SectionLabel, goBack } from "../../../components/kit";
 import { Button, Notice, Screen } from "../../../components/ui";
-import { toggle } from "../../../lib/engagement";
+import { useApi } from "../../../lib/api";
+import { seed, toggle } from "../../../lib/engagement";
 import { usePref } from "../../../lib/prefs";
 import { preview, reportSubs, type MyReport } from "../../../lib/preview";
 import { color, font, radius } from "../../../lib/theme";
 
-// Screen R3 Report details. Reports go to the moderation service (S8,
-// helpdesk portal). Until it exists, release builds say the report could
-// not be sent; test builds continue to the confirmation (labelled Preview)
-// and keep the report in "My reports" on this device.
+// Screen R3 Report details. Reports go to POST /reports: a video when one
+// is open, otherwise the user. Sample content in test builds (ids that are
+// not UUIDs) is kept in "My reports" on this device instead, labelled
+// Preview. Anything else that cannot be reported says so.
 const MAX = 300;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function ReportDetails() {
-  const p = useLocalSearchParams<{ video?: string; creator?: string; reason?: string }>();
+  const p = useLocalSearchParams<{ video?: string; creator?: string; creatorId?: string; reason?: string }>();
+  const { api } = useApi();
   const insets = useSafeAreaInsets();
   const reason = p.reason && reportSubs[p.reason] ? p.reason : "Something else";
   const subs = reportSubs[reason]!;
@@ -24,16 +29,50 @@ export default function ReportDetails() {
   const [details, setDetails] = useState("");
   const [block, setBlock] = useState(false);
   const [mine, setMine] = usePref<MyReport[]>("reports.mine", []);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const who = p.creator ?? "this account";
+  const target = p.video && UUID.test(p.video) ? { type: "video" as const, id: p.video } : p.creatorId && UUID.test(p.creatorId) ? { type: "user" as const, id: p.creatorId } : null;
+  const done = () => router.replace({ pathname: "/report/done", params: { creator: who, ...(p.creatorId ? { creatorId: p.creatorId } : {}) } });
 
-  function submit() {
-    if (!preview) return setFailed(true);
-    if (block && p.creator) toggle("block", p.creator, true);
-    if (p.video) toggle("hide", p.video, true);
-    const now = new Date();
-    setMine([{ u: who, reason, d: `Submitted today, ${now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, status: "In review" }, ...mine]);
-    router.replace({ pathname: "/report/done", params: { creator: who } });
+  async function submit() {
+    setFailed(null);
+    if (!target) {
+      if (!preview) return setFailed("This can’t be reported from here yet.");
+      if (block && p.creator) void toggle("block", p.creator, true);
+      if (p.video) void toggle("hide", p.video, true);
+      const now = new Date();
+      setMine([{ u: who, reason, d: `Submitted today, ${now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`, status: "In review" }, ...mine]);
+      return done();
+    }
+    setSending(true);
+    try {
+      unwrap(
+        await api.POST("/reports", {
+          params: { header: { "Idempotency-Key": Crypto.randomUUID() } },
+          body: {
+            target_type: target.type,
+            target_id: target.id,
+            reason,
+            sub_reason: subs[sub],
+            ...(details.trim() ? { details: details.trim() } : {}),
+            at_ms: target.type === "video" ? 0 : null,
+            block,
+          },
+        }),
+      );
+      // The server has blocked them; mirror it so their videos leave the feed.
+      if (block && p.creatorId) {
+        seed("block", p.creatorId, true);
+        seed("follow", p.creatorId, false);
+      }
+      if (p.video) void toggle("hide", p.video, true);
+      done();
+    } catch (e) {
+      setFailed(e instanceof ProblemError && e.status < 500 ? (e.problem.detail ?? e.problem.title) : "Check your connection and try again.");
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
@@ -69,10 +108,10 @@ export default function ReportDetails() {
           {p.video ? <Row icon="timer" label="Problem starts at" sub="Helps reviewers find it" value="0:00" /> : null}
           <Row icon="block" label={`Also block ${who}`} toggle={{ value: block, onChange: setBlock }} last />
         </Group>
-        {failed ? <Notice title="Your report was not sent" detail="Reporting isn’t available on this server yet. If someone is in danger, contact local emergency services." /> : null}
+        {failed ? <Notice title="Your report was not sent" detail={`${failed} If someone is in danger, contact local emergency services.`} /> : null}
       </Page>
       <View style={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 16) }}>
-        <Button label="Submit report" onPress={submit} style={{ backgroundColor: color.live }} />
+        <Button label={sending ? "Sending…" : "Submit report"} onPress={() => void submit()} disabled={sending} style={{ backgroundColor: color.live }} />
       </View>
     </Screen>
   );

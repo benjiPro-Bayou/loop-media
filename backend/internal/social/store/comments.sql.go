@@ -12,6 +12,23 @@ import (
 	"github.com/google/uuid"
 )
 
+const getComment = `-- name: GetComment :one
+SELECT id, video_id, author_id, body, created_at FROM social.comments WHERE id = $1
+`
+
+func (q *Queries) GetComment(ctx context.Context, id uuid.UUID) (SocialComment, error) {
+	row := q.db.QueryRow(ctx, getComment, id)
+	var i SocialComment
+	err := row.Scan(
+		&i.ID,
+		&i.VideoID,
+		&i.AuthorID,
+		&i.Body,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const insertComment = `-- name: InsertComment :one
 INSERT INTO social.comments (id, video_id, author_id, body)
 VALUES ($1, $2, $3, $4)

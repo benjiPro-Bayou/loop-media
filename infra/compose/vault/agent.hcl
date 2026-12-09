@@ -90,12 +90,29 @@ user core-api on >{{ with secret "secret/data/loop/redis" }}{{ .Data.data.core_a
 EOT
 }
 
+# NATS key pair and CA, issued together like Redis's.
+template {
+  destination = "/secrets/.pki/nats.issued"
+  perms       = "0400"
+  contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=nats\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/nats/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/nats/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/core-api/nats-ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/core-api/nats-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/nats\" }}{{ .Data.data.core_api }}{{ end }}"
+}
+
 template {
   destination = "/secrets/nats/nats.conf"
   perms       = "0444"
   contents    = <<EOT
 port: 4222
 http_port: 8222
+tls {
+  cert_file: /run/secrets/tls.crt
+  key_file: /run/secrets/tls.key
+}
 jetstream {
   store_dir: /data
   max_file_store: 1G
@@ -136,12 +153,6 @@ template {
   destination = "/secrets/minio-init/core-api-secret-key"
   perms       = "0444"
   contents    = "{{ with secret \"secret/data/loop/minio\" }}{{ .Data.data.core_api_secret_key }}{{ end }}"
-}
-
-template {
-  destination = "/secrets/opensearch/admin-password"
-  perms       = "0444"
-  contents    = "{{ with secret \"secret/data/loop/opensearch\" }}{{ .Data.data.admin_password }}{{ end }}"
 }
 
 template {

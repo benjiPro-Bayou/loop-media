@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
-	contentstore "github.com/benjipro-bayou/loop-media/backend/internal/content/store"
+	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 )
 
 func TestHealthEndpointsArePublic(t *testing.T) {
@@ -123,7 +123,7 @@ func TestUploadFlow(t *testing.T) {
 // media pipeline and moderation gate that come in later sprints.
 func publish(t *testing.T, id uuid.UUID, at time.Time) {
 	t.Helper()
-	if _, err := contentstore.New(pool).PublishVideo(context.Background(), contentstore.PublishVideoParams{ID: id, PublishedAt: &at}); err != nil {
+	if err := content.Publish(context.Background(), pool, id, at); err != nil {
 		t.Fatal(err)
 	}
 }

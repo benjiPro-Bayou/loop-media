@@ -39,6 +39,12 @@ tags:
   - name: comments
   - name: payouts
   - name: connectors
+  - name: social
+  - name: reports
+  - name: moderation
+  - name: notifications
+  - name: messages
+  - name: search
 paths:
   /users/me:
     get:
@@ -559,6 +565,853 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /users/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: getUserProfile
+      tags: [users]
+      summary: A user's public profile
+      description: Profile with follower, following and like counts, and whether the caller follows or blocks the user.
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserProfile"
+              examples:
+                profile:
+                  value:
+                    id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    handle: mei.l
+                    display_name: Mei L
+                    created_at: "2026-12-08T10:00:00Z"
+                    followers_count: 1204
+                    following_count: 87
+                    likes_count: 24900
+                    viewer_follows: false
+                    viewer_blocks: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/videos:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listUserVideos
+      tags: [videos]
+      summary: A creator's videos
+      description: Published videos, newest first. The creator also sees their own unpublished videos. Removed videos never appear.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of videos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        state: published
+                        caption: "Sunday #pasta"
+                        created_at: "2026-12-08T10:00:00Z"
+                        published_at: "2026-12-08T10:05:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/follow:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: followUser
+      tags: [social]
+      summary: Follow a user
+      description: Safe to repeat. Refused when either user has blocked the other, or for yourself. Emits `user.followed` through the outbox.
+      responses:
+        "204":
+          description: Following.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unfollowUser
+      tags: [social]
+      summary: Unfollow a user
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Not following.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/block:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: blockUser
+      tags: [social]
+      summary: Block a user
+      description: Safe to repeat. Also removes follows in both directions.
+      responses:
+        "204":
+          description: Blocked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unblockUser
+      tags: [social]
+      summary: Unblock a user
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Not blocked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /videos/{video_id}/like:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    put:
+      operationId: likeVideo
+      tags: [social]
+      summary: Like a video
+      description: Published videos only. Safe to repeat. Emits `video.liked` through the outbox.
+      responses:
+        "204":
+          description: Liked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unlikeVideo
+      tags: [social]
+      summary: Remove a like
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Not liked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /videos/{video_id}/save:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    put:
+      operationId: saveVideo
+      tags: [social]
+      summary: Save a video
+      description: Published videos only. Safe to repeat.
+      responses:
+        "204":
+          description: Saved.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unsaveVideo
+      tags: [social]
+      summary: Remove a saved video
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Not saved.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /videos/{video_id}/stats:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    get:
+      operationId: getVideoStats
+      tags: [social]
+      summary: Likes, comments and saves of a video
+      description: Counts, plus whether the caller liked or saved the video.
+      responses:
+        "200":
+          description: The counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoStats"
+              examples:
+                stats:
+                  value:
+                    likes_count: 248100
+                    comments_count: 3104
+                    saves_count: 18200
+                    liked: true
+                    saved: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /reports:
+    post:
+      operationId: createReport
+      tags: [reports]
+      summary: Report a video, user or comment
+      description: >-
+        Reports are anonymous to the reported user. A second report on the
+        same target while the first is open returns the open report. With
+        `block`, also blocks the reported user or the video's creator.
+        Emits `report.created` through the outbox.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateReportRequest"
+            examples:
+              video:
+                value:
+                  target_type: video
+                  target_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                  reason: Harassment or bullying
+                  sub_reason: Targets me
+                  details: ""
+                  at_ms: 7000
+                  block: false
+      responses:
+        "201":
+          description: Report filed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+              examples:
+                created:
+                  value:
+                    id: 3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d
+                    target_type: video
+                    target_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    reason: Harassment or bullying
+                    sub_reason: Targets me
+                    details: ""
+                    at_ms: 7000
+                    status: open
+                    decision_note: ""
+                    created_at: "2026-12-09T20:31:00Z"
+                    decided_at: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /reports/mine:
+    get:
+      operationId: listMyReports
+      tags: [reports]
+      summary: The caller's reports
+      description: Newest first, with their review status.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d
+                        target_type: video
+                        target_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        reason: Spam or scams
+                        sub_reason: Phishing link
+                        details: ""
+                        at_ms: null
+                        status: action_taken
+                        decision_note: Video removed
+                        created_at: "2026-12-02T09:00:00Z"
+                        decided_at: "2026-12-02T15:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/reports:
+    get:
+      operationId: listReportQueue
+      tags: [moderation]
+      summary: Reports to review
+      description: Oldest first. Moderator role and step-up MFA required.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Which reports to list.
+          schema:
+            type: string
+            enum: [open, action_taken, no_violation]
+            default: open
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of reports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationReportPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d
+                        reporter_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        target_type: video
+                        target_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        reason: Harassment or bullying
+                        sub_reason: Targets me
+                        details: ""
+                        at_ms: 7000
+                        status: open
+                        decision_note: ""
+                        created_at: "2026-12-09T20:31:00Z"
+                        decided_at: null
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/reports/{report_id}/decision:
+    parameters:
+      - name: report_id
+        in: path
+        required: true
+        description: Report ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: decideReport
+      tags: [moderation]
+      summary: Decide a report
+      description: >-
+        Moderator role and step-up MFA required. `action_taken` on a video
+        report removes the video. Recorded in the audit log; emits
+        `report.decided` through the outbox. Repeating the same decision
+        returns the report; a different decision on a closed report is 409.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportDecision"
+            examples:
+              remove:
+                value:
+                  status: action_taken
+                  note: Video removed for harassment
+      responses:
+        "200":
+          description: Report decided.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModerationReport"
+              examples:
+                decided:
+                  value:
+                    id: 3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d
+                    reporter_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    target_type: video
+                    target_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    reason: Harassment or bullying
+                    sub_reason: Targets me
+                    details: ""
+                    at_ms: 7000
+                    status: action_taken
+                    decision_note: Video removed for harassment
+                    created_at: "2026-12-09T20:31:00Z"
+                    decided_at: "2026-12-09T21:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: The caller's activity
+      description: New followers, likes and comments on the caller's videos, and outcomes of the caller's reports, newest first. Filled from events, so an item can appear a moment after the action.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of notifications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                        kind: like
+                        actor_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        comment_id: null
+                        report_id: null
+                        status: ""
+                        read: false
+                        created_at: "2026-12-09T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /notifications/unread:
+    get:
+      operationId: getUnreadNotifications
+      tags: [notifications]
+      summary: Count of unread notifications
+      description: For the badge on the Inbox tab.
+      responses:
+        "200":
+          description: The count.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnreadCount"
+              examples:
+                some:
+                  value:
+                    count: 3
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /notifications/read:
+    post:
+      operationId: markNotificationsRead
+      tags: [notifications]
+      summary: Mark every notification read
+      description: Safe to repeat.
+      x-loop-idempotency: natural
+      responses:
+        "204":
+          description: All read.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /conversations:
+    get:
+      operationId: listConversations
+      tags: [messages]
+      summary: The caller's conversations
+      description: Conversations with at least one message, most recent first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of conversations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                        other_user_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        last_message:
+                          id: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+                          conversation_id: 9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                          sender_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                          body: see you at 7?
+                          created_at: "2026-12-09T10:00:00Z"
+                        unread: true
+                        updated_at: "2026-12-09T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: openConversation
+      tags: [messages]
+      summary: Open a conversation with a user
+      description: Returns the existing conversation with that user, or creates it. Refused when either user has blocked the other, or for yourself.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenConversationRequest"
+      responses:
+        "200":
+          description: The conversation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Conversation"
+              examples:
+                new:
+                  value:
+                    id: 9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    other_user_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    unread: false
+                    updated_at: "2026-12-09T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /conversations/{conversation_id}/messages:
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    get:
+      operationId: listMessages
+      tags: [messages]
+      summary: Messages in a conversation
+      description: Newest first. Members only; anyone else gets 404.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of messages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessagePage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+                        conversation_id: 9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                        sender_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        body: see you at 7?
+                        created_at: "2026-12-09T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: sendMessage
+      tags: [messages]
+      summary: Send a message
+      description: Members only. Refused when either user has blocked the other. Emits `message.sent` (without the text) through the outbox.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SendMessageRequest"
+      responses:
+        "201":
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                sent:
+                  value:
+                    id: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+                    conversation_id: 9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    sender_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    body: see you at 7?
+                    created_at: "2026-12-09T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /conversations/{conversation_id}/read:
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    post:
+      operationId: markConversationRead
+      tags: [messages]
+      summary: Mark a conversation read
+      description: Members only. Safe to repeat.
+      x-loop-idempotency: natural
+      responses:
+        "204":
+          description: Read.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /search/users:
+    get:
+      operationId: searchUsers
+      tags: [search]
+      summary: Find people
+      description: Matches handles (also by prefix, with or without "@") and display names, newest accounts first. New accounts appear once their event is indexed.
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of people.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        handle: mei.l
+                        display_name: Mei L.
+                        created_at: "2026-12-08T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /search/videos:
+    get:
+      operationId: searchVideos
+      tags: [search]
+      summary: Find videos
+      description: Matches captions, or exactly one hashtag when the query is a single "#tag". Published videos only, newest first.
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of videos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        state: published
+                        caption: one pan pasta #weeknight
+                        created_at: "2026-12-08T10:00:00Z"
+                        published_at: "2026-12-08T10:05:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -610,6 +1463,31 @@ components:
         minimum: 1
         maximum: 100
         default: 20
+    SearchQuery:
+      name: q
+      in: query
+      required: true
+      description: What to search for, 1 to 100 characters.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+    ConversationId:
+      name: conversation_id
+      in: path
+      required: true
+      description: Conversation ID.
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      description: User ID.
+      schema:
+        type: string
+        format: uuid
     VideoId:
       name: video_id
       in: path
@@ -651,6 +1529,17 @@ components:
                 type: string
               message:
                 type: string
+
+    UserPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+        next_cursor:
+          type: [string, "null"]
 
     User:
       type: object
@@ -744,6 +1633,276 @@ components:
             $ref: "#/components/schemas/Video"
         next_cursor:
           type: [string, "null"]
+
+    UserProfile:
+      type: object
+      required: [id, handle, display_name, created_at, followers_count, following_count, likes_count, viewer_follows, viewer_blocks]
+      properties:
+        id:
+          type: string
+          format: uuid
+        handle:
+          type: string
+        display_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        followers_count:
+          type: integer
+          format: int64
+        following_count:
+          type: integer
+          format: int64
+        likes_count:
+          type: integer
+          format: int64
+          description: Likes on the user's videos.
+        viewer_follows:
+          type: boolean
+        viewer_blocks:
+          type: boolean
+
+    VideoStats:
+      type: object
+      required: [likes_count, comments_count, saves_count, liked, saved]
+      properties:
+        likes_count:
+          type: integer
+          format: int64
+        comments_count:
+          type: integer
+          format: int64
+        saves_count:
+          type: integer
+          format: int64
+        liked:
+          type: boolean
+        saved:
+          type: boolean
+
+    ReportTargetType:
+      type: string
+      enum: [video, user, comment]
+
+    ReportStatus:
+      type: string
+      enum: [open, action_taken, no_violation]
+
+    CreateReportRequest:
+      type: object
+      additionalProperties: false
+      required: [target_type, target_id, reason]
+      properties:
+        target_type:
+          $ref: "#/components/schemas/ReportTargetType"
+        target_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 80
+        sub_reason:
+          type: string
+          maxLength: 80
+        details:
+          type: string
+          maxLength: 300
+        at_ms:
+          type: [integer, "null"]
+          format: int32
+          minimum: 0
+          maximum: 86400000
+          description: Where in the video the problem starts, in milliseconds.
+        block:
+          type: boolean
+          description: Also block the reported user, or the video's creator.
+
+    Report:
+      type: object
+      description: A report as its reporter sees it (no reporter or moderator ids).
+      required: [id, target_type, target_id, reason, sub_reason, details, at_ms, status, decision_note, created_at, decided_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_type:
+          $ref: "#/components/schemas/ReportTargetType"
+        target_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        sub_reason:
+          type: string
+        details:
+          type: string
+        at_ms:
+          type: [integer, "null"]
+          format: int32
+        status:
+          $ref: "#/components/schemas/ReportStatus"
+        decision_note:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+
+    NotificationKind:
+      type: string
+      enum: [follow, like, comment, report_decided]
+
+    Notification:
+      type: object
+      additionalProperties: false
+      required: [id, kind, actor_id, video_id, comment_id, report_id, status, read, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: "#/components/schemas/NotificationKind" }
+        actor_id:
+          description: Who did it. Null for report outcomes.
+          type: [string, "null"]
+          format: uuid
+        video_id: { type: [string, "null"], format: uuid }
+        comment_id: { type: [string, "null"], format: uuid }
+        report_id: { type: [string, "null"], format: uuid }
+        status:
+          description: For report_decided, the outcome (action_taken or no_violation); otherwise empty.
+          type: string
+        read: { type: boolean }
+        created_at: { type: string, format: date-time }
+
+    NotificationPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notification"
+        next_cursor:
+          type: [string, "null"]
+
+    UnreadCount:
+      type: object
+      additionalProperties: false
+      required: [count]
+      properties:
+        count: { type: integer, format: int64, minimum: 0 }
+
+    Message:
+      type: object
+      additionalProperties: false
+      required: [id, conversation_id, sender_id, body, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        conversation_id: { type: string, format: uuid }
+        sender_id: { type: string, format: uuid }
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+
+    MessagePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+        next_cursor:
+          type: [string, "null"]
+
+    Conversation:
+      type: object
+      additionalProperties: false
+      required: [id, other_user_id, unread, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        other_user_id: { type: string, format: uuid }
+        last_message:
+          description: Absent until the first message.
+          $ref: "#/components/schemas/Message"
+        unread:
+          description: The last message is from the other user and the caller has not read it.
+          type: boolean
+        updated_at: { type: string, format: date-time }
+
+    ConversationPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Conversation"
+        next_cursor:
+          type: [string, "null"]
+
+    OpenConversationRequest:
+      type: object
+      additionalProperties: false
+      required: [user_id]
+      properties:
+        user_id: { type: string, format: uuid }
+
+    SendMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    ReportPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Report"
+        next_cursor:
+          type: [string, "null"]
+
+    ModerationReport:
+      description: A report as moderators see it.
+      allOf:
+        - $ref: "#/components/schemas/Report"
+        - type: object
+          required: [reporter_id]
+          properties:
+            reporter_id:
+              type: string
+              format: uuid
+
+    ModerationReportPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModerationReport"
+        next_cursor:
+          type: [string, "null"]
+
+    ReportDecision:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [action_taken, no_violation]
+        note:
+          type: string
+          maxLength: 500
 
     CreateCommentRequest:
       type: object

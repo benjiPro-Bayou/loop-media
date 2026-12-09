@@ -20,6 +20,8 @@ import (
 
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
@@ -27,15 +29,20 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
+	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/config"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/telemetry"
+	"github.com/benjipro-bayou/loop-media/backend/internal/search"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -51,6 +58,12 @@ func main() {
 	// is broken (run it from a scheduled job in the core-api container).
 	if len(os.Args) > 1 && os.Args[1] == "audit-verify" {
 		os.Exit(auditVerify())
+	}
+	// "core-api search-reindex" writes user.created and video.published
+	// again for every profile and published video; the running core-api
+	// relays them and the search-indexer rebuilds the indexes from them.
+	if len(os.Args) > 1 && os.Args[1] == "search-reindex" {
+		os.Exit(searchReindex())
 	}
 	if err := run(); err != nil {
 		slog.Error("core-api stopped", "err", err)
@@ -119,6 +132,29 @@ func run() error {
 	})
 	defer rdb.Close()
 
+	// Events: the outbox relay publishes to JetStream, and in-process
+	// consumers (notifications) read from it.
+	natsPass, err := secrets.ReadFile(cfg.NATSPassFile)
+	if err != nil {
+		return err
+	}
+	natsOpts := []nats.Option{nats.Name("core-api"), nats.UserInfo(cfg.NATSUser, natsPass), nats.MaxReconnects(-1)}
+	if cfg.NATSCAFile != "" {
+		natsOpts = append(natsOpts, nats.RootCAs(cfg.NATSCAFile))
+	}
+	nc, err := nats.Connect(cfg.NATSURL, natsOpts...)
+	if err != nil {
+		return fmt.Errorf("nats: %w", err)
+	}
+	defer nc.Drain() //nolint:errcheck // best effort on shutdown
+	js, err := jetstream.New(nc)
+	if err != nil {
+		return err
+	}
+	if _, err := events.EnsureStream(ctx, js); err != nil {
+		return fmt.Errorf("nats stream: %w", err)
+	}
+
 	// JWKS is cached and refreshed in the background; the last good keys
 	// are kept if Keycloak is unreachable.
 	jwks, err := keyfunc.NewDefaultCtx(ctx, []string{cfg.OIDCJWKSURL})
@@ -131,14 +167,47 @@ func run() error {
 	go metrics.Watch(ctx, healthChecks(pool)...)
 
 	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL})
+	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
+	people := users.New(pool)
+	soc := social.New(pool, videos, people)
+	notes := notifications.New(pool)
+	searchCfg := search.ClientConfig{URL: cfg.SearchURL, User: cfg.SearchUser, CAFile: cfg.SearchCAFile}
+	if cfg.SearchUser != "" {
+		if searchCfg.Password, err = secrets.ReadFile(cfg.SearchPassFile); err != nil {
+			return err
+		}
+	}
+	searchClient, err := search.NewClient(searchCfg)
+	if err != nil {
+		return err
+	}
+	if err := search.EnsureIndexes(ctx, searchClient); err != nil {
+		return fmt.Errorf("search indexes: %w", err)
+	}
+	finder := search.New(searchClient, people, videos)
+	go (&events.Relay{Pool: pool, JS: js}).Run(ctx)
+	go func() {
+		if err := events.Consume(ctx, js, "search-indexer", search.Subjects, finder.Handle); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("search indexer stopped", "err", err)
+		}
+	}()
+	go func() {
+		if err := events.Consume(ctx, js, "notifications", notifications.Subjects, notes.Handle); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("notifications consumer stopped", "err", err)
+		}
+	}()
 	handler, err := api.NewRouter(api.RouterDeps{
 		Services: api.Services{
-			Users:        users.New(pool),
-			Content:      videos,
-			Feed:         feed.New(videos),
-			Social:       social.New(pool, videos),
-			Payments:     payments.New(pool, authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}),
-			Integrations: integrations.New(pool),
+			Users:         people,
+			Content:       videos,
+			Feed:          feed.New(videos),
+			Social:        soc,
+			Moderation:    moderation.New(pool, videos, people, soc, stepUp),
+			Notifications: notes,
+			Messages:      messages.New(pool, people, soc),
+			Search:        finder,
+			Payments:      payments.New(pool, stepUp),
+			Integrations:  integrations.New(pool),
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
@@ -285,4 +354,32 @@ func healthChecks(pool *pgxpool.Pool) []telemetry.Check {
 			},
 		},
 	}
+}
+
+func searchReindex() int {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	dsn, err := secrets.ReadFile(os.Getenv("LOOP_DB_DSN_FILE"))
+	if err != nil {
+		slog.Error("search-reindex", "err", err)
+		return 2
+	}
+	pool, err := db.Open(ctx, dsn)
+	if err != nil {
+		slog.Error("search-reindex", "err", err)
+		return 2
+	}
+	defer pool.Close()
+	people, err := users.ReplayCreated(ctx, pool)
+	if err != nil {
+		slog.Error("search-reindex", "err", err)
+		return 1
+	}
+	videos, err := content.ReplayPublished(ctx, pool)
+	if err != nil {
+		slog.Error("search-reindex", "err", err)
+		return 1
+	}
+	slog.Info("search-reindex queued", "users", people, "videos", videos)
+	return 0
 }

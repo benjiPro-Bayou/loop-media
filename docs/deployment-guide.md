@@ -37,6 +37,7 @@ migrate, Keycloak setup, core-api, oauth2-proxy, gateway and the web apps.
 | http://localhost:3000 | Web client; sign in as `creator` |
 | http://localhost:3001, :3002 | Admin and finance portals; OTP enrolment at first staff sign-in |
 | `docker compose -f compose.dev.yml exec core-api /core-api audit-verify` | `audit chain intact` |
+| `docker compose -f compose.dev.yml exec core-api /core-api search-reindex` | `search-reindex queued` with counts (rebuilds search after a restore) |
 
 Development user passwords:
 `docker compose -f compose.dev.yml exec vault-agent cat /secrets/keycloak-init/<user>-password`

@@ -8,15 +8,16 @@ import { useApi } from "../../lib/api";
 import { webBase } from "../../lib/links";
 import { grid, preview, profileStats } from "../../lib/preview";
 import { useServer } from "../../lib/server";
-import { useCreatorVideos } from "../../lib/videos";
+import { compact, useCreatorVideos, useProfile } from "../../lib/videos";
 
-// Screen 16 My profile. Name and handle come from /users/me; the grid
-// shows your published videos. Counts, bio and the other tabs arrive with
-// the profiles API (S6); test builds show sample counts until then.
+// Screen 16 My profile. Name and handle come from /users/me, counts from
+// /users/{id}; the grid shows your videos, drafts included. Bio and the
+// other tabs have no API yet; test builds show sample counts and bio.
 export default function Me() {
   const { me } = useApi();
   const { server } = useServer();
   const { videos, loading } = useCreatorVideos(me?.id);
+  const { profile } = useProfile(me?.id);
   const name = me?.display_name ?? "…";
   const handle = me?.handle ?? "";
   return (
@@ -36,7 +37,13 @@ export default function Me() {
         <ProfileBody
           name={name}
           handle={handle}
-          stats={preview ? profileStats : { following: "–", followers: "–", likes: "–" }}
+          stats={
+            profile
+              ? { following: compact(profile.following_count), followers: compact(profile.followers_count), likes: compact(profile.likes_count) }
+              : preview
+                ? profileStats
+                : { following: "–", followers: "–", likes: "–" }
+          }
           bio={preview ? profileStats.bio : undefined}
           actions={
             <>

@@ -1,0 +1,148 @@
+// Package notifications keeps each user's in-app notifications (activity):
+// new followers, likes and comments on their videos, and the outcome of
+// their reports. It fills them from JetStream events (Handle) and serves
+// them to their owner.
+package notifications
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/benjipro-bayou/loop-media/backend/internal/notifications/store"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+)
+
+// Kinds of notification.
+const (
+	KindFollow        = "follow"
+	KindLike          = "like"
+	KindComment       = "comment"
+	KindReportDecided = "report_decided"
+)
+
+// Subjects are the events the consumer subscribes to.
+var Subjects = []string{events.SubjectUserFollowed, events.SubjectVideoLiked, events.SubjectCommentCreated, events.SubjectReportDecided}
+
+// Notification is one item in a user's activity.
+type Notification struct {
+	ID        uuid.UUID
+	Kind      string
+	ActorID   *uuid.UUID
+	VideoID   *uuid.UUID
+	CommentID *uuid.UUID
+	ReportID  *uuid.UUID
+	Status    string // report outcome for report_decided
+	CreatedAt time.Time
+	Read      bool
+}
+
+// Service is the notifications module's public interface.
+type Service interface {
+	// Handle turns one event into at most one notification. Idempotent.
+	Handle(ctx context.Context, id uuid.UUID, subject string, payload []byte) error
+	// List returns the caller's notifications, newest first.
+	List(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Notification], error)
+	// Unread counts the caller's unread notifications.
+	Unread(ctx context.Context) (int64, error)
+	// MarkAllRead marks every notification of the caller read.
+	MarkAllRead(ctx context.Context) error
+}
+
+// New returns the PostgreSQL-backed service.
+func New(pool *pgxpool.Pool) Service {
+	return &service{q: store.New(pool)}
+}
+
+type service struct{ q *store.Queries }
+
+type payload struct {
+	FollowerID uuid.UUID `json:"follower_id"`
+	FolloweeID uuid.UUID `json:"followee_id"`
+	UserID     uuid.UUID `json:"user_id"`
+	VideoID    uuid.UUID `json:"video_id"`
+	CreatorID  uuid.UUID `json:"creator_id"`
+	CommentID  uuid.UUID `json:"comment_id"`
+	AuthorID   uuid.UUID `json:"author_id"`
+	ReportID   uuid.UUID `json:"report_id"`
+	ReporterID uuid.UUID `json:"reporter_id"`
+	Status     string    `json:"status"`
+}
+
+func ref(id uuid.UUID) uuid.NullUUID { return uuid.NullUUID{UUID: id, Valid: id != uuid.Nil} }
+
+func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body []byte) error {
+	var p payload
+	if err := json.Unmarshal(body, &p); err != nil {
+		return nil // malformed events are skipped, not retried forever
+	}
+	n := store.InsertNotificationParams{ID: id, CreatedAt: time.Now().UTC()}
+	switch subject {
+	case events.SubjectUserFollowed:
+		n.UserID, n.Kind, n.ActorID = p.FolloweeID, KindFollow, ref(p.FollowerID)
+	case events.SubjectVideoLiked:
+		n.UserID, n.Kind, n.ActorID, n.VideoID = p.CreatorID, KindLike, ref(p.UserID), ref(p.VideoID)
+	case events.SubjectCommentCreated:
+		n.UserID, n.Kind, n.ActorID, n.VideoID, n.CommentID = p.CreatorID, KindComment, ref(p.AuthorID), ref(p.VideoID), ref(p.CommentID)
+	case events.SubjectReportDecided:
+		n.UserID, n.Kind, n.ReportID, n.Status = p.ReporterID, KindReportDecided, ref(p.ReportID), p.Status
+	default:
+		return nil
+	}
+	// Nobody is told about their own actions.
+	if n.UserID == uuid.Nil || (n.ActorID.Valid && n.ActorID.UUID == n.UserID) {
+		return nil
+	}
+	return s.q.InsertNotification(ctx, n)
+}
+
+func ptr(n uuid.NullUUID) *uuid.UUID {
+	if !n.Valid {
+		return nil
+	}
+	return &n.UUID
+}
+
+func (s *service) List(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Notification], error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return httpx.Page[Notification]{}, err
+	}
+	arg := store.ListNotificationsParams{UserID: p.UserID, RowLimit: httpx.RowLimit(limit)}
+	if after != nil {
+		arg.AfterAt = &after.At
+		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.ListNotifications(ctx, arg)
+	if err != nil {
+		return httpx.Page[Notification]{}, err
+	}
+	out := make([]Notification, len(rows))
+	for i, r := range rows {
+		out[i] = Notification{ID: r.ID, Kind: r.Kind, ActorID: ptr(r.ActorID), VideoID: ptr(r.VideoID), CommentID: ptr(r.CommentID),
+			ReportID: ptr(r.ReportID), Status: r.Status, CreatedAt: r.CreatedAt, Read: r.ReadAt != nil}
+	}
+	return httpx.BuildPage(out, limit, func(n Notification) httpx.Cursor { return httpx.Cursor{At: n.CreatedAt, ID: n.ID} }), nil
+}
+
+func (s *service) Unread(ctx context.Context) (int64, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return s.q.CountUnread(ctx, p.UserID)
+}
+
+func (s *service) MarkAllRead(ctx context.Context) error {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = s.q.MarkAllRead(ctx, p.UserID)
+	return err
+}

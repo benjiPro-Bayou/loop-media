@@ -24,16 +24,19 @@ The same run also produces **loop-demo-apk** (`loop-demo-<commit>.apk`). It
 installs as **Loop (demo)**, next to the test build, and needs no Loop
 server, no Keycloak and no network: every API call is answered from sample
 data bundled in the app (`src/lib/mock.ts`), and any sign-in button signs
-you in as `@loop.tester`. Comments and uploads you make stay in memory until
-the app is closed. Use it to review the UI; use the test build for anything
-that must reach a real server. Screens marked PREVIEW show sample content in
-both builds.
+you in as `@loop.tester`. Likes, follows, comments, messages, reports and
+uploads work but stay in memory until the app is closed. CI opens it on an
+Android 14 emulator on every change (the loop-demo-smoke artifact has a
+screenshot). Use it to review the UI; use the test build for anything that
+must reach a real server.
 
 ## 2. Install it
 
 On the Android phone (Android 7.0 or later, 32-bit or 64-bit ARM): copy the APK over, open it, and
 allow "Install unknown apps" for the app you opened it from. Or, with USB
-debugging on: `adb install loop-test-<commit>.apk`.
+debugging on: `adb install loop-test-<commit>.apk`. If Play Protect says
+"App blocked to protect your device", tap **More details**, then **Install
+anyway**: both APKs are signed with a development key it does not know.
 
 ## 3. Point it at a Loop server
 
@@ -79,13 +82,16 @@ of the first release. Tap **Log in** on the welcome screen to sign in;
 
 What works against the server today: sign-in and sign-up (email, through
 Keycloak), the feed, comments, upload and post, your own videos on **Me**,
-and the account and security pages (they open Keycloak's account console).
+likes, saves, follows and blocks, profile counts, reports and **My
+reports**, and the account and security pages (they open Keycloak's
+account console). Sign up from the app is on: it opens Keycloak's
+registration page.
 
 Screens whose server part is not built yet (search and trends, inbox and
-messages, activity, analytics, LIVE, sounds, reports, family pairing) show
+messages, activity, analytics, LIVE, sounds, family pairing) show
 the design's sample content in the test APK, marked with a **PREVIEW**
-label. Release builds show an empty state there instead. Likes, saves,
-follows and settings are kept on the phone until their APIs exist.
+label. Release builds show an empty state there instead. "Not interested"
+and settings are kept on the phone until their APIs exist.
 Recording uses the phone camera; editing tools, Go LIVE and phone sign-up
 say they are not available yet.
 

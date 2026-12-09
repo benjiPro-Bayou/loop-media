@@ -13,6 +13,7 @@ import { Avatar, Icon, type IconName } from "./ui";
 export interface VideoRef {
   id: string;
   creator: string;
+  creatorId?: string;
   caption: string;
 }
 
@@ -31,10 +32,10 @@ export function ShareSheet({ video, onClose, onReport }: { video: VideoRef | nul
     { n: "More", i: "more-horiz", bg: "#252321", fg: color.text, run: () => void Share.share({ message: link, url: link }).catch(() => undefined) },
   ];
   const actions: { n: string; i: IconName; run: () => void }[] = [
-    { n: "Save video", i: "download", run: () => toggle("save", video.id, true) },
+    { n: "Save video", i: "download", run: () => void toggle("save", video.id, true) },
     { n: "Duet", i: "view-column", run: () => { onClose(); router.push({ pathname: "/duet", params: { video: video.id, creator: video.creator } }); } },
     { n: "Stitch", i: "content-cut", run: () => { onClose(); router.push({ pathname: "/duet", params: { video: video.id, creator: video.creator, mode: "Stitch" } }); } },
-    { n: "Not interested", i: "heart-broken", run: () => { toggle("hide", video.id, true); onClose(); } },
+    { n: "Not interested", i: "heart-broken", run: () => { void toggle("hide", video.id, true); onClose(); } },
     { n: "Report", i: "flag", run: onReport },
   ];
   return (
@@ -88,10 +89,10 @@ export function OptionsSheet({ video, onClose, onReport }: { video: VideoRef | n
       </View>
       <View style={{ paddingHorizontal: 16, gap: 12, paddingBottom: 8 }}>
         <Group>
-          <Row icon="download" label="Save video" onPress={() => { toggle("save", video.id, true); onClose(); }} chevron={false} />
+          <Row icon="download" label="Save video" onPress={() => { void toggle("save", video.id, true); onClose(); }} chevron={false} />
           <Row icon="speed" label="Playback speed" value={`${speed}×`} onPress={() => setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]!)} chevron={false} />
           <Row icon="closed-caption" label="Captions" toggle={{ value: captions, onChange: setCaptions }} />
-          <Row icon="heart-broken" label="Not interested" onPress={() => { toggle("hide", video.id, true); onClose(); }} chevron={false} last />
+          <Row icon="heart-broken" label="Not interested" onPress={() => { void toggle("hide", video.id, true); onClose(); }} chevron={false} last />
         </Group>
         <Pressable onPress={onReport} accessibilityRole="button" accessibilityLabel="Report" style={styles.reportBtn}>
           <Icon name="outlined-flag" size={20} tint={color.live} />
@@ -115,7 +116,7 @@ export function ReportSheet({ video, onClose }: { video: VideoRef | null; onClos
             key={n}
             onPress={() => {
               onClose();
-              router.push({ pathname: "/report", params: { video: video.id, creator: video.creator, reason: n } });
+              router.push({ pathname: "/report", params: { video: video.id, creator: video.creator, ...(video.creatorId ? { creatorId: video.creatorId } : {}), reason: n } });
             }}
             accessibilityRole="button"
             accessibilityLabel={n}

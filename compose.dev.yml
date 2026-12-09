@@ -242,22 +242,19 @@ services:
   opensearch:
     <<: *hardened
     image: opensearchproject/opensearch:3.10.1@sha256:02358b2be62b268a404a54581184d027ac0dfa8f875be15fe4c4fa3f8884f464
-    # The image's entrypoint takes the first admin password only from an
-    # environment variable, so it is read from the secret file at start
-    # and exported to that process alone.
-    entrypoint:
-      - /bin/bash
-      - -c
-      - OPENSEARCH_INITIAL_ADMIN_PASSWORD="$$(cat /run/secrets/admin-password)" exec ./opensearch-docker-entrypoint.sh opensearch
+    # Dev shortcut (ADR 0006, ADR 0014): the security plugin is off and the
+    # node is reachable only on the private compose network, like the dev
+    # PostgreSQL and MinIO. Production uses TLS and a user from Vault.
     environment:
       discovery.type: single-node
       bootstrap.memory_lock: "false"
       OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      DISABLE_SECURITY_PLUGIN: "true"
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
     volumes:
       - opensearch-data:/usr/share/opensearch/data
-      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: opensearch } }
     healthcheck:
-      test: ["CMD-SHELL", "curl -sfk -u \"admin:$$(cat /run/secrets/admin-password)\" https://localhost:9200/_cluster/health | grep -Eq '\"status\":\"(green|yellow)\"'"]
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health | grep -Eq '\"status\":\"(green|yellow)\"'"]
       interval: 5s
       retries: 60
       start_period: 30s
@@ -333,6 +330,10 @@ services:
       LOOP_REDIS_USER: core-api
       LOOP_REDIS_PASSWORD_FILE: /run/secrets/redis-password
       LOOP_REDIS_CA_FILE: /run/secrets/redis-ca.crt
+      LOOP_NATS_URL: tls://nats:4222
+      LOOP_NATS_PASSWORD_FILE: /run/secrets/nats-password
+      LOOP_NATS_CA_FILE: /run/secrets/nats-ca.crt
+      LOOP_SEARCH_URL: http://opensearch:9200 # private network only; see ADR 0014
       LOOP_RATE_LIMIT: "300"
       LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002
       LOOP_METRICS_ADDR: ":9090" # private network only; scraped by prometheus
@@ -342,6 +343,7 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
       nats: { condition: service_healthy }
+      opensearch: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
       keycloak-init: { condition: service_completed_successfully }
 

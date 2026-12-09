@@ -15,8 +15,7 @@ import { color, font, radius } from "../lib/theme";
 //
 // Below the sign-in button testers can change which Loop server the app
 // talks to (not in the design; needed so one test APK works against any
-// stack). Changing the server only happens while signed out. Offline demo
-// builds (src/lib/mock.ts) have no server, so they show a note instead.
+// stack). Changing the server only happens while signed out.
 export default function Welcome() {
   const { ready, signedIn, signIn, error } = useAuth();
   const insets = useSafeAreaInsets();

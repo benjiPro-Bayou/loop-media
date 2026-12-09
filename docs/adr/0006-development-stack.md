@@ -38,9 +38,8 @@ only its own folder, read-only, and reads `*_FILE` paths. Redis runs TLS
 only, with a certificate from the Vault CA. PostgreSQL has two roles:
 `loop_migrator` owns the schemas and runs migrations, and `loop_app` (core-api)
 can only read and write data. MinIO gives core-api a user limited to the
-upload bucket. Two upstream images accept a password only in an
-environment variable (Keycloak's bootstrap admin and OpenSearch's first
-admin password). For those, a wrapper reads the file at start and exports
+upload bucket. Keycloak accepts its bootstrap admin password only in an
+environment variable, so a wrapper reads the file at start and exports
 the value to that one process.
 The smoke test checks that no secret value appears in any container's
 configuration.
@@ -68,8 +67,13 @@ here runs as non-root.
 - PostgreSQL and MinIO without TLS on the private network, and Keycloak in
   `start-dev` mode with its embedded database. oauth2-proxy cookies are not
   `Secure`, because the stack runs on plain HTTP on localhost.
-- NATS and OpenSearch run, but nothing uses them until the outbox relay
-  (S5) and search (feed sprint).
+- OpenSearch runs with its security plugin off (no TLS, no users) on the
+  private network, reached only by core-api; it holds only rebuildable
+  search indexes (ADR 0014). Production: TLS and a `core-api` user from
+  Vault (`LOOP_SEARCH_USER`, `LOOP_SEARCH_PASSWORD_FILE`,
+  `LOOP_SEARCH_CA_FILE`). NATS is used by the
+  outbox relay and the notifications consumer (ADR 0013), over TLS with a
+  certificate from Vault's internal CA.
 
 ## Open questions (for the tracker, with OQ-01 onwards)
 
