@@ -28,7 +28,7 @@ export default function Search() {
       <View style={styles.top}>
         <IconButton icon="arrow-back-ios-new" label="Back" size={22} onPress={() => goBack("/discover")} />
         <SearchField value={q} onChange={setQ} placeholder="Search" onSubmit={() => setSubmitted(q.trim())} autoFocus={!params.q} />
-        <Pressable onPress={() => setSubmitted(q.trim())} accessibilityRole="button" accessibilityLabel="Search" hitSlop={6} style={{ paddingHorizontal: 6 }}>
+        <Pressable onPress={() => setSubmitted(q.trim())} accessibilityRole="button" style={styles.goBtn}>
           <Text style={styles.go}>Search</Text>
         </Pressable>
       </View>
@@ -95,7 +95,8 @@ export default function Search() {
 }
 
 const styles = StyleSheet.create({
-  top: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingVertical: 6 },
+  top: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 6, paddingVertical: 6 },
+  goBtn: { minHeight: 44, minWidth: 52, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
   go: { fontFamily: font.uiBold, fontSize: 14, color: color.accent },
   user: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56 },
   handle: { fontFamily: font.uiBold, fontSize: 15, color: color.text },

@@ -449,6 +449,6 @@ const styles = StyleSheet.create({
   emptyIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: color.surface3, alignItems: "center", justifyContent: "center", marginBottom: 4 },
   emptyTitle: { fontFamily: font.uiBold, fontSize: 15, color: color.text, textAlign: "center" },
   emptyDetail: { fontFamily: font.ui, fontSize: 13, color: color.muted, textAlign: "center", lineHeight: 18, maxWidth: 300 },
-  search: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: color.surface3, borderRadius: radius.sm, paddingLeft: 12, paddingRight: 4, minHeight: 40, flex: 1 },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: color.surface3, borderRadius: radius.sm, paddingLeft: 12, paddingRight: 2, minHeight: 44, flex: 1 },
   searchInput: { flex: 1, fontFamily: font.ui, fontSize: 14, color: color.text, paddingVertical: 8 },
 });
