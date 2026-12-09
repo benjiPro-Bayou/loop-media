@@ -21,6 +21,7 @@ lists the same decisions by D-number; this table links the two.
 | [0014](0014-search-on-opensearch.md) | Search on OpenSearch, fed by the outbox | Accepted | |
 | [0015](0015-media-pipeline.md) | Media pipeline (scan, transcode, publish) | Accepted | |
 | [0016](0016-admin-trust-and-safety.md) | Admin portal Trust & Safety and audit trail | Accepted | |
+| [0017](0017-help-desk.md) | Help desk (customer support tickets) | Accepted | |
 
 ## How to add one
 

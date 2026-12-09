@@ -3,7 +3,8 @@
 #   docker compose -f compose.dev.yml up -d --build --wait
 #
 # Then: web http://localhost:3000, admin portal http://localhost:3001,
-# finance portal http://localhost:3002, API http://localhost:8080/v1,
+# finance portal http://localhost:3002, help desk portal
+# http://localhost:3003, API http://localhost:8080/v1,
 # docs http://localhost:8080/docs/
 # (staff with MFA), Keycloak http://localhost:8080/auth, uploads go to
 # MinIO on http://localhost:9000. See README "Run the platform".
@@ -17,8 +18,8 @@
 # (a few added back only where an upstream image must change user at
 # start), read-only root filesystem where the image allows it, non-root
 # user for everything built in this repository. Only the gateway (8080),
-# MinIO (9000), the web client (3000) and the admin (3001) and finance
-# (3002) portals listen on the host, on 127.0.0.1.
+# MinIO (9000), the web client (3000) and the admin (3001), finance
+# (3002) and help desk (3003) portals listen on the host, on 127.0.0.1.
 
 name: loop
 
@@ -380,7 +381,7 @@ services:
       LOOP_SEARCH_URL: http://opensearch:9200 # private network only; see ADR 0014
       LOOP_MEDIA_PUBLIC_URL: http://localhost:8080/media # gateway route to the media bucket
       LOOP_RATE_LIMIT: "300"
-      LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002
+      LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002,http://localhost:3003
       LOOP_METRICS_ADDR: ":9090" # private network only; scraped by prometheus
     volumes:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: core-api } }
@@ -501,6 +502,16 @@ services:
     read_only: true
     ports:
       - "127.0.0.1:3002:8080"
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  helpdesk-portal:
+    <<: *hardened
+    image: loop/helpdesk-portal:dev
+    build: { context: frontend, target: helpdesk-portal, additional_contexts: { backend: ./backend } }
+    read_only: true
+    ports:
+      - "127.0.0.1:3003:8080"
     depends_on:
       gateway: { condition: service_healthy }
 

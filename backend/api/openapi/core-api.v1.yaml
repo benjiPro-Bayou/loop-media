@@ -46,6 +46,8 @@ tags:
   - name: messages
   - name: search
   - name: audit
+  - name: support
+  - name: helpdesk
 paths:
   /users/me:
     get:
@@ -1265,7 +1267,7 @@ paths:
       operationId: listNotifications
       tags: [notifications]
       summary: The caller's activity
-      description: New followers, likes and comments on the caller's videos, and outcomes of the caller's reports, newest first. Filled from events, so an item can appear a moment after the action.
+      description: New followers, likes and comments on the caller's videos, outcomes of the caller's reports and uploads, and support replies, newest first. Filled from events, so an item can appear a moment after the action.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
@@ -1286,6 +1288,7 @@ paths:
                         video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
                         comment_id: null
                         report_id: null
+                        ticket_id: null
                         status: ""
                         read: false
                         created_at: "2026-12-09T10:00:00Z"
@@ -1600,6 +1603,488 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /support/tickets:
+    post:
+      operationId: openSupportTicket
+      tags: [support]
+      summary: Contact support
+      description: >-
+        Opens a ticket for the caller with a first message. Safety tickets
+        start at high priority, the rest at normal. A customer can have at
+        most 10 unsolved tickets (422).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenTicketRequest"
+            examples:
+              payout:
+                value:
+                  subject: My payout has not arrived
+                  category: payments
+                  channel: app
+                  body: I requested a payout on Monday and it still shows pending.
+      responses:
+        "201":
+          description: Ticket opened.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTicketDetail"
+              examples:
+                opened:
+                  value:
+                    id: 8e2d4c6a-0b1f-4e3d-9c5b-7a6f8e0d2c4b
+                    number: 10001
+                    subject: My payout has not arrived
+                    category: payments
+                    channel: app
+                    status: new
+                    created_at: "2026-12-09T21:00:00Z"
+                    updated_at: "2026-12-09T21:00:00Z"
+                    messages:
+                      - id: 1f3e5d7c-9b0a-4c2e-8d6f-4a2c0e8b6d4f
+                        from_agent: false
+                        body: I requested a payout on Monday and it still shows pending.
+                        created_at: "2026-12-09T21:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listMySupportTickets
+      tags: [support]
+      summary: The caller's support tickets
+      description: Newest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of tickets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTicketPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 8e2d4c6a-0b1f-4e3d-9c5b-7a6f8e0d2c4b
+                        number: 10001
+                        subject: My payout has not arrived
+                        category: payments
+                        channel: app
+                        status: pending
+                        created_at: "2026-12-09T21:00:00Z"
+                        updated_at: "2026-12-09T21:20:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /support/tickets/{ticket_id}:
+    parameters:
+      - $ref: "#/components/parameters/TicketId"
+    get:
+      operationId: getSupportTicket
+      tags: [support]
+      summary: One of the caller's tickets
+      description: With the conversation, oldest first. Agents' internal notes are never shown. Another user's ticket is 404.
+      responses:
+        "200":
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTicketDetail"
+              examples:
+                ticket:
+                  value:
+                    id: 8e2d4c6a-0b1f-4e3d-9c5b-7a6f8e0d2c4b
+                    number: 10001
+                    subject: My payout has not arrived
+                    category: payments
+                    channel: app
+                    status: pending
+                    created_at: "2026-12-09T21:00:00Z"
+                    updated_at: "2026-12-09T21:20:00Z"
+                    messages:
+                      - id: 1f3e5d7c-9b0a-4c2e-8d6f-4a2c0e8b6d4f
+                        from_agent: false
+                        body: I requested a payout on Monday and it still shows pending.
+                        created_at: "2026-12-09T21:00:00Z"
+                      - id: 2a4c6e8f-0b1d-4f3a-9c5e-7b9d1f3a5c7e
+                        from_agent: true
+                        body: Payouts are reviewed by our finance team before they are sent.
+                        created_at: "2026-12-09T21:20:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /support/tickets/{ticket_id}/messages:
+    parameters:
+      - $ref: "#/components/parameters/TicketId"
+    post:
+      operationId: addSupportMessage
+      tags: [support]
+      summary: Reply on the caller's ticket
+      description: >-
+        Adds the caller's message. A waiting or solved ticket goes back to
+        open. A conversation holds at most 200 messages (422).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TicketMessageRequest"
+            examples:
+              reply:
+                value:
+                  body: Thanks, it arrived today.
+      responses:
+        "200":
+          description: The ticket with the new message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupportTicketDetail"
+              examples:
+                ticket:
+                  value:
+                    id: 8e2d4c6a-0b1f-4e3d-9c5b-7a6f8e0d2c4b
+                    number: 10001
+                    subject: My payout has not arrived
+                    category: payments
+                    channel: app
+                    status: open
+                    created_at: "2026-12-09T21:00:00Z"
+                    updated_at: "2026-12-09T22:00:00Z"
+                    messages:
+                      - id: 3b5d7f9a-1c2e-4a4b-8d6f-0e2a4c6e8a0b
+                        from_agent: false
+                        body: Thanks, it arrived today.
+                        created_at: "2026-12-09T22:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /helpdesk/tickets:
+    get:
+      operationId: listHelpdeskQueue
+      tags: [helpdesk]
+      summary: Ticket queue
+      description: >-
+        One queue view, soonest first-response due time first. `mine` is new
+        and open tickets assigned to the caller, `unassigned` is new and open
+        tickets nobody has taken, `pending` waits on the customer. Support
+        role and step-up MFA required.
+      parameters:
+        - name: view
+          in: query
+          required: false
+          description: Which tickets to list.
+          schema:
+            type: string
+            enum: [mine, unassigned, pending, solved]
+            default: mine
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of tickets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HelpdeskTicketPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 8e2d4c6a-0b1f-4e3d-9c5b-7a6f8e0d2c4b
+                        number: 10001
+                        requester_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        subject: My payout has not arrived
+                        category: payments
+                        channel: app
+                        priority: normal
+                        status: new
+                        assignee_id: null
+                        created_at: "2026-12-09T21:00:00Z"
+                        updated_at: "2026-12-09T21:00:00Z"
+                        first_response_at: null
+                        solved_at: null
+                        sla_due_at: "2026-12-10T21:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /helpdesk/stats:
+    get:
+      operationId: getHelpdeskStats
+      tags: [helpdesk]
+      summary: Queue tab counts
+      description: Tickets in each queue view, and new or open tickets past their first-response target. Support role and step-up MFA required.
+      responses:
+        "200":
+          description: Current counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HelpdeskStats"
+              examples:
+                stats:
+                  value:
+                    mine: 4
+                    unassigned: 7
+                    pending: 3
+                    breaching_sla: 1
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /helpdesk/macros:
+    get:
+      operationId: listHelpdeskMacros
+      tags: [helpdesk]
+      summary: Canned replies
+      description: Every macro, by title. Support role and step-up MFA required.
+      responses:
+        "200":
+          description: The macros.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HelpdeskMacroList"
+              examples:
+                macros:
+                  value:
+                    items:
+                      - id: 6f1e0c3a-8b2d-4c5e-9f10-1a2b3c4d5e03
+                        title: Payout timing
+                        body: Payouts are reviewed by our finance team before they are sent.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /helpdesk/requesters/{user_id}/tickets:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        description: The customer's user ID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listRequesterTickets
+      tags: [helpdesk]
+      summary: A customer's tickets
+      description: Newest first, for the customer panel. Support role and step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of tickets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HelpdeskTicketPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /helpdesk/tickets/{ticket_id}:
+    parameters:
+      - $ref: "#/components/parameters/TicketId"
+    get:
+      operationId: getHelpdeskTicket
+      tags: [helpdesk]
+      summary: A ticket with its whole conversation
+      description: Includes internal notes. Support role and step-up MFA required.
+      responses:
+        "200":
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HelpdeskTicketDetail"
+              examples:
+                ticket:
+                  $ref: "#/components/examples/HelpdeskTicketDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateHelpdeskTicket
+      tags: [helpdesk]
+      summary: Assign, prioritise or change status
+      description: >-
+        `assign` takes the ticket (`me`) or hands it back (`nobody`).
+        Escalating is `priority: urgent`. Before the first answer, the due
+        time follows the priority. Recorded in the audit log. Safe to repeat.
+        Support role and step-up MFA required.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HelpdeskTicketChange"
+            examples:
+              escalate:
+                value:
+                  priority: urgent
+      responses:
+        "200":
+          description: The ticket.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HelpdeskTicketDetail"
+              examples:
+                ticket:
+                  $ref: "#/components/examples/HelpdeskTicketDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /helpdesk/tickets/{ticket_id}/replies:
+    parameters:
+      - $ref: "#/components/parameters/TicketId"
+    post:
+      operationId: replyHelpdeskTicket
+      tags: [helpdesk]
+      summary: Answer the customer or add an internal note
+      description: >-
+        A public reply sets the status (default pending), records the first
+        response time and emits `ticket.replied` through the outbox, which
+        notifies the customer. An internal note is only seen by agents and
+        leaves the status alone. Either one assigns an unassigned ticket to
+        the caller. Support role and step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HelpdeskReply"
+            examples:
+              solve:
+                value:
+                  body: Payouts are reviewed by our finance team before they are sent.
+                  internal: false
+                  status: solved
+      responses:
+        "200":
+          description: The ticket with the new message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HelpdeskTicketDetail"
+              examples:
+                ticket:
+                  $ref: "#/components/examples/HelpdeskTicketDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1661,6 +2146,14 @@ components:
         minLength: 1
         pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
         maxLength: 100
+    TicketId:
+      name: ticket_id
+      in: path
+      required: true
+      description: Ticket ID.
+      schema:
+        type: string
+        format: uuid
     ConversationId:
       name: conversation_id
       in: path
@@ -1976,12 +2469,12 @@ components:
 
     NotificationKind:
       type: string
-      enum: [follow, like, comment, report_decided, upload_rejected]
+      enum: [follow, like, comment, report_decided, upload_rejected, support_reply]
 
     Notification:
       type: object
       additionalProperties: false
-      required: [id, kind, actor_id, video_id, comment_id, report_id, status, read, created_at]
+      required: [id, kind, actor_id, video_id, comment_id, report_id, ticket_id, status, read, created_at]
       properties:
         id: { type: string, format: uuid }
         kind: { $ref: "#/components/schemas/NotificationKind" }
@@ -1992,8 +2485,12 @@ components:
         video_id: { type: [string, "null"], format: uuid }
         comment_id: { type: [string, "null"], format: uuid }
         report_id: { type: [string, "null"], format: uuid }
+        ticket_id:
+          description: The support ticket, for support_reply.
+          type: [string, "null"]
+          format: uuid
         status:
-          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); otherwise empty.
+          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); for support_reply, the ticket status; otherwise empty.
           type: string
         read: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -2421,6 +2918,217 @@ components:
           type: string
           format: date-time
 
+    TicketCategory:
+      type: string
+      enum: [account, payments, content, safety, other]
+
+    TicketStatus:
+      description: new (nobody answered yet), open, pending (waiting on the customer) or solved.
+      type: string
+      enum: [new, open, pending, solved]
+
+    TicketChannel:
+      description: Where the customer wrote from.
+      type: string
+      enum: [app, web]
+
+    TicketPriority:
+      type: string
+      enum: [low, normal, high, urgent]
+
+    OpenTicketRequest:
+      type: object
+      additionalProperties: false
+      required: [subject, category, channel, body]
+      properties:
+        subject:
+          type: string
+          minLength: 1
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace (Unicode White_Space); the server trims
+          maxLength: 120
+        category: { $ref: "#/components/schemas/TicketCategory" }
+        channel: { $ref: "#/components/schemas/TicketChannel" }
+        body:
+          type: string
+          minLength: 1
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace (Unicode White_Space); the server trims
+          maxLength: 5000
+
+    TicketMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace (Unicode White_Space); the server trims
+          maxLength: 5000
+
+    SupportTicket:
+      description: A ticket as its customer sees it.
+      type: object
+      required: [id, number, subject, category, channel, status, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        number:
+          description: Short number to quote to support.
+          type: integer
+          format: int64
+        subject: { type: string }
+        category: { $ref: "#/components/schemas/TicketCategory" }
+        channel: { $ref: "#/components/schemas/TicketChannel" }
+        status: { $ref: "#/components/schemas/TicketStatus" }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    SupportMessage:
+      description: A message as the customer sees it. Agents are shown as Loop Support.
+      type: object
+      required: [id, from_agent, body, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        from_agent: { type: boolean }
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+
+    SupportTicketDetail:
+      allOf:
+        - $ref: "#/components/schemas/SupportTicket"
+        - type: object
+          required: [messages]
+          properties:
+            messages:
+              description: Oldest first.
+              type: array
+              items:
+                $ref: "#/components/schemas/SupportMessage"
+
+    SupportTicketPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupportTicket"
+        next_cursor:
+          type: [string, "null"]
+
+    HelpdeskTicket:
+      description: A ticket as agents see it.
+      allOf:
+        - $ref: "#/components/schemas/SupportTicket"
+        - type: object
+          required: [requester_id, priority, assignee_id, first_response_at, solved_at, sla_due_at]
+          properties:
+            requester_id: { type: string, format: uuid }
+            priority: { $ref: "#/components/schemas/TicketPriority" }
+            assignee_id: { type: [string, "null"], format: uuid }
+            first_response_at: { type: [string, "null"], format: date-time }
+            solved_at: { type: [string, "null"], format: date-time }
+            sla_due_at:
+              description: When the next agent answer is due.
+              type: string
+              format: date-time
+
+    HelpdeskMessage:
+      type: object
+      required: [id, author_id, from_agent, internal, body, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        author_id: { type: string, format: uuid }
+        from_agent: { type: boolean }
+        internal:
+          description: An agent-only note.
+          type: boolean
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+
+    HelpdeskTicketDetail:
+      allOf:
+        - $ref: "#/components/schemas/HelpdeskTicket"
+        - type: object
+          required: [messages]
+          properties:
+            messages:
+              description: Oldest first, internal notes included.
+              type: array
+              items:
+                $ref: "#/components/schemas/HelpdeskMessage"
+
+    HelpdeskTicketPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HelpdeskTicket"
+        next_cursor:
+          type: [string, "null"]
+
+    HelpdeskTicketChange:
+      type: object
+      additionalProperties: false
+      properties:
+        assign:
+          description: me takes the ticket, nobody hands it back.
+          type: string
+          enum: [me, nobody]
+        priority: { $ref: "#/components/schemas/TicketPriority" }
+        status:
+          type: string
+          enum: [open, pending, solved]
+
+    HelpdeskReply:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace (Unicode White_Space); the server trims
+          maxLength: 5000
+        internal:
+          type: boolean
+          default: false
+        status:
+          description: Status after a public reply. Ignored for internal notes.
+          type: string
+          enum: [open, pending, solved]
+          default: pending
+
+    HelpdeskStats:
+      type: object
+      required: [mine, unassigned, pending, breaching_sla]
+      properties:
+        mine: { type: integer, format: int64 }
+        unassigned: { type: integer, format: int64 }
+        pending: { type: integer, format: int64 }
+        breaching_sla:
+          description: New or open tickets past their first-response target.
+          type: integer
+          format: int64
+
+    HelpdeskMacro:
+      type: object
+      required: [id, title, body]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+
+    HelpdeskMacroList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/HelpdeskMacro"
+
   examples:
     PublishedVideo:
       value:
@@ -2441,6 +3149,36 @@ components:
         status: pending_approval
         requested_by: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
         created_at: "2026-12-08T10:00:00Z"
+
+    HelpdeskTicketDetail:
+      value:
+        id: 8e2d4c6a-0b1f-4e3d-9c5b-7a6f8e0d2c4b
+        number: 10001
+        requester_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        subject: My payout has not arrived
+        category: payments
+        channel: app
+        priority: normal
+        status: pending
+        assignee_id: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+        created_at: "2026-12-09T21:00:00Z"
+        updated_at: "2026-12-09T21:20:00Z"
+        first_response_at: "2026-12-09T21:20:00Z"
+        solved_at: null
+        sla_due_at: "2026-12-10T21:00:00Z"
+        messages:
+          - id: 1f3e5d7c-9b0a-4c2e-8d6f-4a2c0e8b6d4f
+            author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+            from_agent: false
+            internal: false
+            body: I requested a payout on Monday and it still shows pending.
+            created_at: "2026-12-09T21:00:00Z"
+          - id: 4c6e8a0b-2d3f-4b5c-9e7a-1f3b5d7f9b1d
+            author_id: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+            from_agent: true
+            internal: true
+            body: Payout is in the approval queue.
+            created_at: "2026-12-09T21:15:00Z"
 
   responses:
     BadRequest:

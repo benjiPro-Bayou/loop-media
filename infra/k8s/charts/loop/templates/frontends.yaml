@@ -2,7 +2,8 @@
 {{- range $app := list
   (dict "name" "web-client" "image" .Values.images.webClient "port" 3000 "replicas" .Values.webClient.replicas "resources" .Values.webClient.resources "tmp" "/app/apps/web-client/.next/cache")
   (dict "name" "admin-portal" "image" .Values.images.adminPortal "port" 8080 "replicas" .Values.portals.replicas "resources" .Values.portals.resources "client" "admin-portal" "host" .Values.hosts.admin "media" true)
-  (dict "name" "finance-portal" "image" .Values.images.financePortal "port" 8080 "replicas" .Values.portals.replicas "resources" .Values.portals.resources "client" "finance-portal" "host" .Values.hosts.finance) }}
+  (dict "name" "finance-portal" "image" .Values.images.financePortal "port" 8080 "replicas" .Values.portals.replicas "resources" .Values.portals.resources "client" "finance-portal" "host" .Values.hosts.finance)
+  (dict "name" "helpdesk-portal" "image" .Values.images.helpdeskPortal "port" 8080 "replicas" .Values.portals.replicas "resources" .Values.portals.resources "client" "helpdesk-portal" "host" .Values.hosts.helpdesk) }}
 ---
 apiVersion: v1
 kind: ServiceAccount

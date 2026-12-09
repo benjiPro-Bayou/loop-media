@@ -28,6 +28,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
+	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
@@ -215,6 +216,7 @@ func run() error {
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
+			Helpdesk:      helpdesk.New(pool, stepUp),
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},

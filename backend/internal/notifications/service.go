@@ -25,10 +25,12 @@ const (
 	KindComment        = "comment"
 	KindReportDecided  = "report_decided"
 	KindUploadRejected = "upload_rejected"
+	KindSupportReply   = "support_reply"
 )
 
 // Subjects are the events the consumer subscribes to.
-var Subjects = []string{events.SubjectUserFollowed, events.SubjectVideoLiked, events.SubjectCommentCreated, events.SubjectReportDecided, events.SubjectVideoRejected}
+var Subjects = []string{events.SubjectUserFollowed, events.SubjectVideoLiked, events.SubjectCommentCreated, events.SubjectReportDecided, events.SubjectVideoRejected,
+	events.SubjectTicketReplied}
 
 // Notification is one item in a user's activity.
 type Notification struct {
@@ -38,7 +40,10 @@ type Notification struct {
 	VideoID   *uuid.UUID
 	CommentID *uuid.UUID
 	ReportID  *uuid.UUID
-	Status    string // report outcome for report_decided; reason for upload_rejected
+	TicketID  *uuid.UUID
+	// Status is the report outcome for report_decided, the reason for
+	// upload_rejected and the ticket status for support_reply.
+	Status    string
 	CreatedAt time.Time
 	Read      bool
 }
@@ -74,6 +79,8 @@ type payload struct {
 	ReporterID uuid.UUID `json:"reporter_id"`
 	Status     string    `json:"status"`
 	Reason     string    `json:"reason"`
+	TicketID   uuid.UUID `json:"ticket_id"`
+	Requester  uuid.UUID `json:"requester_id"`
 }
 
 func ref(id uuid.UUID) uuid.NullUUID { return uuid.NullUUID{UUID: id, Valid: id != uuid.Nil} }
@@ -95,6 +102,8 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 		n.UserID, n.Kind, n.ReportID, n.Status = p.ReporterID, KindReportDecided, ref(p.ReportID), p.Status
 	case events.SubjectVideoRejected:
 		n.UserID, n.Kind, n.VideoID, n.Status = p.CreatorID, KindUploadRejected, ref(p.VideoID), p.Reason
+	case events.SubjectTicketReplied:
+		n.UserID, n.Kind, n.TicketID, n.Status = p.Requester, KindSupportReply, ref(p.TicketID), p.Status
 	default:
 		return nil
 	}
@@ -129,7 +138,7 @@ func (s *service) List(ctx context.Context, after *httpx.Cursor, limit int) (htt
 	out := make([]Notification, len(rows))
 	for i, r := range rows {
 		out[i] = Notification{ID: r.ID, Kind: r.Kind, ActorID: ptr(r.ActorID), VideoID: ptr(r.VideoID), CommentID: ptr(r.CommentID),
-			ReportID: ptr(r.ReportID), Status: r.Status, CreatedAt: r.CreatedAt, Read: r.ReadAt != nil}
+			ReportID: ptr(r.ReportID), TicketID: ptr(r.TicketID), Status: r.Status, CreatedAt: r.CreatedAt, Read: r.ReadAt != nil}
 	}
 	return httpx.BuildPage(out, limit, func(n Notification) httpx.Cursor { return httpx.Cursor{At: n.CreatedAt, ID: n.ID} }), nil
 }

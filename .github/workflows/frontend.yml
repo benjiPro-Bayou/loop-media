@@ -34,7 +34,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - name: Build web client and portals
-        run: npm run build -w @loop/web-client -w @loop/admin-portal -w @loop/finance-portal
+        run: npm run build -w @loop/web-client -w @loop/admin-portal -w @loop/finance-portal -w @loop/helpdesk-portal
       - name: Build the mobile app for web
         run: npm run export:web -w @loop/mobile-client
         env:

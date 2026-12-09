@@ -8,6 +8,7 @@ hosts:
   api: api.loop.example.internal      # /v1 (core-api) and /auth (Keycloak)
   admin: admin.loop.example.internal
   finance: finance.loop.example.internal
+  helpdesk: support.loop.example.internal
   uploads: media.loop.example.internal # MinIO: presigned uploads, and published video files under /<mediaBucket>/videos/
 
 ingress:
@@ -26,6 +27,7 @@ images:
   webClient: { name: web-client, digest: "" }
   adminPortal: { name: admin-portal, digest: "" }
   financePortal: { name: finance-portal, digest: "" }
+  helpdeskPortal: { name: helpdesk-portal, digest: "" }
   tag: "" # CI pushes each image tagged with the commit SHA; set a digest or the SHA
 
 # Where platform services live, for configuration and NetworkPolicy egress.
