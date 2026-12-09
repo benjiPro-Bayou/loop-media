@@ -43,27 +43,76 @@ func (q *Queries) HandleTaken(ctx context.Context, arg HandleTakenParams) (bool,
 	return exists, err
 }
 
-const upsertUser = `-- name: UpsertUser :one
+const insertUser = `-- name: InsertUser :many
 INSERT INTO users.users (id, handle, display_name)
 VALUES ($1, $2, $3)
-ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id
+ON CONFLICT (id) DO NOTHING
 RETURNING id, handle, display_name, created_at
 `
 
-type UpsertUserParams struct {
+type InsertUserParams struct {
 	ID          uuid.UUID
 	Handle      string
 	DisplayName string
 }
 
-func (q *Queries) UpsertUser(ctx context.Context, arg UpsertUserParams) (UsersUser, error) {
-	row := q.db.QueryRow(ctx, upsertUser, arg.ID, arg.Handle, arg.DisplayName)
-	var i UsersUser
-	err := row.Scan(
-		&i.ID,
-		&i.Handle,
-		&i.DisplayName,
-		&i.CreatedAt,
-	)
-	return i, err
+// No row back when the user already exists.
+func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) ([]UsersUser, error) {
+	rows, err := q.db.Query(ctx, insertUser, arg.ID, arg.Handle, arg.DisplayName)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsersUser
+	for rows.Next() {
+		var i UsersUser
+		if err := rows.Scan(
+			&i.ID,
+			&i.Handle,
+			&i.DisplayName,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUsersAfter = `-- name: ListUsersAfter :many
+SELECT id, handle, display_name, created_at FROM users.users WHERE id > $1 ORDER BY id LIMIT $2
+`
+
+type ListUsersAfterParams struct {
+	After uuid.UUID
+	Lim   int32
+}
+
+// Keyset walk over every profile, for "core-api search-reindex".
+func (q *Queries) ListUsersAfter(ctx context.Context, arg ListUsersAfterParams) ([]UsersUser, error) {
+	rows, err := q.db.Query(ctx, listUsersAfter, arg.After, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsersUser
+	for rows.Next() {
+		var i UsersUser
+		if err := rows.Scan(
+			&i.ID,
+			&i.Handle,
+			&i.DisplayName,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -32,6 +32,8 @@ platform:
   keycloakInternalURL: http://keycloak.identity.svc:8080/auth
   redisAddr: redis.data.svc:6379
   natsURL: tls://nats.data.svc:4222
+  searchURL: https://opensearch.data.svc:9200
+  searchUser: core-api
   s3Endpoint: minio.storage.svc:9000
   s3Secure: true
   uploadBucket: quarantine
@@ -50,6 +52,7 @@ vault:
   s3Path: kv/data/loop/core-api/s3
   redisPath: kv/data/loop/core-api/redis # keys: password, ca_crt
   natsPath: kv/data/loop/core-api/nats # keys: password, ca_crt
+  searchPath: kv/data/loop/core-api/search # keys: password, ca_crt
   dbHost: postgres-rw.data.svc:5432
   dbName: loop
 

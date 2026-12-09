@@ -12,6 +12,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/search"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -27,6 +28,7 @@ type Services struct {
 	Moderation    moderation.Service
 	Notifications notifications.Service
 	Messages      messages.Service
+	Search        search.Service
 	Payments      payments.Service
 	Integrations  integrations.Service
 }

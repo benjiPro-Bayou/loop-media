@@ -43,3 +43,7 @@ WHERE creator_id = sqlc.arg(creator_id)
        OR (created_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: ListPublishedAfter :many
+-- Keyset walk over published videos, for "core-api search-reindex".
+SELECT * FROM content.videos WHERE state = 'published' AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);

@@ -17,7 +17,6 @@ minio/root-password
 minio-init/root-user
 minio-init/root-password
 minio-init/core-api-secret-key
-opensearch/admin-password
 keycloak/admin-password
 keycloak-init/admin-password
 keycloak-init/docs-proxy-client-secret

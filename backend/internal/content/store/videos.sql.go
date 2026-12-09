@@ -199,6 +199,47 @@ func (q *Queries) ListPublished(ctx context.Context, arg ListPublishedParams) ([
 	return items, nil
 }
 
+const listPublishedAfter = `-- name: ListPublishedAfter :many
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at FROM content.videos WHERE state = 'published' AND id > $1 ORDER BY id LIMIT $2
+`
+
+type ListPublishedAfterParams struct {
+	After uuid.UUID
+	Lim   int32
+}
+
+// Keyset walk over published videos, for "core-api search-reindex".
+func (q *Queries) ListPublishedAfter(ctx context.Context, arg ListPublishedAfterParams) ([]ContentVideo, error) {
+	rows, err := q.db.Query(ctx, listPublishedAfter, arg.After, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContentVideo
+	for rows.Next() {
+		var i ContentVideo
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatorID,
+			&i.State,
+			&i.Caption,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.ObjectKey,
+			&i.CreatedAt,
+			&i.UploadedAt,
+			&i.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markUploaded = `-- name: MarkUploaded :one
 UPDATE content.videos SET state = 'uploaded', uploaded_at = now()
 WHERE id = $1 AND state = 'awaiting_upload'

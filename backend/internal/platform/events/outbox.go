@@ -23,6 +23,9 @@ const (
 	SubjectReportCreated   = "report.created"
 	SubjectReportDecided   = "report.decided"
 	SubjectMessageSent     = "message.sent"
+	SubjectUserCreated     = "user.created"
+	SubjectVideoPublished  = "video.published"
+	SubjectVideoRemoved    = "video.removed"
 )
 
 // Event is one outbox row. Payloads carry IDs and the fields consumers

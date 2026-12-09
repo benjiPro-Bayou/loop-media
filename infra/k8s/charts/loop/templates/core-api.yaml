@@ -51,6 +51,12 @@ spec:
         vault.hashicorp.com/agent-inject-secret-nats-ca.crt: {{ .Values.vault.natsPath | quote }}
         vault.hashicorp.com/agent-inject-template-nats-ca.crt: |
           {{`{{- with secret "`}}{{ .Values.vault.natsPath }}{{`" }}{{ .Data.data.ca_crt }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-search-password: {{ .Values.vault.searchPath | quote }}
+        vault.hashicorp.com/agent-inject-template-search-password: |
+          {{`{{- with secret "`}}{{ .Values.vault.searchPath }}{{`" }}{{ .Data.data.password }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-search-ca.crt: {{ .Values.vault.searchPath | quote }}
+        vault.hashicorp.com/agent-inject-template-search-ca.crt: |
+          {{`{{- with secret "`}}{{ .Values.vault.searchPath }}{{`" }}{{ .Data.data.ca_crt }}{{ end }}`}}
     spec:
       serviceAccountName: core-api
       {{- include "loop.podSecurity" . | nindent 6 }}
@@ -86,6 +92,10 @@ spec:
             - { name: LOOP_NATS_URL, value: {{ .Values.platform.natsURL | quote }} }
             - { name: LOOP_NATS_PASSWORD_FILE, value: /vault/secrets/nats-password }
             - { name: LOOP_NATS_CA_FILE, value: /vault/secrets/nats-ca.crt }
+            - { name: LOOP_SEARCH_URL, value: {{ .Values.platform.searchURL | quote }} }
+            - { name: LOOP_SEARCH_USER, value: {{ .Values.platform.searchUser | quote }} }
+            - { name: LOOP_SEARCH_PASSWORD_FILE, value: /vault/secrets/search-password }
+            - { name: LOOP_SEARCH_CA_FILE, value: /vault/secrets/search-ca.crt }
             - { name: LOOP_RATE_LIMIT, value: {{ .Values.coreApi.rateLimit | quote }} }
             - { name: LOOP_STEPUP_MAX_AGE, value: {{ .Values.coreApi.stepUpMaxAge | quote }} }
             - { name: LOOP_CORS_ORIGINS, value: "https://{{ .Values.hosts.app }},https://{{ .Values.hosts.admin }},https://{{ .Values.hosts.finance }}" }

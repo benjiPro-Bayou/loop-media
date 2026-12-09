@@ -156,12 +156,6 @@ template {
 }
 
 template {
-  destination = "/secrets/opensearch/admin-password"
-  perms       = "0444"
-  contents    = "{{ with secret \"secret/data/loop/opensearch\" }}{{ .Data.data.admin_password }}{{ end }}"
-}
-
-template {
   destination = "/secrets/keycloak/admin-password"
   perms       = "0444"
   contents    = "{{ with secret \"secret/data/loop/keycloak\" }}{{ .Data.data.admin_password }}{{ end }}"

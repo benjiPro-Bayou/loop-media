@@ -42,6 +42,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/telemetry"
+	"github.com/benjipro-bayou/loop-media/backend/internal/search"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -57,6 +58,12 @@ func main() {
 	// is broken (run it from a scheduled job in the core-api container).
 	if len(os.Args) > 1 && os.Args[1] == "audit-verify" {
 		os.Exit(auditVerify())
+	}
+	// "core-api search-reindex" writes user.created and video.published
+	// again for every profile and published video; the running core-api
+	// relays them and the search-indexer rebuilds the indexes from them.
+	if len(os.Args) > 1 && os.Args[1] == "search-reindex" {
+		os.Exit(searchReindex())
 	}
 	if err := run(); err != nil {
 		slog.Error("core-api stopped", "err", err)
@@ -164,7 +171,26 @@ func run() error {
 	people := users.New(pool)
 	soc := social.New(pool, videos, people)
 	notes := notifications.New(pool)
+	searchCfg := search.ClientConfig{URL: cfg.SearchURL, User: cfg.SearchUser, CAFile: cfg.SearchCAFile}
+	if cfg.SearchUser != "" {
+		if searchCfg.Password, err = secrets.ReadFile(cfg.SearchPassFile); err != nil {
+			return err
+		}
+	}
+	searchClient, err := search.NewClient(searchCfg)
+	if err != nil {
+		return err
+	}
+	if err := search.EnsureIndexes(ctx, searchClient); err != nil {
+		return fmt.Errorf("search indexes: %w", err)
+	}
+	finder := search.New(searchClient, people, videos)
 	go (&events.Relay{Pool: pool, JS: js}).Run(ctx)
+	go func() {
+		if err := events.Consume(ctx, js, "search-indexer", search.Subjects, finder.Handle); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("search indexer stopped", "err", err)
+		}
+	}()
 	go func() {
 		if err := events.Consume(ctx, js, "notifications", notifications.Subjects, notes.Handle); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("notifications consumer stopped", "err", err)
@@ -179,6 +205,7 @@ func run() error {
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp),
 			Notifications: notes,
 			Messages:      messages.New(pool, people, soc),
+			Search:        finder,
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),
 		},
@@ -327,4 +354,32 @@ func healthChecks(pool *pgxpool.Pool) []telemetry.Check {
 			},
 		},
 	}
+}
+
+func searchReindex() int {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+	defer cancel()
+	dsn, err := secrets.ReadFile(os.Getenv("LOOP_DB_DSN_FILE"))
+	if err != nil {
+		slog.Error("search-reindex", "err", err)
+		return 2
+	}
+	pool, err := db.Open(ctx, dsn)
+	if err != nil {
+		slog.Error("search-reindex", "err", err)
+		return 2
+	}
+	defer pool.Close()
+	people, err := users.ReplayCreated(ctx, pool)
+	if err != nil {
+		slog.Error("search-reindex", "err", err)
+		return 1
+	}
+	videos, err := content.ReplayPublished(ctx, pool)
+	if err != nil {
+		slog.Error("search-reindex", "err", err)
+		return 1
+	}
+	slog.Info("search-reindex queued", "users", people, "videos", videos)
+	return 0
 }
