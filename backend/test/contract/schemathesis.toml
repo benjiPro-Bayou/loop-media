@@ -19,5 +19,5 @@ expected-statuses = ["2xx", "3xx", "401", "403", "404", "409", "422", "429"]
 [[operations]]
 # Cursors are opaque: a string that matches the pattern but was not issued
 # by the server is a 400, as the contract documents.
-include-name-regex = "^GET /(feed|admin/connectors|videos/\\{video_id\\}/comments)$"
+include-name-regex = "^GET /(feed|admin/connectors|videos/\\{video_id\\}/comments|users/\\{user_id\\}/videos|reports/mine|moderation/reports)$"
 checks.positive_data_acceptance.expected-statuses = ["2xx", "3xx", "400", "401", "403", "404", "409", "422", "429"]
