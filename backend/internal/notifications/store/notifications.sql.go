@@ -24,9 +24,9 @@ func (q *Queries) CountUnread(ctx context.Context, userID uuid.UUID) (int64, err
 }
 
 const insertNotification = `-- name: InsertNotification :exec
-INSERT INTO notifications.notifications (id, user_id, kind, actor_id, video_id, comment_id, report_id, ticket_id, status, created_at)
+INSERT INTO notifications.notifications (id, user_id, kind, actor_id, video_id, comment_id, report_id, ticket_id, appeal_id, status, created_at)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7, $8, $9, $10)
+        $6, $7, $8, $9, $10, $11)
 ON CONFLICT (id) DO NOTHING
 `
 
@@ -39,6 +39,7 @@ type InsertNotificationParams struct {
 	CommentID uuid.NullUUID
 	ReportID  uuid.NullUUID
 	TicketID  uuid.NullUUID
+	AppealID  uuid.NullUUID
 	Status    string
 	CreatedAt time.Time
 }
@@ -53,6 +54,7 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 		arg.CommentID,
 		arg.ReportID,
 		arg.TicketID,
+		arg.AppealID,
 		arg.Status,
 		arg.CreatedAt,
 	)
@@ -60,7 +62,7 @@ func (q *Queries) InsertNotification(ctx context.Context, arg InsertNotification
 }
 
 const listNotifications = `-- name: ListNotifications :many
-SELECT id, user_id, kind, actor_id, video_id, comment_id, report_id, status, created_at, read_at, ticket_id FROM notifications.notifications
+SELECT id, user_id, kind, actor_id, video_id, comment_id, report_id, status, created_at, read_at, ticket_id, appeal_id FROM notifications.notifications
 WHERE user_id = $1
   AND ($2::timestamptz IS NULL
        OR (created_at, id) < ($2::timestamptz, $3::uuid))
@@ -101,6 +103,7 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 			&i.CreatedAt,
 			&i.ReadAt,
 			&i.TicketID,
+			&i.AppealID,
 		); err != nil {
 			return nil, err
 		}

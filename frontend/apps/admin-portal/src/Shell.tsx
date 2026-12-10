@@ -28,7 +28,7 @@ export function AdminShell({ crumb, title, actions, children }: { crumb: string;
   if (moderator)
     nav.push({
       section: "Trust & Safety",
-      items: [item("/", "monitoring", "Overview"), item("/reports", "flag", "Abuse reports"), item("/live", "live_tv", "LIVE monitor")],
+      items: [item("/", "monitoring", "Overview"), item("/reports", "flag", "Abuse reports"), item("/appeals", "gavel", "Appeals"), item("/live", "live_tv", "LIVE monitor")],
     });
   if (moderator)
     nav.push({

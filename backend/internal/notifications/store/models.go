@@ -22,4 +22,5 @@ type NotificationsNotification struct {
 	CreatedAt time.Time
 	ReadAt    *time.Time
 	TicketID  uuid.NullUUID
+	AppealID  uuid.NullUUID
 }

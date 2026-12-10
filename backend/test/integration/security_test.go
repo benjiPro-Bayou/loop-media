@@ -71,6 +71,10 @@ var staffOnly = map[string][]string{
 	"listAdminVideos":        {authz.RoleModerator},
 	"removeVideo":            {authz.RoleModerator},
 	"restoreVideo":           {authz.RoleModerator},
+	"listAppeals":            {authz.RoleModerator},
+	"getAppealStats":         {authz.RoleModerator},
+	"getAppeal":              {authz.RoleModerator},
+	"decideAppeal":           {authz.RoleModerator},
 }
 
 var pathParam = regexp.MustCompile(`\{[a-z_]+\}`)
@@ -139,13 +143,14 @@ func TestEveryOperationRequiresAuthenticationAndSendsSecurityHeaders(t *testing.
 }
 
 func TestStaffOperationsRejectUsersWithoutTheRole(t *testing.T) {
-	plain := newUser(t, withMFA(time.Minute))
-	wrongRole := map[string]user{
-		authz.RoleFinance:   newUser(t, withRoles(authz.RoleAdmin), withMFA(time.Minute)),
-		authz.RoleAdmin:     newUser(t, withRoles(authz.RoleFinance), withMFA(time.Minute)),
-		authz.RoleModerator: newUser(t, withRoles(authz.RoleAdmin), withMFA(time.Minute)),
-		authz.RoleSupport:   newUser(t, withRoles(authz.RoleModerator), withMFA(time.Minute)),
-		authz.RoleAds:       newUser(t, withRoles(authz.RoleSupport), withMFA(time.Minute)),
+	// Fresh users for each operation, so the per-user rate limit is never
+	// what answers.
+	wrongRole := map[string]string{
+		authz.RoleFinance:   authz.RoleAdmin,
+		authz.RoleAdmin:     authz.RoleFinance,
+		authz.RoleModerator: authz.RoleAdmin,
+		authz.RoleSupport:   authz.RoleModerator,
+		authz.RoleAds:       authz.RoleSupport,
 	}
 	bodies := map[string]any{
 		"requestPayout":          payoutBody(uuid.New(), 100),
@@ -162,13 +167,16 @@ func TestStaffOperationsRejectUsersWithoutTheRole(t *testing.T) {
 		"actOnAccount":           map[string]any{"action": "strike", "reason": "Spam"},
 		"removeVideo":            map[string]any{"reason": "Spam"},
 		"restoreVideo":           map[string]any{"reason": "Appeal upheld"},
+		"decideAppeal":           map[string]any{"outcome": "uphold", "note": "Policy applies"},
 	}
 	checked := 0
 	for _, op := range allOperations(t) {
 		if len(op.roles) == 0 {
 			continue
 		}
-		for _, as := range []user{plain, wrongRole[op.roles[0]]} {
+		plain := newUser(t, withMFA(time.Minute))
+		other := newUser(t, withRoles(wrongRole[op.roles[0]]), withMFA(time.Minute))
+		for _, as := range []user{plain, other} {
 			var body any
 			if b, ok := bodies[op.id]; ok {
 				body = b

@@ -26,11 +26,14 @@ const (
 	KindReportDecided  = "report_decided"
 	KindUploadRejected = "upload_rejected"
 	KindSupportReply   = "support_reply"
+	KindAccountAction  = "account_action"
+	KindVideoRemoved   = "video_removed"
+	KindAppealDecided  = "appeal_decided"
 )
 
 // Subjects are the events the consumer subscribes to.
 var Subjects = []string{events.SubjectUserFollowed, events.SubjectVideoLiked, events.SubjectCommentCreated, events.SubjectReportDecided, events.SubjectVideoRejected,
-	events.SubjectTicketReplied}
+	events.SubjectTicketReplied, events.SubjectAccountActioned, events.SubjectContentRemoved, events.SubjectAppealDecided}
 
 // Notification is one item in a user's activity.
 type Notification struct {
@@ -41,8 +44,11 @@ type Notification struct {
 	CommentID *uuid.UUID
 	ReportID  *uuid.UUID
 	TicketID  *uuid.UUID
+	AppealID  *uuid.UUID
 	// Status is the report outcome for report_decided, the reason for
-	// upload_rejected and the ticket status for support_reply.
+	// upload_rejected and video_removed, the ticket status for
+	// support_reply, the action for account_action and the outcome for
+	// appeal_decided.
 	Status    string
 	CreatedAt time.Time
 	Read      bool
@@ -81,6 +87,8 @@ type payload struct {
 	Reason     string    `json:"reason"`
 	TicketID   uuid.UUID `json:"ticket_id"`
 	Requester  uuid.UUID `json:"requester_id"`
+	Action     string    `json:"action"`
+	AppealID   uuid.UUID `json:"appeal_id"`
 }
 
 func ref(id uuid.UUID) uuid.NullUUID { return uuid.NullUUID{UUID: id, Valid: id != uuid.Nil} }
@@ -104,6 +112,12 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 		n.UserID, n.Kind, n.VideoID, n.Status = p.CreatorID, KindUploadRejected, ref(p.VideoID), p.Reason
 	case events.SubjectTicketReplied:
 		n.UserID, n.Kind, n.TicketID, n.Status = p.Requester, KindSupportReply, ref(p.TicketID), p.Status
+	case events.SubjectAccountActioned:
+		n.UserID, n.Kind, n.Status = p.UserID, KindAccountAction, p.Action
+	case events.SubjectContentRemoved:
+		n.UserID, n.Kind, n.VideoID, n.Status = p.CreatorID, KindVideoRemoved, ref(p.VideoID), clip(p.Reason)
+	case events.SubjectAppealDecided:
+		n.UserID, n.Kind, n.AppealID, n.VideoID, n.Status = p.UserID, KindAppealDecided, ref(p.AppealID), ref(p.VideoID), p.Status
 	default:
 		return nil
 	}
@@ -138,7 +152,7 @@ func (s *service) List(ctx context.Context, after *httpx.Cursor, limit int) (htt
 	out := make([]Notification, len(rows))
 	for i, r := range rows {
 		out[i] = Notification{ID: r.ID, Kind: r.Kind, ActorID: ptr(r.ActorID), VideoID: ptr(r.VideoID), CommentID: ptr(r.CommentID),
-			ReportID: ptr(r.ReportID), TicketID: ptr(r.TicketID), Status: r.Status, CreatedAt: r.CreatedAt, Read: r.ReadAt != nil}
+			ReportID: ptr(r.ReportID), TicketID: ptr(r.TicketID), AppealID: ptr(r.AppealID), Status: r.Status, CreatedAt: r.CreatedAt, Read: r.ReadAt != nil}
 	}
 	return httpx.BuildPage(out, limit, func(n Notification) httpx.Cursor { return httpx.Cursor{At: n.CreatedAt, ID: n.ID} }), nil
 }
@@ -158,4 +172,13 @@ func (s *service) MarkAllRead(ctx context.Context) error {
 	}
 	_, err = s.q.MarkAllRead(ctx, p.UserID)
 	return err
+}
+
+// clip keeps a reason within the 40-character status column.
+func clip(s string) string {
+	r := []rune(s)
+	if len(r) > 40 {
+		return string(r[:39]) + "…"
+	}
+	return s
 }

@@ -201,10 +201,14 @@ func standing(lookup authz.StandingLookup) func(http.Handler) http.Handler {
 }
 
 // standingAllowed is what a suspended or banned account may still do: read
-// its own account and its support tickets, and open or answer one.
+// its own account and its moderation status, appeal, and read, open or
+// answer its support tickets (ADR 0022, ADR 0023).
 func standingAllowed(r *http.Request) bool {
 	p := strings.TrimPrefix(r.URL.Path, BasePath)
-	if r.Method == http.MethodGet && p == "/users/me" {
+	if r.Method == http.MethodGet && (p == "/users/me" || p == "/account/status") {
+		return true
+	}
+	if r.Method == http.MethodPost && p == "/appeals" {
 		return true
 	}
 	return p == "/support/tickets" || strings.HasPrefix(p, "/support/tickets/")

@@ -6,6 +6,7 @@ import { navigate, useLocation } from "@loop/ui/ops";
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiProvider } from "./api";
+import { AppealsPage } from "./AppealsPage";
 import { AuditPage } from "./AuditPage";
 import { CasePage } from "./CasePage";
 import { ConnectorsPage } from "./ConnectorsPage";
@@ -32,6 +33,7 @@ function Routes() {
   const page = (() => {
     if (moderator && path === "/") return <OverviewPage />;
     if (moderator && path === "/reports") return <ReportsPage />;
+    if (moderator && path === "/appeals") return <AppealsPage />;
     if (moderator && path === "/live") return <LivePage />;
     if (moderator && caseId) return <CasePage key={caseId} id={caseId} />;
     if (moderator && path === "/users") return <UsersPage />;
