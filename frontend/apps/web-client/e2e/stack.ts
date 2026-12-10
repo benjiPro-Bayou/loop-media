@@ -126,3 +126,16 @@ export function republish(videoId: string): void {
   if (!/^[0-9a-f-]{36}$/.test(videoId)) throw new Error(`not a video id: ${videoId}`);
   psql(`UPDATE content.videos SET state = 'published' WHERE id = '${videoId}' AND state = 'removed' AND media_prefix IS NOT NULL`);
 }
+
+/**
+ * Dev only: removes a video as if another moderator had taken it down, so
+ * the dev staff user (the only moderator) can review the appeal (ADR 0023).
+ */
+export function seedRemoval(videoId: string, creatorId: string, reason = "Spam or scams"): void {
+  if (!/^[0-9a-f-]{36}$/.test(videoId) || !/^[0-9a-f-]{36}$/.test(creatorId)) throw new Error("not an id");
+  if (!/^[A-Za-z ]+$/.test(reason)) throw new Error(`unexpected reason: ${reason}`);
+  psql(`UPDATE content.videos SET state = 'removed' WHERE id = '${videoId}' AND state = 'published';
+        INSERT INTO moderation.video_removals (video_id, creator_id, reason, actor_id) VALUES ('${videoId}', '${creatorId}', '${reason}', gen_random_uuid())
+        ON CONFLICT (video_id) DO UPDATE SET reason = EXCLUDED.reason, actor_id = EXCLUDED.actor_id, removed_at = now();
+        DELETE FROM moderation.appeals WHERE target_id = '${videoId}'`);
+}

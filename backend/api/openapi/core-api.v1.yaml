@@ -1649,6 +1649,264 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /account/status:
+    get:
+      operationId: getAccountStatus
+      tags: [moderation]
+      summary: My account status
+      description: >-
+        The caller's standing, strikes in the last 90 days, videos a
+        moderator removed (newest 50) and appeals (newest 50). Works for
+        suspended and banned accounts too (ADR 0023).
+      responses:
+        "200":
+          description: The caller's account status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountStatus"
+              examples:
+                status:
+                  value:
+                    standing: { status: restricted, reason: Spam or scams, until: "2026-12-17T10:00:00Z" }
+                    strikes: 1
+                    removed_videos:
+                      - video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        caption: "rooftop parkour"
+                        reason: Violence or dangerous acts
+                        removed_at: "2026-12-09T08:00:00Z"
+                    appeals: []
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /appeals:
+    post:
+      operationId: fileAppeal
+      tags: [moderation]
+      summary: Appeal a removal or an account action
+      description: >-
+        Asks for a second review of one of the caller's videos that a
+        moderator removed (`target_type: video` with `video_id`) or of the
+        restriction, suspension or ban on the caller's account. Appealing
+        the same target again while an appeal is open returns the open one
+        (200). Each removal or account action can be appealed once: 422
+        when there is nothing to appeal, `video_id` does not match
+        `target_type`, or the decision was already reviewed on appeal. Works for suspended and banned accounts too.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppealRequest"
+            examples:
+              video:
+                value:
+                  target_type: video
+                  video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                  statement: I'm a certified coach; the video shows a harness and a safety mat.
+      responses:
+        "200":
+          description: An appeal on this target is already open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appeal"
+              examples:
+                open:
+                  $ref: "#/components/examples/Appeal"
+        "201":
+          description: Appeal filed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appeal"
+              examples:
+                filed:
+                  $ref: "#/components/examples/Appeal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/appeals:
+    get:
+      operationId: listAppeals
+      tags: [moderation]
+      summary: Appeals queue
+      description: >-
+        Appeals in a status, oldest first; or, with `mine=true`, the
+        caller's decisions, newest first (`status` is then ignored).
+        Moderator role and step-up MFA required.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Defaults to pending.
+          schema:
+            $ref: "#/components/schemas/AppealStatus"
+        - name: mine
+          in: query
+          required: false
+          description: Only appeals the caller decided.
+          schema:
+            type: boolean
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of appeals.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppealPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/appeals/stats:
+    get:
+      operationId: getAppealStats
+      tags: [moderation]
+      summary: Appeals summary
+      description: Open appeals, and overturn rate and median time to decision over 30 days. Moderator role and step-up MFA required.
+      responses:
+        "200":
+          description: Summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppealStats"
+              examples:
+                stats:
+                  value: { pending: 3, escalated: 1, decided_30d: 40, overturned_30d: 5, median_minutes_to_decision_30d: 1140 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/appeals/{appeal_id}:
+    parameters:
+      - $ref: "#/components/parameters/AppealId"
+    get:
+      operationId: getAppeal
+      tags: [moderation]
+      summary: One appeal with context
+      description: The appeal, the appellant's other appeals, standing and strikes. Moderator role and step-up MFA required.
+      responses:
+        "200":
+          description: The appeal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppealDetail"
+              examples:
+                detail:
+                  value:
+                    appeal:
+                      id: 9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4
+                      appellant_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                      target_type: video
+                      target_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                      original_action: removed
+                      original_reason: Violence or dangerous acts
+                      statement: I'm a certified coach; the video shows a harness and a safety mat.
+                      status: pending
+                      decision_note: ""
+                      created_at: "2026-12-09T10:00:00Z"
+                      decided_at: null
+                    previous_appeals: 0
+                    strikes: 0
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/appeals/{appeal_id}/decision:
+    parameters:
+      - $ref: "#/components/parameters/AppealId"
+    post:
+      operationId: decideAppeal
+      tags: [moderation]
+      summary: Decide an appeal
+      description: >-
+        `overturn` restores the video or reinstates the account; `uphold`
+        keeps the action; `escalate` sends it to the policy team (still
+        open). A note is required. The moderator who took the action may
+        not decide (422). Repeating the same decision returns the appeal; a
+        different one on a decided appeal is 409. The appellant is notified.
+        Moderator role and step-up MFA required; audited.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppealDecision"
+            examples:
+              overturn:
+                value: { outcome: overturn, note: Safety equipment visible; caption warns viewers. }
+      responses:
+        "200":
+          description: The appeal after the decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appeal"
+              examples:
+                decided:
+                  $ref: "#/components/examples/Appeal"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /notifications:
     get:
       operationId: listNotifications
@@ -1676,6 +1934,7 @@ paths:
                         comment_id: null
                         report_id: null
                         ticket_id: null
+                        appeal_id: null
                         status: ""
                         read: false
                         created_at: "2026-12-09T10:00:00Z"
@@ -3633,6 +3892,15 @@ components:
         type: string
         format: uuid
 
+    AppealId:
+      name: appeal_id
+      in: path
+      required: true
+      description: Appeal ID.
+      schema:
+        type: string
+        format: uuid
+
     StreamId:
       name: stream_id
       in: path
@@ -3932,12 +4200,12 @@ components:
 
     NotificationKind:
       type: string
-      enum: [follow, like, comment, report_decided, upload_rejected, support_reply]
+      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided]
 
     Notification:
       type: object
       additionalProperties: false
-      required: [id, kind, actor_id, video_id, comment_id, report_id, ticket_id, status, read, created_at]
+      required: [id, kind, actor_id, video_id, comment_id, report_id, ticket_id, appeal_id, status, read, created_at]
       properties:
         id: { type: string, format: uuid }
         kind: { $ref: "#/components/schemas/NotificationKind" }
@@ -3952,8 +4220,12 @@ components:
           description: The support ticket, for support_reply.
           type: [string, "null"]
           format: uuid
+        appeal_id:
+          description: The appeal, for appeal_decided.
+          type: [string, "null"]
+          format: uuid
         status:
-          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); for support_reply, the ticket status; otherwise empty.
+          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty.
           type: string
         read: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -5320,7 +5592,132 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+    AppealStatus:
+      type: string
+      enum: [pending, escalated, upheld, overturned]
+
+    Appeal:
+      type: object
+      required: [id, appellant_id, target_type, target_id, original_action, original_reason, statement, status, decision_note, created_at, decided_at]
+      properties:
+        id: { type: string, format: uuid }
+        appellant_id: { type: string, format: uuid }
+        target_type:
+          type: string
+          enum: [video, account]
+        target_id:
+          description: The video, or the appellant's account.
+          type: string
+          format: uuid
+        original_action:
+          type: string
+          enum: [removed, restricted, suspended, banned]
+        original_reason: { type: string }
+        statement: { type: string }
+        status: { $ref: "#/components/schemas/AppealStatus" }
+        decision_note: { type: string }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
+
+    AppealPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Appeal" }
+        next_cursor: { type: [string, "null"] }
+
+    AppealRequest:
+      type: object
+      additionalProperties: false
+      required: [target_type, statement]
+      properties:
+        target_type:
+          type: string
+          enum: [video, account]
+        video_id:
+          description: Required for a video appeal.
+          type: string
+          format: uuid
+        statement:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    AppealDecision:
+      type: object
+      additionalProperties: false
+      required: [outcome, note]
+      properties:
+        outcome:
+          type: string
+          enum: [overturn, uphold, escalate]
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    AppealDetail:
+      type: object
+      required: [appeal, previous_appeals, strikes]
+      properties:
+        appeal: { $ref: "#/components/schemas/Appeal" }
+        previous_appeals:
+          type: integer
+          format: int64
+        standing: { $ref: "#/components/schemas/AccountStanding" }
+        strikes:
+          type: integer
+          format: int64
+
+    AppealStats:
+      type: object
+      required: [pending, escalated, decided_30d, overturned_30d, median_minutes_to_decision_30d]
+      properties:
+        pending: { type: integer, format: int64 }
+        escalated: { type: integer, format: int64 }
+        decided_30d: { type: integer, format: int64 }
+        overturned_30d: { type: integer, format: int64 }
+        median_minutes_to_decision_30d:
+          type: [integer, "null"]
+
+    RemovedVideo:
+      type: object
+      required: [video_id, caption, reason, removed_at]
+      properties:
+        video_id: { type: string, format: uuid }
+        caption: { type: string }
+        reason: { type: string }
+        removed_at: { type: string, format: date-time }
+
+    AccountStatus:
+      description: The caller's moderation record; `standing` is absent in good standing.
+      type: object
+      required: [strikes, removed_videos, appeals]
+      properties:
+        standing: { $ref: "#/components/schemas/AccountStanding" }
+        strikes: { type: integer, format: int64 }
+        removed_videos:
+          type: array
+          items: { $ref: "#/components/schemas/RemovedVideo" }
+        appeals:
+          type: array
+          items: { $ref: "#/components/schemas/Appeal" }
   examples:
+    Appeal:
+      value:
+        id: 9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4
+        appellant_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        target_type: video
+        target_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+        original_action: removed
+        original_reason: Violence or dangerous acts
+        statement: I'm a certified coach; the video shows a harness and a safety mat.
+        status: pending
+        decision_note: ""
+        created_at: "2026-12-09T10:00:00Z"
+        decided_at: null
     AdminUserDetail:
       value:
         user:

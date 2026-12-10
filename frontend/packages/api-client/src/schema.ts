@@ -731,6 +731,132 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/account/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My account status
+         * @description The caller's standing, strikes in the last 90 days, videos a moderator removed (newest 50) and appeals (newest 50). Works for suspended and banned accounts too (ADR 0023).
+         */
+        get: operations["getAccountStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/appeals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Appeal a removal or an account action
+         * @description Asks for a second review of one of the caller's videos that a moderator removed (`target_type: video` with `video_id`) or of the restriction, suspension or ban on the caller's account. Appealing the same target again while an appeal is open returns the open one (200). Each removal or account action can be appealed once: 422 when there is nothing to appeal, `video_id` does not match `target_type`, or the decision was already reviewed on appeal. Works for suspended and banned accounts too.
+         */
+        post: operations["fileAppeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/appeals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Appeals queue
+         * @description Appeals in a status, oldest first; or, with `mine=true`, the caller's decisions, newest first (`status` is then ignored). Moderator role and step-up MFA required.
+         */
+        get: operations["listAppeals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/appeals/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Appeals summary
+         * @description Open appeals, and overturn rate and median time to decision over 30 days. Moderator role and step-up MFA required.
+         */
+        get: operations["getAppealStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/appeals/{appeal_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Appeal ID. */
+                appeal_id: components["parameters"]["AppealId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One appeal with context
+         * @description The appeal, the appellant's other appeals, standing and strikes. Moderator role and step-up MFA required.
+         */
+        get: operations["getAppeal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/appeals/{appeal_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Appeal ID. */
+                appeal_id: components["parameters"]["AppealId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide an appeal
+         * @description `overturn` restores the video or reinstates the account; `uphold` keeps the action; `escalate` sends it to the policy team (still open). A note is required. The moderator who took the action may not decide (422). Repeating the same decision returns the appeal; a different one on a decided appeal is 409. The appellant is notified. Moderator role and step-up MFA required; audited.
+         */
+        post: operations["decideAppeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -1742,7 +1868,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply";
+        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -1763,7 +1889,12 @@ export interface components {
              * @description The support ticket, for support_reply.
              */
             ticket_id: string | null;
-            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); for support_reply, the ticket status; otherwise empty. */
+            /**
+             * Format: uuid
+             * @description The appeal, for appeal_decided.
+             */
+            appeal_id: string | null;
+            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty. */
             status: string;
             read: boolean;
             /** Format: date-time */
@@ -2580,6 +2711,85 @@ export interface components {
         VideoActionRequest: {
             reason: string;
         };
+        /** @enum {string} */
+        AppealStatus: "pending" | "escalated" | "upheld" | "overturned";
+        Appeal: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            appellant_id: string;
+            /** @enum {string} */
+            target_type: "video" | "account";
+            /**
+             * Format: uuid
+             * @description The video, or the appellant's account.
+             */
+            target_id: string;
+            /** @enum {string} */
+            original_action: "removed" | "restricted" | "suspended" | "banned";
+            original_reason: string;
+            statement: string;
+            status: components["schemas"]["AppealStatus"];
+            decision_note: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        AppealPage: {
+            items: components["schemas"]["Appeal"][];
+            next_cursor: string | null;
+        };
+        AppealRequest: {
+            /** @enum {string} */
+            target_type: "video" | "account";
+            /**
+             * Format: uuid
+             * @description Required for a video appeal.
+             */
+            video_id?: string;
+            statement: string;
+        };
+        AppealDecision: {
+            /** @enum {string} */
+            outcome: "overturn" | "uphold" | "escalate";
+            note: string;
+        };
+        AppealDetail: {
+            appeal: components["schemas"]["Appeal"];
+            /** Format: int64 */
+            previous_appeals: number;
+            standing?: components["schemas"]["AccountStanding"];
+            /** Format: int64 */
+            strikes: number;
+        };
+        AppealStats: {
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            escalated: number;
+            /** Format: int64 */
+            decided_30d: number;
+            /** Format: int64 */
+            overturned_30d: number;
+            median_minutes_to_decision_30d: number | null;
+        };
+        RemovedVideo: {
+            /** Format: uuid */
+            video_id: string;
+            caption: string;
+            reason: string;
+            /** Format: date-time */
+            removed_at: string;
+        };
+        /** @description The caller's moderation record; `standing` is absent in good standing. */
+        AccountStatus: {
+            standing?: components["schemas"]["AccountStanding"];
+            /** Format: int64 */
+            strikes: number;
+            removed_videos: components["schemas"]["RemovedVideo"][];
+            appeals: components["schemas"]["Appeal"][];
+        };
     };
     responses: {
         /** @description The request is malformed or fails validation. */
@@ -2771,6 +2981,8 @@ export interface components {
         AdvertiserId: string;
         /** @description Campaign ID. */
         CampaignId: string;
+        /** @description Appeal ID. */
+        AppealId: string;
         /** @description LIVE stream ID. */
         StreamId: string;
     };
@@ -4006,6 +4218,200 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAccountStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's account status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountStatus"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    fileAppeal: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppealRequest"];
+            };
+        };
+        responses: {
+            /** @description An appeal on this target is already open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appeal"];
+                };
+            };
+            /** @description Appeal filed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appeal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAppeals: {
+        parameters: {
+            query?: {
+                /** @description Defaults to pending. */
+                status?: components["schemas"]["AppealStatus"];
+                /** @description Only appeals the caller decided. */
+                mine?: boolean;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of appeals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppealPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAppealStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppealStats"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAppeal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Appeal ID. */
+                appeal_id: components["parameters"]["AppealId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The appeal. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppealDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    decideAppeal: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Appeal ID. */
+                appeal_id: components["parameters"]["AppealId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppealDecision"];
+            };
+        };
+        responses: {
+            /** @description The appeal after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appeal"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
