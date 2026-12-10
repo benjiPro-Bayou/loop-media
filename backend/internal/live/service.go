@@ -227,7 +227,6 @@ func trimmed(v string, field string, min, max int) (string, *httpx.FieldError) {
 	return v, nil
 }
 
-
 func (s *service) Create(ctx context.Context, title, topic string) (Setup, error) {
 	p, err := authz.FromContext(ctx)
 	if err != nil {

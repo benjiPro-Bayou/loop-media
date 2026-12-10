@@ -26,12 +26,13 @@ import (
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
+	"github.com/benjipro-bayou/loop-media/backend/internal/analytics"
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
-	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
@@ -203,6 +204,13 @@ func run() error {
 			slog.Error("notifications consumer stopped", "err", err)
 		}
 	}()
+	stats := analytics.New(pool, videos, people)
+	go func() {
+		if err := events.Consume(ctx, js, "analytics", analytics.Subjects, stats.Handle); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("analytics consumer stopped", "err", err)
+		}
+	}()
+	go purgeAnalytics(ctx, stats)
 	go func() {
 		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool)); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
@@ -225,6 +233,7 @@ func run() error {
 			Helpdesk:      helpdesk.New(pool, stepUp),
 			Ads:           ads.New(pool, videos, people, stepUp),
 			Live:          streams,
+			Analytics:     stats,
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
@@ -275,6 +284,24 @@ func run() error {
 	defer cancel()
 	_ = metricsSrv.Shutdown(shutdown)
 	return srv.Shutdown(shutdown)
+}
+
+// purgeAnalytics deletes raw views past their retention once an hour.
+func purgeAnalytics(ctx context.Context, stats analytics.Service) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := stats.Purge(ctx, time.Now()); err != nil {
+			slog.Error("analytics purge failed", "err", err)
+		} else if n > 0 {
+			slog.Info("analytics views purged", "rows", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // liveService wires the live module. LIVE is optional: without an ingest
