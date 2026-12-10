@@ -42,6 +42,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
@@ -187,10 +188,12 @@ func run(m *testing.M) int {
 		Keyfunc: func(*jwt.Token) (any, error) { return &signKey.PublicKey, nil },
 		Issuer:  issuer, Audience: "core-api",
 	}
-	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute})
+	// TTL 0: tests see rule changes at once.
+	filter := rules.NewEngine(pool, 0)
+	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute, Filter: filter})
 	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
 	people := users.New(pool)
-	soc := social.New(pool, videos, people)
+	soc := social.New(pool, videos, people, filter)
 	notes := notifications.New(pool)
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
@@ -210,7 +213,8 @@ func run(m *testing.M) int {
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
-			Messages:      messages.New(pool, people, soc),
+			Messages:      messages.New(pool, people, soc, filter),
+			Rules:         rules.NewAdmin(filter, stepUp),
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},

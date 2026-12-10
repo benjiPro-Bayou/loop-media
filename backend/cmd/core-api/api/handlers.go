@@ -14,6 +14,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
@@ -41,6 +42,7 @@ type Services struct {
 	Ads           ads.Service
 	Live          live.Service
 	Analytics     analytics.Service
+	Rules         rules.Admin
 }
 
 // AuditTrail reads the audit log (audit.Trail).

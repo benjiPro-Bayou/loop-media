@@ -47,6 +47,24 @@ type ModerationAppeal struct {
 	DecidedAt      *time.Time
 }
 
+type ModerationBlockedDomain struct {
+	ID        uuid.UUID
+	Domain    string
+	Reason    string
+	AddedBy   uuid.UUID
+	CreatedAt time.Time
+}
+
+type ModerationKeywordList struct {
+	ID        uuid.UUID
+	Code      string
+	Name      string
+	Terms     []string
+	UpdatedBy uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type ModerationReport struct {
 	ID           uuid.UUID
 	ReporterID   uuid.UUID
@@ -61,6 +79,31 @@ type ModerationReport struct {
 	DecisionNote string
 	CreatedAt    time.Time
 	DecidedAt    *time.Time
+}
+
+type ModerationRule struct {
+	ID        uuid.UUID
+	Code      string
+	Name      string
+	Enabled   bool
+	Kind      string
+	ListID    uuid.NullUUID
+	Surfaces  []string
+	Action    string
+	UpdatedBy uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type ModerationRuleHit struct {
+	ID         uuid.UUID
+	RuleID     uuid.UUID
+	Surface    string
+	AuthorID   uuid.UUID
+	TargetType *string
+	TargetID   uuid.NullUUID
+	ReportID   uuid.NullUUID
+	CreatedAt  time.Time
 }
 
 type ModerationVideoRemoval struct {

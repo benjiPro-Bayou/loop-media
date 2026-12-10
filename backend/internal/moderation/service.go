@@ -18,6 +18,7 @@ import (
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/store"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
@@ -362,6 +363,11 @@ func (s *service) Decide(ctx context.Context, id uuid.UUID, status, note string)
 		if err := audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: "report.decided", SubjectType: "report", SubjectID: id,
 			Details: map[string]any{"status": status, "target_type": r.TargetType, "target_id": r.TargetID.String()}}); err != nil {
 			return err
+		}
+		// Reports from the safety filter have no person to tell.
+		if r.ReporterID == rules.SystemReporter {
+			out = toReport(r)
+			return nil
 		}
 		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectReportDecided, Payload: map[string]any{
 			"report_id": id, "status": status, "reporter_id": r.ReporterID,
