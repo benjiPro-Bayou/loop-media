@@ -404,6 +404,71 @@ func (q *Queries) ListLiveStreams(ctx context.Context, arg ListLiveStreamsParams
 	return items, nil
 }
 
+const listRecentStops = `-- name: ListRecentStops :many
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers FROM live.streams
+WHERE status = 'stopped' AND ended_at >= $1
+ORDER BY ended_at DESC, id DESC
+LIMIT $2
+`
+
+type ListRecentStopsParams struct {
+	Since    *time.Time
+	RowLimit int32
+}
+
+func (q *Queries) ListRecentStops(ctx context.Context, arg ListRecentStopsParams) ([]LiveStream, error) {
+	rows, err := q.db.Query(ctx, listRecentStops, arg.Since, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveStream
+	for rows.Next() {
+		var i LiveStream
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatorID,
+			&i.Title,
+			&i.Topic,
+			&i.Status,
+			&i.KeyHash,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.StoppedBy,
+			&i.StopReason,
+			&i.PeakViewers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveMonitorCounts = `-- name: LiveMonitorCounts :one
+SELECT
+  count(*) FILTER (WHERE status = 'live')::bigint AS live,
+  count(*) FILTER (WHERE status = 'stopped' AND ended_at >= $1)::bigint AS stopped
+FROM live.streams
+WHERE status = 'live' OR (status = 'stopped' AND ended_at >= $1)
+`
+
+type LiveMonitorCountsRow struct {
+	Live    int64
+	Stopped int64
+}
+
+func (q *Queries) LiveMonitorCounts(ctx context.Context, since *time.Time) (LiveMonitorCountsRow, error) {
+	row := q.db.QueryRow(ctx, liveMonitorCounts, since)
+	var i LiveMonitorCountsRow
+	err := row.Scan(&i.Live, &i.Stopped)
+	return i, err
+}
+
 const openStreamByCreatorForUpdate = `-- name: OpenStreamByCreatorForUpdate :one
 SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers FROM live.streams WHERE creator_id = $1 AND status IN ('created', 'live') FOR UPDATE
 `

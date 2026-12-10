@@ -2987,6 +2987,32 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /moderation/live:
+    get:
+      operationId: getLiveMonitor
+      tags: [moderation]
+      summary: LIVE monitor summary
+      description: >-
+        Figures for the moderators' LIVE monitor: streams live now, streams
+        stopped by moderators in the last hour, and the latest 20 stops of
+        the last 24 hours (newest first). The streams themselves come from
+        listLiveStreams. Moderator role and step-up MFA required.
+      responses:
+        "200":
+          description: Current LIVE figures.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveMonitor"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /moderation/live/{stream_id}/stop:
     parameters:
       - $ref: "#/components/parameters/StreamId"
@@ -4527,6 +4553,25 @@ components:
           minLength: 1
           maxLength: 500
           pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+
+    LiveMonitor:
+      type: object
+      additionalProperties: false
+      required: [live, stopped_last_hour, recent_stops]
+      properties:
+        live:
+          type: integer
+          format: int64
+          minimum: 0
+        stopped_last_hour:
+          type: integer
+          format: int64
+          minimum: 0
+        recent_stops:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/LiveStream"
 
   examples:
     PublishedVideo:

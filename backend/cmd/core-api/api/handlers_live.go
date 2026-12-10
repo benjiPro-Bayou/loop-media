@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
@@ -120,4 +121,16 @@ func (h *Handlers) StopLiveStream(ctx context.Context, req StopLiveStreamRequest
 		return nil, err
 	}
 	return StopLiveStream200JSONResponse(liveStreamOut(s)), nil
+}
+
+func (h *Handlers) GetLiveMonitor(ctx context.Context, _ GetLiveMonitorRequestObject) (GetLiveMonitorResponseObject, error) {
+	m, err := h.S.Live.Monitor(ctx, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	out := GetLiveMonitor200JSONResponse{Live: m.Live, StoppedLastHour: m.StoppedLastHour, RecentStops: make([]LiveStream, 0, len(m.RecentStops))}
+	for _, s := range m.RecentStops {
+		out.RecentStops = append(out.RecentStops, liveStreamOut(s))
+	}
+	return out, nil
 }

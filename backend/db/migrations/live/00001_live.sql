@@ -26,6 +26,7 @@ CREATE TABLE live.streams (
 CREATE UNIQUE INDEX streams_one_open_idx ON live.streams (creator_id) WHERE status IN ('created', 'live');
 CREATE INDEX streams_live_idx ON live.streams (started_at DESC, id DESC) WHERE status = 'live';
 CREATE INDEX streams_creator_idx ON live.streams (creator_id, created_at DESC, id DESC);
+CREATE INDEX streams_stopped_idx ON live.streams (ended_at DESC, id DESC) WHERE status = 'stopped';
 
 -- Who is watching: one row per viewer, refreshed by the player's heartbeat.
 CREATE TABLE live.viewers (

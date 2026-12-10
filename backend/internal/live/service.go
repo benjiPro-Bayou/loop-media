@@ -115,6 +115,16 @@ type Config struct {
 }
 
 // Service is the live module's public interface.
+// Monitor is the LIVE monitor summary.
+type Monitor struct {
+	Live            int64
+	StoppedLastHour int64
+	RecentStops     []Stream
+}
+
+// RecentStopsShown is how many recent moderator stops Monitor returns.
+const RecentStopsShown = 20
+
 type Service interface {
 	// Create makes a stream for the caller. An unused earlier key is retired.
 	Create(ctx context.Context, title, topic string) (Setup, error)
@@ -129,6 +139,10 @@ type Service interface {
 	Say(ctx context.Context, id uuid.UUID, body string) (ChatMessage, error)
 	// Stop is a moderator ending a stream (role moderator, recent MFA; audited).
 	Stop(ctx context.Context, id uuid.UUID, reason string) (Stream, error)
+	// Monitor is the moderators' LIVE overview: streams live now, streams
+	// stopped by moderators in the last hour, and the latest stops of the
+	// last 24 hours (role moderator, recent MFA).
+	Monitor(ctx context.Context, now time.Time) (Monitor, error)
 	// Admit answers the media server's admission webhook. No caller identity:
 	// the webhook is authenticated by its signature (see webhook.go).
 	Admit(ctx context.Context, a Admission) (Verdict, error)
@@ -589,4 +603,28 @@ func (s *service) closed(ctx context.Context, name string) error {
 		}
 		return ended(ctx, tx, r)
 	})
+}
+
+func (s *service) Monitor(ctx context.Context, now time.Time) (Monitor, error) {
+	p, err := authz.RequireRole(ctx, authz.RoleModerator)
+	if err != nil {
+		return Monitor{}, err
+	}
+	if err := s.stepUp.Check(p); err != nil {
+		return Monitor{}, err
+	}
+	hour, day := now.Add(-time.Hour), now.Add(-24*time.Hour)
+	c, err := s.q.LiveMonitorCounts(ctx, &hour)
+	if err != nil {
+		return Monitor{}, err
+	}
+	rows, err := s.q.ListRecentStops(ctx, store.ListRecentStopsParams{Since: &day, RowLimit: RecentStopsShown})
+	if err != nil {
+		return Monitor{}, err
+	}
+	stops, err := s.withViewers(ctx, rows)
+	if err != nil {
+		return Monitor{}, err
+	}
+	return Monitor{Live: c.Live, StoppedLastHour: c.Stopped, RecentStops: stops}, nil
 }

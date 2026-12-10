@@ -77,3 +77,16 @@ SELECT * FROM (
   LIMIT sqlc.arg(row_limit)
 ) m
 ORDER BY m.created_at, m.id;
+
+-- name: LiveMonitorCounts :one
+SELECT
+  count(*) FILTER (WHERE status = 'live')::bigint AS live,
+  count(*) FILTER (WHERE status = 'stopped' AND ended_at >= sqlc.arg(since))::bigint AS stopped
+FROM live.streams
+WHERE status = 'live' OR (status = 'stopped' AND ended_at >= sqlc.arg(since));
+
+-- name: ListRecentStops :many
+SELECT * FROM live.streams
+WHERE status = 'stopped' AND ended_at >= sqlc.arg(since)
+ORDER BY ended_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);

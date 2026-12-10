@@ -101,6 +101,11 @@ func TestLiveStreamLifecycle(t *testing.T) {
 		t.Fatal("stopped stream's key reconnected")
 	}
 	expect(t, do(t, req{method: "POST", path: path + "/chat", as: &viewer, idem: uuid.NewString(), body: map[string]any{"body": "hello?"}}), 422)
+	expect(t, do(t, req{method: "GET", path: "/v1/moderation/live", as: &viewer}), 403)
+	mon := liveCall[api.LiveMonitor](t, req{method: "GET", path: "/v1/moderation/live", as: &mod}, 200)
+	if mon.StoppedLastHour < 1 || len(mon.RecentStops) == 0 || mon.RecentStops[0].Id != id {
+		t.Fatalf("monitor = %+v", mon)
+	}
 	admin := signedUp(t, withRoles(authz.RoleAdmin), withMFA(time.Minute))
 	log := liveCall[api.AuditEventPage](t, req{method: "GET", path: "/v1/admin/audit?subject_id=" + id.String(), as: &admin}, 200)
 	if len(log.Items) != 1 || log.Items[0].Action != "live.stopped" {
