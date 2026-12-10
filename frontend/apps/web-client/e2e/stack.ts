@@ -90,3 +90,17 @@ export async function staffSignIn(page: import("@playwright/test").Page, user: P
   }
   throw new Error(`OTP enrolment for ${user} did not complete: still on ${page.url()}`);
 }
+
+/**
+ * Dev only: counts one view of the creator's newest published video by a
+ * made-up viewer (own views are never counted), so analytics has data.
+ * Returns the video id, or null when the creator has no published video.
+ */
+export function seedView(creatorId: string): string | null {
+  if (!/^[0-9a-f-]{36}$/.test(creatorId)) throw new Error(`not a user id: ${creatorId}`);
+  const out = execFileSync("docker", [...compose, "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "loop", "-qtA", "-c",
+    `WITH v AS (SELECT id FROM content.videos WHERE creator_id = '${creatorId}' AND state = 'published' ORDER BY published_at DESC LIMIT 1)
+     INSERT INTO analytics.video_views (video_id, creator_id, viewer_id, window_at, source, watched_ms)
+     SELECT id, '${creatorId}', gen_random_uuid(), date_trunc('hour', now()), 'feed', 4200 FROM v RETURNING video_id`], { encoding: "utf8" }).trim();
+  return out || null;
+}

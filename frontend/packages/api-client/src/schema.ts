@@ -1359,6 +1359,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/videos/{video_id}/views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a view of a video
+         * @description Sent by the apps when a viewer leaves a published video, with how long they watched. One view counts per viewer, video and 30 minutes; reporting again in that window only raises the watch time, so it is safe to repeat. Views of one's own videos are not counted. 409 if the video is not published.
+         */
+        post: operations["recordVideoView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/profile-views": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count a profile view
+         * @description Sent by the apps when someone opens a profile. One view counts per viewer and profile per 30 minutes, so it is safe to repeat. Opening one's own profile is not counted.
+         */
+        post: operations["recordProfileView"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's creator analytics
+         * @description Video views, profile views, likes, comments and new followers for the last 7, 28 or 60 days (UTC days, today included), each with the period before for comparison; average watch time; daily figures; views by source; and the 10 most viewed videos. Only the caller's own figures.
+         */
+        get: operations["getCreatorAnalytics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2203,6 +2269,67 @@ export interface components {
             /** Format: int64 */
             stopped_last_hour: number;
             recent_stops: components["schemas"]["LiveStream"][];
+        };
+        VideoViewRequest: {
+            /**
+             * @description Where the view started.
+             * @enum {string}
+             */
+            source: "feed" | "profile" | "search" | "link" | "other";
+            /** @description How long the viewer watched, in milliseconds. */
+            watched_ms: number;
+        };
+        AnalyticsMetric: {
+            /** Format: int64 */
+            value: number;
+            /**
+             * Format: int64
+             * @description The same figure for the period before.
+             */
+            previous: number;
+        };
+        CreatorAnalytics: {
+            days: number;
+            /** Format: date-time */
+            from: string;
+            /**
+             * Format: date-time
+             * @description Exclusive (midnight UTC after today).
+             */
+            to: string;
+            video_views: components["schemas"]["AnalyticsMetric"];
+            profile_views: components["schemas"]["AnalyticsMetric"];
+            likes: components["schemas"]["AnalyticsMetric"];
+            comments: components["schemas"]["AnalyticsMetric"];
+            new_followers: components["schemas"]["AnalyticsMetric"];
+            /** Format: int64 */
+            avg_watch_ms: number;
+            daily: {
+                /** Format: date */
+                date: string;
+                /** Format: int64 */
+                views: number;
+                /** Format: int64 */
+                likes: number;
+                /** Format: int64 */
+                comments: number;
+                /** Format: int64 */
+                follows: number;
+            }[];
+            sources: {
+                /** @enum {string} */
+                source: "feed" | "profile" | "search" | "link" | "other";
+                /** Format: int64 */
+                views: number;
+            }[];
+            top_videos: {
+                /** Format: uuid */
+                video_id: string;
+                /** Format: int64 */
+                views: number;
+                /** Format: int64 */
+                avg_watch_ms: number;
+            }[];
         };
     };
     responses: {
@@ -4751,6 +4878,90 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    recordVideoView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoViewRequest"];
+            };
+        };
+        responses: {
+            /** @description Counted (or already counted in this window). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    recordProfileView: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counted (or already counted in this window). */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCreatorAnalytics: {
+        parameters: {
+            query?: {
+                /** @description Length of the period in days. */
+                days?: 7 | 28 | 60;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatorAnalytics"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

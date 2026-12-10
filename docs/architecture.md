@@ -61,6 +61,7 @@ flowchart LR
 | search | (none; OpenSearch indexes) | People and video search, indexed from events (ADR 0014) |
 | payments | `payments` | Double-entry ledger; payout request and approval (maker-checker, step-up MFA, Idempotency-Key) |
 | live | `live` | LIVE streams: one-time stream keys, admission of encoders, viewers, chat, moderator stop (ADR 0020) |
+| analytics | `analytics` | Creator analytics: views and profile views reported by the apps, likes, comments and follows counted from events, overview per period (ADR 0021) |
 | integrations | `integrations` | Connector registry and draft versions; secrets only as Vault references |
 | audit | `audit` | Append-only, hash-chained log of staff actions (ADR 0008) |
 | platform | `platform` | Shared: outbox and its relay to NATS, idempotency keys, HTTP middleware, auth, config, secrets |
@@ -105,6 +106,13 @@ key from Vault); core-api checks the key, marks the stream LIVE, writes
 through the gateway, send heartbeats and chat. Ending the stream (creator,
 moderator or encoder disconnect) writes `live.ended`; a stop drops the
 encoder through OvenMediaEngine's REST API (ADR 0020).
+
+**Analytics.** The apps report a view when a viewer leaves a video
+(`POST /v1/videos/{id}/views`, at most one per viewer, video and 30
+minutes) and a profile view when a profile opens. The `analytics` consumer
+counts likes, comments and follows from JetStream. Creators read their own
+figures from `GET /v1/analytics/overview`. Raw views are deleted after 90
+days (ADR 0021).
 
 **Events.** Every business write that others need writes an outbox row in
 the same transaction (`platform.outbox`); the relay publishes them to NATS

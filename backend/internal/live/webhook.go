@@ -119,4 +119,3 @@ func (c *OMEClient) Disconnect(ctx context.Context, streamID uuid.UUID) error {
 	}
 	return nil
 }
-

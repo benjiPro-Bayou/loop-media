@@ -12,3 +12,4 @@ CREATE SCHEMA messages;
 CREATE SCHEMA helpdesk;
 CREATE SCHEMA ads;
 CREATE SCHEMA live;
+CREATE SCHEMA analytics;

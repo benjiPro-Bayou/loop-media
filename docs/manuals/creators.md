@@ -54,6 +54,19 @@ viewers. Web: **LIVE** in the menu lists everyone LIVE now. In a stream you
 can follow the host, chat (up to 200 characters, 5 messages per 10 seconds)
 and share the link. Video runs a few seconds behind the encoder.
 
+## Analytics
+
+Phone: **Profile**, then **Analytics**. Web: **Analytics** in the menu.
+Pick the last 7, 28 or 60 days to see your video views, profile views,
+likes, comments and new followers. Each one is compared with the period
+just before. You also see daily views, where your views came from, and
+your most viewed videos with their average watch time. The **LIVE** tab
+lists your streams with their peak viewers.
+
+- A view counts once per person per video every 30 minutes. Your own views,
+  likes and comments are not counted. Days are in UTC.
+- Audience age, locations and earnings are not available yet.
+
 ## Problems
 
 | What you see | What to do |

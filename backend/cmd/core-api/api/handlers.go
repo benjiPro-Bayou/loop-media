@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
+	"github.com/benjipro-bayou/loop-media/backend/internal/analytics"
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
@@ -39,6 +40,7 @@ type Services struct {
 	Helpdesk      helpdesk.Service
 	Ads           ads.Service
 	Live          live.Service
+	Analytics     analytics.Service
 }
 
 // AuditTrail reads the audit log (audit.Trail).
