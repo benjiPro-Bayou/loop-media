@@ -29,11 +29,11 @@ test("admin creates a connector and saves a draft version with Vault references 
   await expect(page.getByRole("row", { name: new RegExp(name) })).toContainText("v1 draft");
 });
 
-test("staff without the admin role cannot use the admin portal", async ({ page }) => {
-  resetOtp("staff");
+test("staff without the admin or moderator role cannot use the admin portal", async ({ page }) => {
+  resetOtp("finance");
   await page.goto("/");
-  await staffSignIn(page, "staff");
-  await expect(page.getByRole("alert")).toContainText("This portal needs the admin role.");
+  await staffSignIn(page, "finance");
+  await expect(page.getByRole("alert")).toContainText("This portal needs the admin or moderator role.");
   // The API refuses too: the portal check is for display only.
 });
 

@@ -1,10 +1,10 @@
 import { idempotencyKey, unwrap, type Schemas } from "@loop/api-client";
-import { rolesOf, useAuth } from "@loop/auth";
 import { Icon } from "@loop/ui";
-import { OpsNotice, OpsShell } from "@loop/ui/ops";
+import { OpsNotice } from "@loop/ui/ops";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./api";
 import { buildDraft, type Pair } from "./connectorForm";
+import { AdminShell } from "./Shell";
 
 // Admin · Integrations · Connectors. The design has no connectors screen,
 // so this page follows the admin portal's layout and components (sidebar,
@@ -24,7 +24,6 @@ const kindLabel = (k: Kind) => KINDS.find((x) => x.value === k)?.label ?? k;
 
 export function ConnectorsPage() {
   const api = useApi();
-  const { user, signOut } = useAuth();
   const [items, setItems] = useState<Connector[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [loading, setLoading] = useState(false);
@@ -52,16 +51,10 @@ export function ConnectorsPage() {
     void load();
   }, [load]);
 
-  const name = (user?.profile.preferred_username as string | undefined) ?? "admin";
   return (
-    <OpsShell
-      product="ADMIN"
-      productLabel="Admin · Platform"
-      nav={[{ section: "Integrations", items: [{ href: "/", icon: "cable", label: "Connectors", current: true }] }]}
+    <AdminShell
       crumb="Integrations"
       title="Connectors"
-      user={rolesOf(user).includes("admin") ? name : undefined}
-      onSignOut={() => void signOut()}
       actions={
         <button type="button" className="op-btn" data-variant="ink" onClick={() => setPanel({ kind: "new" })}>
           <Icon name="add" size={16} />
@@ -78,6 +71,7 @@ export function ConnectorsPage() {
             </h2>
             <span className="op-mono op-mu">{items.length} shown</span>
           </div>
+          <div className="ad-scroll" tabIndex={0} role="group" aria-label="Table, scrolls sideways on small screens">
           <table className="op-table">
             <thead>
               <tr>
@@ -111,6 +105,7 @@ export function ConnectorsPage() {
               ))}
             </tbody>
           </table>
+          </div>
           {!items.length && !loading ? <div className="op-empty">No connectors yet. Create one to start.</div> : null}
           {cursor ? (
             <div className="op-row" style={{ padding: 12, justifyContent: "center" }}>
@@ -138,7 +133,7 @@ export function ConnectorsPage() {
           />
         ) : null}
       </div>
-    </OpsShell>
+    </AdminShell>
   );
 }
 

@@ -38,6 +38,10 @@ var staffOnly = map[string][]string{
 	"createConnectorVersion": {authz.RoleAdmin},
 	"listReportQueue":        {authz.RoleModerator},
 	"decideReport":           {authz.RoleModerator},
+	"getModerationReport":    {authz.RoleModerator},
+	"listTargetReports":      {authz.RoleModerator},
+	"getModerationStats":     {authz.RoleModerator},
+	"listAuditEvents":        {authz.RoleAdmin},
 }
 
 var pathParam = regexp.MustCompile(`\{[a-z_]+\}`)
