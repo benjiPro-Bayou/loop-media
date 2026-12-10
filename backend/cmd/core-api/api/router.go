@@ -29,9 +29,12 @@ type RouterDeps struct {
 	// MediaBaseURL is the public base URL of the media bucket (ADR 0015).
 	MediaBaseURL string
 	Verifier     authz.Verifier
-	Idempotency  httpx.IdempotencyStore
-	RateLimiter  httpx.RateLimiter
-	CORS         httpx.CORS
+	// Standing, when set, looks up the caller's account standing; suspended
+	// and banned accounts are refused outside standingAllowed (ADR 0022).
+	Standing    authz.StandingLookup
+	Idempotency httpx.IdempotencyStore
+	RateLimiter httpx.RateLimiter
+	CORS        httpx.CORS
 	// Docs says who may read Swagger UI (/docs/) and the versioned
 	// OpenAPI file (/openapi/v1.json).
 	Docs apidocs.Policy
@@ -86,6 +89,7 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 		v1.Use(
 			httpx.JSONBodyMiddleware(httpx.DefaultMaxBodyBytes),
 			authz.Middleware(d.Verifier),
+			standing(d.Standing),
 			httpx.RateLimitMiddleware(d.RateLimiter, authz.Scope),
 			requestValidator(spec),
 			httpx.IdempotencyMiddleware(d.Idempotency, authz.Scope),
@@ -186,4 +190,22 @@ func recoverer(next http.Handler) http.Handler {
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+// standing enforces account standing when a lookup is configured.
+func standing(lookup authz.StandingLookup) func(http.Handler) http.Handler {
+	if lookup == nil {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return authz.StandingMiddleware(lookup, standingAllowed)
+}
+
+// standingAllowed is what a suspended or banned account may still do: read
+// its own account and its support tickets, and open or answer one.
+func standingAllowed(r *http.Request) bool {
+	p := strings.TrimPrefix(r.URL.Path, BasePath)
+	if r.Method == http.MethodGet && p == "/users/me" {
+		return true
+	}
+	return p == "/support/tickets" || strings.HasPrefix(p, "/support/tickets/")
 }

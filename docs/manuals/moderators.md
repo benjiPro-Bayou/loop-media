@@ -34,11 +34,30 @@ ADR 0016):
    side panel counts streams LIVE now and ended by moderators in the last
    hour, and lists the latest stops (ADR 0020).
 
-The same calls are in Swagger UI at `/docs` (`/v1/moderation/...`).
+5. **Users** finds any account by handle, name or user ID, or lists the
+   restricted, suspended or banned ones. Open an account to see its
+   counts, standing, strikes, enforcement history, videos and the reports
+   on it, and to act on it:
+   - **Restrict**: no uploads, comments, messages or LIVE; watching still
+     works. Pick a length or "Until reinstated".
+   - **Suspend**: nothing works except reading the account and contacting
+     support. Pick a length or "Until reinstated".
+   - **Ban account**: a suspension with no end.
+   - **Strike**: recorded on the account; strikes count for 90 days.
+   - **Reinstate**: lifts the restriction, suspension or ban now.
+   Every action needs a reason, takes effect within seconds and is in the
+   audit log as `account.<action>` (ADR 0022).
+6. **Content** lists every video in any state, newest first, with
+   creator, views in the last 90 days and reports. Search by video ID or
+   caption, or filter by status. **Review** plays the video; **Take down**
+   removes it with a reason, and **Restore video** puts a removed one back.
+   Both are in the audit log.
 
-`action_taken` on a video removes it for everyone except its creator.
-For users and comments, take the action in Keycloak or the database by
-runbook until suspension and comment removal APIs exist (ADR 0012).
+The same calls are in Swagger UI at `/docs` (`/v1/moderation/...`,
+`/v1/admin/users...`, `/v1/admin/videos...`).
+
+`action_taken` on a video report removes the video for everyone except its
+creator. Comment removal is not available yet.
 
 A decision is final. Sending the same decision again is harmless; sending
 a different one returns 409.

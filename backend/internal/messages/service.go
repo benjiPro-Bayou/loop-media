@@ -173,6 +173,9 @@ func toMessage(m store.MessagesMessage) Message {
 }
 
 func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message, error) {
+	if err := authz.RequireNotRestricted(ctx); err != nil {
+		return Message{}, err
+	}
 	body = strings.TrimSpace(body)
 	if n := utf8.RuneCountInString(body); n < 1 || n > MaxBodyRunes {
 		return Message{}, httpx.Validation("", httpx.FieldError{Field: "body", Message: "must be 1 to 1000 characters"})

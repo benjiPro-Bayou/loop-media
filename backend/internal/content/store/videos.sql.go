@@ -13,6 +13,89 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const adminListVideos = `-- name: AdminListVideos :many
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason FROM content.videos
+WHERE ($1::content.video_state IS NULL OR state = $1::content.video_state)
+  AND ($2::text = '' OR id::text = $2::text OR caption ILIKE '%' || $2::text || '%')
+  AND ($3::uuid IS NULL OR creator_id = $3::uuid)
+  AND ($4::timestamptz IS NULL
+       OR (created_at, id) < ($4::timestamptz, $5::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $6
+`
+
+type AdminListVideosParams struct {
+	State     NullContentVideoState
+	Q         string
+	CreatorID uuid.NullUUID
+	AfterAt   *time.Time
+	AfterID   uuid.NullUUID
+	RowLimit  int32
+}
+
+// Staff content list, newest first: any state, or one state; q matches the
+// ID exactly or the caption as a substring (case-insensitive).
+func (q *Queries) AdminListVideos(ctx context.Context, arg AdminListVideosParams) ([]ContentVideo, error) {
+	rows, err := q.db.Query(ctx, adminListVideos,
+		arg.State,
+		arg.Q,
+		arg.CreatorID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContentVideo
+	for rows.Next() {
+		var i ContentVideo
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatorID,
+			&i.State,
+			&i.Caption,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.ObjectKey,
+			&i.CreatedAt,
+			&i.UploadedAt,
+			&i.PublishedAt,
+			&i.MediaToken,
+			&i.MediaPrefix,
+			&i.DurationMs,
+			&i.Width,
+			&i.Height,
+			&i.RejectReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const countByCreator = `-- name: CountByCreator :one
+SELECT count(*) AS total, count(*) FILTER (WHERE state = 'published') AS published
+FROM content.videos WHERE creator_id = $1
+`
+
+type CountByCreatorRow struct {
+	Total     int64
+	Published int64
+}
+
+func (q *Queries) CountByCreator(ctx context.Context, creatorID uuid.UUID) (CountByCreatorRow, error) {
+	row := q.db.QueryRow(ctx, countByCreator, creatorID)
+	var i CountByCreatorRow
+	err := row.Scan(&i.Total, &i.Published)
+	return i, err
+}
+
 const getVideo = `-- name: GetVideo :one
 SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason FROM content.videos WHERE id = $1
 `
@@ -436,6 +519,37 @@ RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, 
 
 func (q *Queries) RemoveVideo(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
 	row := q.db.QueryRow(ctx, removeVideo, id)
+	var i ContentVideo
+	err := row.Scan(
+		&i.ID,
+		&i.CreatorID,
+		&i.State,
+		&i.Caption,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.ObjectKey,
+		&i.CreatedAt,
+		&i.UploadedAt,
+		&i.PublishedAt,
+		&i.MediaToken,
+		&i.MediaPrefix,
+		&i.DurationMs,
+		&i.Width,
+		&i.Height,
+		&i.RejectReason,
+	)
+	return i, err
+}
+
+const restoreVideo = `-- name: RestoreVideo :one
+UPDATE content.videos SET state = 'published', published_at = coalesce(published_at, now())
+WHERE id = $1 AND state = 'removed' AND media_prefix IS NOT NULL
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason
+`
+
+// Puts a removed video back; only one that was transcoded can play.
+func (q *Queries) RestoreVideo(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
+	row := q.db.QueryRow(ctx, restoreVideo, id)
 	var i ContentVideo
 	err := row.Scan(
 		&i.ID,

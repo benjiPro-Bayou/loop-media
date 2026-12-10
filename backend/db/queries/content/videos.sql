@@ -61,3 +61,25 @@ RETURNING *;
 UPDATE content.videos SET state = 'rejected', reject_reason = sqlc.arg(reason)
 WHERE id = sqlc.arg(id) AND state = 'uploaded'
 RETURNING *;
+
+-- name: AdminListVideos :many
+-- Staff content list, newest first: any state, or one state; q matches the
+-- ID exactly or the caption as a substring (case-insensitive).
+SELECT * FROM content.videos
+WHERE (sqlc.narg(state)::content.video_state IS NULL OR state = sqlc.narg(state)::content.video_state)
+  AND (sqlc.arg(q)::text = '' OR id::text = sqlc.arg(q)::text OR caption ILIKE '%' || sqlc.arg(q)::text || '%')
+  AND (sqlc.narg(creator_id)::uuid IS NULL OR creator_id = sqlc.narg(creator_id)::uuid)
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (created_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: RestoreVideo :one
+-- Puts a removed video back; only one that was transcoded can play.
+UPDATE content.videos SET state = 'published', published_at = coalesce(published_at, now())
+WHERE id = sqlc.arg(id) AND state = 'removed' AND media_prefix IS NOT NULL
+RETURNING *;
+
+-- name: CountByCreator :one
+SELECT count(*) AS total, count(*) FILTER (WHERE state = 'published') AS published
+FROM content.videos WHERE creator_id = sqlc.arg(creator_id);

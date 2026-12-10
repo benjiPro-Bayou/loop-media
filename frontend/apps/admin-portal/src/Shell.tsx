@@ -30,6 +30,11 @@ export function AdminShell({ crumb, title, actions, children }: { crumb: string;
       section: "Trust & Safety",
       items: [item("/", "monitoring", "Overview"), item("/reports", "flag", "Abuse reports"), item("/live", "live_tv", "LIVE monitor")],
     });
+  if (moderator)
+    nav.push({
+      section: "Manage",
+      items: [item("/users", "group", "Users"), item("/content", "video_library", "Content")],
+    });
   if (admin)
     nav.push({
       section: "Platform",
