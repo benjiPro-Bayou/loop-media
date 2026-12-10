@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { VideoFrame, creatorLabel, renderCaption } from "@/components/VideoCard";
+import { useWatchTime } from "@/lib/analytics";
 import { useApi } from "@/lib/api";
 import { config } from "@/lib/config";
 
@@ -66,6 +67,7 @@ export default function VideoPage() {
     }
   }
 
+  useWatchTime(video?.state === "published" ? video.id : undefined, "link");
   const link = `${config.publicOrigin}/v/${id}`;
   return (
     <div className="video-page">

@@ -10,6 +10,7 @@ import { Empty } from "../../components/kit";
 import { TabBar } from "../../components/TabBar";
 import { Avatar, Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
 import { OptionsSheet, ReportSheet, ShareSheet, type VideoRef } from "../../components/VideoSheets";
+import { useWatchTime } from "../../lib/analytics";
 import { useApi } from "../../lib/api";
 import { useEngagement } from "../../lib/engagement";
 import { compact, useProfile, useVideoStats } from "../../lib/videos";
@@ -36,6 +37,7 @@ export default function Feed() {
   const [optionsFor, setOptionsFor] = useState<VideoRef | null>(null);
   const [reportFor, setReportFor] = useState<VideoRef | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  useWatchTime(activeId, "feed");
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     setActiveId((viewableItems[0]?.item as Video | undefined)?.id ?? null);
   }).current;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { CaptionBlock, VideoFrame, creatorLabel } from "@/components/VideoCard";
+import { useWatchTime } from "@/lib/analytics";
 import { useApi } from "@/lib/api";
 
 // W1 Feed: one vertical video at a time, action column on the right,
@@ -57,6 +58,7 @@ export default function FeedPage() {
   }, [move]);
 
   const video = items[index];
+  useWatchTime(video?.state === "published" ? video.id : undefined, "feed");
   return (
     <AppShell>
       <div className="feed">

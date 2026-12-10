@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Header, IconButton, PreviewTag, SmallButton } from "../../../components/kit";
 import { ProfileBody } from "../../../components/Profile";
 import { Icon, Screen } from "../../../components/ui";
+import { useProfileView } from "../../../lib/analytics";
 import { useApi } from "../../../lib/api";
 import { useEngagement } from "../../../lib/engagement";
 import { openConversation } from "../../../lib/inbox";
@@ -27,6 +28,7 @@ export default function CreatorProfile() {
   const sample = !real && preview;
   const { videos, loading } = useCreatorVideos(real ? id : undefined);
   const { profile, followers: liveFollowers } = useProfile(real ? id : undefined);
+  useProfileView(real ? id : undefined);
   const name = sample ? creator.name : (profile?.display_name ?? creatorLabel(id ?? ""));
   const handle = sample ? creator.handle : (profile?.handle ?? creatorLabel(id ?? ""));
   const following = eng.has("follow", id ?? "");
