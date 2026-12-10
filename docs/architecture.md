@@ -161,6 +161,6 @@ T-011).
 | Personal | Keycloak; `users.users` | Email, password hash, OTP secret (Keycloak); handle, display name (Loop) | Loop stores no email or password; IDs elsewhere are Keycloak subjects |
 | User content | MinIO `quarantine`; `content`, `social` | Video files, captions, comments | Uploads land in quarantine; scanning not built yet |
 | Audit | `audit.events` | Actor, action, subject, amounts | Append-only, hash-chained, `loop_app` may only read and append |
-| Operational | `platform` schema, logs | Outbox, idempotency keys, JSON logs | Unhandled errors are logged with the request ID; the client gets a problem+json body without internals. There is no access-log or tracing pipeline yet |
+| Operational | `platform` schema, logs | Outbox, idempotency keys, JSON logs | Unhandled errors are logged with the request ID; the client gets a problem+json body without internals. Container logs go to Loki (Alloy in the development stack) and administrators search them in the admin portal (ADR 0025); there is no tracing pipeline yet |
 
 Retention per class is not decided yet (risk R-05, open question OQ-H1).

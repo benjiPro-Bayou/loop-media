@@ -34,3 +34,23 @@ reference.
 
 Every new connector and draft version is written to the audit log with
 your user ID.
+
+## Logs
+
+**Logs** (under Platform) searches the logs of every service for the last
+24 hours (ADR 0025). The development stack keeps 7 days; production keeps
+what the cluster's Loki keeps.
+
+1. Pick a **Time range**, a **Level** and, optionally, one or more
+   **Services**. No service ticked means all of them.
+2. **Contains** keeps lines with that text; **Leave out** drops lines with
+   it (for example `/healthz`). **Request ID** finds every line for one
+   request: the `instance` value (`req_...`) in an error response.
+3. Select **Run**. The chart shows how many lines matched over the range;
+   the table shows the newest 100. Select a message to see the whole line;
+   **Load older** goes further back.
+4. **Live tail** re-runs the search every 5 seconds until you turn it off.
+
+Only administrators can search logs, with a recent MFA sign-in. Searches
+are structured: the portal never sends a raw query to the log store.
+Logs can contain personal data, so do not copy them outside the portal.

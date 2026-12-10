@@ -73,6 +73,12 @@ func UnsupportedMediaType(detail string) *Problem {
 	return newProblem(http.StatusUnsupportedMediaType, "unsupported-media-type", "Unsupported media type", detail)
 }
 
+// Unavailable is a 503: a dependency the request needs is not configured
+// or not reachable.
+func Unavailable(slug, title, detail string) *Problem {
+	return newProblem(http.StatusServiceUnavailable, slug, title, detail)
+}
+
 // Unprocessable returns a 422 problem with a specific type slug.
 func Unprocessable(slug, title, detail string) *Problem {
 	return newProblem(http.StatusUnprocessableEntity, slug, title, detail)

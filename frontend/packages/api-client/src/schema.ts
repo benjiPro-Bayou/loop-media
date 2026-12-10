@@ -559,6 +559,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search service logs
+         * @description Container logs from the log store (Loki, ADR 0025), newest first, with the number of matching lines over the range for the chart. Filters are structured; the server builds the query, so raw LogQL is never accepted. The range is at most 24 hours (default: the last 15 minutes); a longer or reversed range is 422. 503 when the environment has no log store. Admin role and step-up MFA required.
+         */
+        get: operations["searchLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/logs/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Services with logs
+         * @description Service names seen in the last 24 hours. Admin role and step-up MFA required.
+         */
+        get: operations["listLogServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/audit": {
         parameters: {
             query?: never;
@@ -3012,6 +3052,37 @@ export interface components {
             items: components["schemas"]["BlockedDomain"][];
             next_cursor: string | null;
         };
+        LogLine: {
+            /** Format: date-time */
+            at: string;
+            service: string;
+            /** @enum {string} */
+            level: "error" | "warn" | "info" | "debug";
+            message: string;
+            /** @description Request or trace id, when the line has one; else empty. */
+            trace_id: string;
+            /** @description The whole line, up to 8 KiB. */
+            raw: string;
+        };
+        LogBucket: {
+            /** Format: date-time */
+            at: string;
+            /** Format: int64 */
+            count: number;
+        };
+        LogPage: {
+            items: components["schemas"]["LogLine"][];
+            volume: components["schemas"]["LogBucket"][];
+            /**
+             * Format: int64
+             * @description Matching lines in the whole range.
+             */
+            total: number;
+            next_cursor: string | null;
+        };
+        LogServices: {
+            items: string[];
+        };
         AppealPage: {
             items: components["schemas"]["Appeal"][];
             next_cursor: string | null;
@@ -4233,6 +4304,73 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    searchLogs: {
+        parameters: {
+            query?: {
+                /** @description Only these services (repeat the parameter). */
+                service?: string[];
+                /** @description Only lines at this level (JSON logs). */
+                level?: "error" | "warn" | "info" | "debug";
+                /** @description Only lines containing this text. */
+                contains?: string;
+                /** @description Leave out lines containing this text. */
+                excludes?: string;
+                /** @description A request id (req_...) or trace id. */
+                trace_id?: string;
+                start?: string;
+                end?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of log lines. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listLogServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The services. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LogServices"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];

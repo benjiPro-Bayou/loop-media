@@ -52,6 +52,7 @@ tags:
   - name: ads
   - name: live
   - name: analytics
+  - name: admin
 paths:
   /users/me:
     get:
@@ -1260,6 +1261,118 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /admin/logs:
+    get:
+      operationId: searchLogs
+      tags: [admin]
+      summary: Search service logs
+      description: >-
+        Container logs from the log store (Loki, ADR 0025), newest first,
+        with the number of matching lines over the range for the chart.
+        Filters are structured; the server builds the query, so raw LogQL
+        is never accepted. The range is at most 24 hours (default: the
+        last 15 minutes); a longer or reversed range is 422. 503 when the environment has no log store.
+        Admin role and step-up MFA required.
+      parameters:
+        - name: service
+          in: query
+          required: false
+          description: Only these services (repeat the parameter).
+          style: form
+          explode: true
+          schema:
+            type: array
+            maxItems: 20
+            items: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,62}$" }
+        - name: level
+          in: query
+          required: false
+          description: Only lines at this level (JSON logs).
+          schema:
+            type: string
+            enum: [error, warn, info, debug]
+        - name: contains
+          in: query
+          required: false
+          description: Only lines containing this text.
+          schema: { type: string, maxLength: 200 }
+        - name: excludes
+          in: query
+          required: false
+          description: Leave out lines containing this text.
+          schema: { type: string, maxLength: 200 }
+        - name: trace_id
+          in: query
+          required: false
+          description: A request id (req_...) or trace id.
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{6,64}$" }
+        - name: start
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - name: end
+          in: query
+          required: false
+          schema: { type: string, format: date-time }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of log lines.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - at: "2026-12-10T14:31:58.123Z"
+                        service: core-api
+                        level: error
+                        message: unhandled error
+                        trace_id: req_8d776a7d9559ceba0a162a0b
+                        raw: '{"time":"2026-12-10T14:31:58.123Z","level":"ERROR","msg":"unhandled error","request_id":"req_8d776a7d9559ceba0a162a0b"}'
+                    volume:
+                      - { at: "2026-12-10T14:31:00Z", count: 12 }
+                    total: 12
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/logs/services:
+    get:
+      operationId: listLogServices
+      tags: [admin]
+      summary: Services with logs
+      description: Service names seen in the last 24 hours. Admin role and step-up MFA required.
+      responses:
+        "200":
+          description: The services.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogServices"
+              examples:
+                services:
+                  value: { items: [core-api, gateway, media-worker] }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
   /admin/audit:
     get:
       operationId: listAuditEvents
@@ -6183,6 +6296,44 @@ components:
           type: array
           items: { $ref: "#/components/schemas/BlockedDomain" }
         next_cursor: { type: [string, "null"] }
+
+    LogLine:
+      type: object
+      required: [at, service, level, message, trace_id, raw]
+      properties:
+        at: { type: string, format: date-time }
+        service: { type: string }
+        level:
+          type: string
+          enum: [error, warn, info, debug]
+        message: { type: string }
+        trace_id: { type: string, description: "Request or trace id, when the line has one; else empty." }
+        raw: { type: string, description: "The whole line, up to 8 KiB." }
+    LogBucket:
+      type: object
+      required: [at, count]
+      properties:
+        at: { type: string, format: date-time }
+        count: { type: integer, format: int64 }
+    LogPage:
+      type: object
+      required: [items, volume, total, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LogLine" }
+        volume:
+          type: array
+          items: { $ref: "#/components/schemas/LogBucket" }
+        total: { type: integer, format: int64, description: "Matching lines in the whole range." }
+        next_cursor: { type: [string, "null"] }
+    LogServices:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { type: string }
 
     AppealPage:
       type: object

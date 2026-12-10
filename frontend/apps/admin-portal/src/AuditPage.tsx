@@ -10,7 +10,29 @@ import { AdminShell } from "./Shell";
 // start of its chain hash; `core-api audit-verify` checks the whole chain.
 type Event = Schemas["AuditEvent"];
 
-const ACTIONS = ["", "report.decided", "payout.requested", "payout.approved", "connector.created", "connector.version_created"];
+const ACTIONS = [
+  "",
+  "report.decided",
+  "video.removed",
+  "video.restored",
+  "account.restrict",
+  "account.suspend",
+  "account.ban",
+  "account.reinstate",
+  "account.strike",
+  "appeal.overturned",
+  "appeal.upheld",
+  "rule.created",
+  "rule.updated",
+  "keyword_list.created",
+  "keyword_list.updated",
+  "domain.blocked",
+  "domain.unblocked",
+  "payout.requested",
+  "payout.approved",
+  "connector.created",
+  "connector.version_created",
+];
 
 export function AuditPage() {
   const api = useApi();

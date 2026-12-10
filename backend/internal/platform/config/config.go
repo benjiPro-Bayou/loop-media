@@ -49,6 +49,9 @@ type CoreAPI struct {
 	// creating a stream is refused and the admission webhook refuses all.
 	LiveIngestURL         string // shown to encoders, e.g. rtmp://live.loop.example:1935/app
 	LivePlaybackURL       string // LL-HLS base, e.g. https://live.loop.example
+	LokiURL               string // Loki HTTP API for the admin Logs screen; empty turns it off
+	LokiCAFile            string
+	LokiTenant            string
 	LiveWebhookSecretFile string // shared with the media server's AdmissionWebhooks
 	LiveAPIURL            string // media server REST API, e.g. http://ome:8081 (moderator stop)
 	LiveAPITokenFile      string
@@ -101,6 +104,9 @@ func LoadCoreAPI() (CoreAPI, error) {
 		LiveWebhookSecretFile: os.Getenv("LOOP_LIVE_WEBHOOK_SECRET_FILE"),
 		LiveAPIURL:            os.Getenv("LOOP_LIVE_API_URL"),
 		LiveAPITokenFile:      os.Getenv("LOOP_LIVE_API_TOKEN_FILE"),
+		LokiURL:               os.Getenv("LOOP_LOKI_URL"),
+		LokiCAFile:            os.Getenv("LOOP_LOKI_CA_FILE"),
+		LokiTenant:            os.Getenv("LOOP_LOKI_TENANT"),
 	}
 	if c.RateLimit, err = strconv.Atoi(envOr("LOOP_RATE_LIMIT", "300")); err != nil || c.RateLimit < 1 {
 		errs = append(errs, "LOOP_RATE_LIMIT")

@@ -32,6 +32,7 @@ import (
 	"github.com/testcontainers/testcontainers-go/wait"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
+	"github.com/benjipro-bayou/loop-media/backend/internal/admin"
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
 	"github.com/benjipro-bayou/loop-media/backend/internal/analytics"
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
@@ -82,6 +83,8 @@ var (
 	jetStream jetstream.JetStream
 	// searchAddr is the test OpenSearch node's base URL.
 	searchAddr string
+	// loki is a fake Loki query API behind deps.Services.Logs.
+	loki = &fakeLoki{}
 )
 
 func TestMain(m *testing.M) {
@@ -215,6 +218,7 @@ func run(m *testing.M) int {
 			Notifications: notes,
 			Messages:      messages.New(pool, people, soc, filter),
 			Rules:         rules.NewAdmin(filter, stepUp),
+			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
@@ -392,4 +396,11 @@ func outboxCount(t *testing.T, subject, key, value string) int {
 // configured, no media server API (stops only refuse reconnects).
 func liveSvc(stepUp authz.StepUpPolicy) live.Service {
 	return live.New(pool, live.Config{IngestURL: "rtmp://ingest.test:1935/app", PlaybackURL: "http://live.test"}, nil, stepUp)
+}
+
+func mustLogs(l admin.Logs, err error) admin.Logs {
+	if err != nil {
+		panic(err)
+	}
+	return l
 }
