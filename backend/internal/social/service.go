@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
@@ -51,8 +52,13 @@ type Service interface {
 }
 
 // New returns the PostgreSQL-backed service.
-func New(pool *pgxpool.Pool, videos content.Service, people users.Service) Service {
-	return &service{pool: pool, q: store.New(pool), videos: videos, users: people}
+// New returns the PostgreSQL-backed service. filter screens comments
+// (ADR 0024); nil means no screening.
+func New(pool *pgxpool.Pool, videos content.Service, people users.Service, filter rules.Filter) Service {
+	if filter == nil {
+		filter = rules.None{}
+	}
+	return &service{pool: pool, q: store.New(pool), videos: videos, users: people, filter: filter}
 }
 
 type service struct {
@@ -60,6 +66,7 @@ type service struct {
 	q      *store.Queries
 	videos content.Service
 	users  users.Service
+	filter rules.Filter
 }
 
 // publishedVideo returns a video that accepts likes and saves.
@@ -97,6 +104,10 @@ func (s *service) CreateComment(ctx context.Context, videoID uuid.UUID, body str
 	if v.State != content.StatePublished {
 		return Comment{}, httpx.Conflict("comments open when the video is published")
 	}
+	verdict, err := s.filter.Screen(ctx, rules.SurfaceComment, p.UserID, body)
+	if err != nil {
+		return Comment{}, err
+	}
 	var out Comment
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		c, err := s.q.WithTx(tx).InsertComment(ctx, store.InsertCommentParams{
@@ -108,6 +119,9 @@ func (s *service) CreateComment(ctx context.Context, videoID uuid.UUID, body str
 		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectCommentCreated, Payload: map[string]any{
 			"comment_id": c.ID, "video_id": c.VideoID, "author_id": c.AuthorID, "creator_id": v.CreatorID,
 		}}); err != nil {
+			return err
+		}
+		if err := s.filter.Review(ctx, tx, verdict, p.UserID, rules.Target{Type: "comment", ID: c.ID}); err != nil {
 			return err
 		}
 		out = toComment(c)

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/content/store"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
@@ -113,10 +114,15 @@ type Config struct {
 	Bucket   string
 	MaxBytes int64 // per-environment limit, at most MaxUploadBytes
 	URLTTL   time.Duration
+	// Filter screens captions (ADR 0024); nil means no screening.
+	Filter rules.Filter
 }
 
 // New returns the PostgreSQL-backed service.
 func New(pool *pgxpool.Pool, objects storage.ObjectStore, cfg Config) Service {
+	if cfg.Filter == nil {
+		cfg.Filter = rules.None{}
+	}
 	return &service{pool: pool, q: store.New(pool), objects: objects, cfg: cfg}
 }
 
@@ -157,6 +163,12 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 		return UploadTicket{}, httpx.Unprocessable("upload-too-large", "Upload too large",
 			fmt.Sprintf("this environment accepts videos up to %d bytes", s.cfg.MaxBytes))
 	}
+	var verdict rules.Verdict
+	if strings.TrimSpace(in.Caption) != "" {
+		if verdict, err = s.cfg.Filter.Screen(ctx, rules.SurfaceCaption, p.UserID, in.Caption); err != nil {
+			return UploadTicket{}, err
+		}
+	}
 	id := uuid.New()
 	key := "videos/" + id.String() + "/original"
 	put, err := s.objects.PresignPut(ctx, s.cfg.Bucket, key, in.ContentType, in.SizeBytes, s.cfg.URLTTL)
@@ -167,6 +179,9 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 		ID: id, CreatorID: p.UserID, Caption: in.Caption, ContentType: in.ContentType,
 		SizeBytes: in.SizeBytes, ObjectKey: key,
 	}); err != nil {
+		return UploadTicket{}, err
+	}
+	if err := s.cfg.Filter.Review(ctx, s.pool, verdict, p.UserID, rules.Target{Type: "video", ID: id}); err != nil {
 		return UploadTicket{}, err
 	}
 	return UploadTicket{VideoID: id, UploadURL: put.URL, RequiredHeaders: put.RequiredHeaders, ExpiresAt: put.ExpiresAt}, nil

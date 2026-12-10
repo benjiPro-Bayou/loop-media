@@ -90,4 +90,5 @@ and banned accounts can still appeal.
 | Upload stops partway | Check the connection and upload again; the upload link lasts 15 minutes |
 | "Too many requests" | Wait a minute; each user can make 300 requests a minute |
 | Signed out unexpectedly | Sign in again |
+| "Not allowed on Loop" when posting a caption, comment or message | The text matches a Community Guidelines safety rule, often a scam phrase or a link to a blocked site; edit it and try again |
 | "Account restricted", "Account suspended" or "Account banned" | A moderator acted on your account for breaking the Community Guidelines; the message gives the reason and the end date, if any. You can appeal from **Settings**, **Account status**, and still contact support from **Settings**, **Contact support** |

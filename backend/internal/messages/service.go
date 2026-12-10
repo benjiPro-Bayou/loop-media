@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages/store"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
@@ -60,8 +61,12 @@ type Service interface {
 }
 
 // New returns the PostgreSQL-backed service.
-func New(pool *pgxpool.Pool, people users.Service, soc social.Service) Service {
-	return &service{pool: pool, q: store.New(pool), users: people, social: soc}
+// filter screens message text (ADR 0024); nil means no screening.
+func New(pool *pgxpool.Pool, people users.Service, soc social.Service, filter rules.Filter) Service {
+	if filter == nil {
+		filter = rules.None{}
+	}
+	return &service{pool: pool, q: store.New(pool), users: people, social: soc, filter: filter}
 }
 
 type service struct {
@@ -69,6 +74,7 @@ type service struct {
 	q      *store.Queries
 	users  users.Service
 	social social.Service
+	filter rules.Filter
 }
 
 func pair(a, b uuid.UUID) (uuid.UUID, uuid.UUID) {
@@ -190,6 +196,10 @@ func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message,
 	} else if blocked {
 		return Message{}, errBlocked
 	}
+	verdict, err := s.filter.Screen(ctx, rules.SurfaceMessage, p.UserID, body)
+	if err != nil {
+		return Message{}, err
+	}
 	var out Message
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -205,6 +215,11 @@ func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message,
 			return err
 		}
 		out = toMessage(m)
+		// A message is private, so a review report points at the sender's
+		// account; the reviewer sees the rule, not the conversation.
+		if err := s.filter.Review(ctx, tx, verdict, p.UserID, rules.Target{Type: "user", ID: p.UserID}); err != nil {
+			return err
+		}
 		// No message text in the event: consumers fetch it if they need it.
 		_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectMessageSent, Payload: map[string]any{
 			"message_id": m.ID, "conversation_id": id, "sender_id": p.UserID, "recipient_id": to,

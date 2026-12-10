@@ -26,7 +26,7 @@ test("Connectors fits phone, tablet and desktop", async ({ page }) => {
   }
 });
 
-test("Users, user detail and Content fit phone, tablet and desktop", async ({ page }) => {
+test("Users, user detail, Content, Rules and Appeals fit phone, tablet and desktop", async ({ page }) => {
   resetOtp("staff");
   await page.goto("/");
   await staffSignIn(page, "staff");
@@ -42,6 +42,14 @@ test("Users, user detail and Content fit phone, tablet and desktop", async ({ pa
     ["content", async () => {
       await page.getByRole("link", { name: "Content" }).click();
       await expect(page.getByRole("heading", { name: "Content" })).toBeVisible();
+    }],
+    ["rules", async () => {
+      await page.getByRole("link", { name: "Rules & filters" }).click();
+      await expect(page.getByRole("heading", { name: "Rules & filters" })).toBeVisible();
+    }],
+    ["appeals", async () => {
+      await page.getByRole("link", { name: "Appeals" }).click();
+      await expect(page.getByRole("heading", { name: "Appeals" })).toBeVisible();
     }],
   ];
   for (const [name, open] of pages) {

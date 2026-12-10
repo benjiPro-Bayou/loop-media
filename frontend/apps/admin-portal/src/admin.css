@@ -159,3 +159,22 @@ button.ad-tab[aria-selected="true"] { background: var(--op-card); }
 }
 /* Muted text on the tinted row background needs a darker grey for 4.5:1. */
 .ad-aitem .op-mu, .ad-box .op-mu { color: #57534c; }
+
+/* 05 Rules & filters */
+.ad-rtabs { margin-bottom: 4px; }
+.ad-toggle { all: unset; box-sizing: border-box; width: 36px; height: 22px; border-radius: 11px; background: var(--op-line-2); position: relative; cursor: pointer; display: inline-block; vertical-align: middle; }
+.ad-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+.ad-toggle[aria-checked="true"] { background: var(--op-ink); }
+.ad-toggle[aria-checked="true"]::after { left: 17px; background: var(--lp-accent); }
+.ad-toggle:focus-visible { outline: 2px solid var(--op-ink); outline-offset: 2px; }
+.ad-toggle:disabled { opacity: 0.5; cursor: progress; }
+.ad-terms { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ad-terms li { background: var(--op-row); border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600; }
+.ad-tester { gap: 8px; flex-wrap: nowrap; }
+.ad-tester .op-input { flex: 1; min-width: 0; }
+.ad-testres { margin: 12px 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+.ad-testicon { color: var(--op-bad); font-size: 18px; }
+.ad-fieldset { border: 0; margin: 0; padding: 0; }
+.ad-fieldset legend { padding: 0; margin-bottom: 6px; }
+.ad-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.ad-terms-input { min-height: 160px; font-family: var(--lp-font-mono); }

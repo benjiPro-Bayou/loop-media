@@ -55,7 +55,7 @@ flowchart LR
 | content | `content` | Upload tickets (presigned PUT to MinIO, type and size enforced), upload completion, publishing from media-worker results, video lookup with playback URLs |
 | feed | (reads content through its Service) | Cursor-paged feed of published videos |
 | social | `social` | Comments, follows, blocks, likes, saves, profile and video counts |
-| moderation | `moderation` | Reports from users; moderator queue and decisions (ADR 0012); account standing (restrict, suspend, ban, strikes), enforced per request (ADR 0022); appeals with second review (ADR 0023) |
+| moderation | `moderation` | Reports from users; moderator queue and decisions (ADR 0012); account standing (restrict, suspend, ban, strikes), enforced per request (ADR 0022); appeals with second review (ADR 0023); automated rules screening captions, comments and DMs (ADR 0024) |
 | notifications | `notifications` | Activity (follows, likes, comments, report outcomes), filled from JetStream (ADR 0013) |
 | messages | `messages` | One-to-one direct messages (ADR 0013) |
 | search | (none; OpenSearch indexes) | People and video search, indexed from events (ADR 0014) |

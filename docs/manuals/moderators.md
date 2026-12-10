@@ -64,9 +64,25 @@ ADR 0016):
      moderator.
    Decisions are in the audit log as `appeal.overturned` or
    `appeal.upheld` (ADR 0023).
+8. **Rules & filters** screens captions, comments and direct messages
+   before they are saved (ADR 0024):
+   - **Keyword lists** hold terms, one per line. Matching ignores case and
+     extra spaces; `*` stands for up to 40 characters.
+   - **Blocked domains** lists link domains; a domain also covers its
+     subdomains.
+   - **Automated rules** connect a keyword list, or links to blocked
+     domains, to captions, comments and/or messages, with an action:
+     **Block** refuses the text, **Send to review** posts it and adds a
+     report from "Automated rule" to Abuse reports. The switch turns a
+     rule on or off; changes take effect within 15 seconds.
+   - **Hits 24h** counts matches; **FP rate** is the share of the rule's
+     review reports (last 30 days) you decided as no violation. Tune or
+     turn off rules with a high rate.
+   - **Test a rule** runs sample text through the rules that are on,
+     without saving anything.
 
 The same calls are in Swagger UI at `/docs` (`/v1/moderation/...`,
-`/v1/admin/users...`, `/v1/admin/videos...`, `/v1/moderation/appeals...`).
+`/v1/admin/users...`, `/v1/admin/videos...`, `/v1/moderation/appeals...`, `/v1/moderation/rules...`).
 
 `action_taken` on a video report removes the video for everyone except its
 creator. Comment removal is not available yet.

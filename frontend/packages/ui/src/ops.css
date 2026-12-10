@@ -96,7 +96,8 @@ html.ops, html.ops body { background: var(--op-bg); color: var(--op-ink); font: 
 }
 @media (max-width: 640px) {
   .op-app { flex-direction: column; }
-  .op-side { width: auto; flex-direction: row; align-items: center; gap: 6px; padding: 8px 12px; overflow-x: auto; }
+  /* position: relative keeps the visually hidden nav labels inside the scroller. */
+  .op-side { width: auto; flex-direction: row; align-items: center; gap: 6px; padding: 8px 12px; overflow-x: auto; position: relative; }
   .op-side > div { display: flex; gap: 4px; }
   .op-brand { padding: 0 6px 0 0; }
   .op-switch { display: none; }
