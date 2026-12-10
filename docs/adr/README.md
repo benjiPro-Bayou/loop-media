@@ -28,6 +28,7 @@ lists the same decisions by D-number; this table links the two.
 | [0021](0021-creator-analytics.md) | Creator analytics, phase 1 | Accepted | |
 | [0022](0022-account-enforcement-and-content-admin.md) | Account enforcement, user directory and content admin | Accepted | |
 | [0023](0023-appeals.md) | Appeals and trust and safety notifications | Accepted | |
+| [0024](0024-rules-and-filters.md) | Automated rules and filters | Accepted | |
 
 ## How to add one
 

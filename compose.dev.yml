@@ -113,7 +113,9 @@ services:
       - ./infra/compose/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: postgres } }
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "loop"]
+      # -h 127.0.0.1: the init-time server listens on the socket only, so a
+      # socket check passes before the real server is up.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "loop"]
       interval: 2s
       retries: 30
     depends_on:

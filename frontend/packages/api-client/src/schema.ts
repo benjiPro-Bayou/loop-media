@@ -857,6 +857,167 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/moderation/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Automated rules
+         * @description Every automated rule (ADR 0024) with its matches in the last 24 hours and its false-positive rate: of the review reports it filed in the last 30 days that a moderator decided, the share found to be no violation (null when none were decided). Also counts keyword lists and blocked domains. Moderator role and step-up MFA required.
+         */
+        get: operations["listRules"];
+        put?: never;
+        /**
+         * Create a rule
+         * @description A keyword rule matches a keyword list (`list_id` required); a link rule matches links to blocked domains (no `list_id`, else 422). It applies to captions, comments and/or direct messages. `block` refuses matching text; `review` lets it through and files a report for moderators. Takes effect within 15 seconds. Moderator role and step-up MFA required; audited.
+         */
+        post: operations["createRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/rules/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Rule ID. */
+                rule_id: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a rule
+         * @description Replaces the rule's settings, including turning it on or off. Same rules as creating one. Moderator role and step-up MFA required; audited.
+         */
+        put: operations["updateRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/rule-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test text against the rules
+         * @description Runs the enabled rules over sample text without saving anything. Without `surface`, every rule is tried. Moderator role and step-up MFA required.
+         */
+        post: operations["testRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/keyword-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Keyword lists
+         * @description Every keyword list with its terms. Moderator role and step-up MFA required.
+         */
+        get: operations["listKeywordLists"];
+        put?: never;
+        /**
+         * Create a keyword list
+         * @description Terms match case-insensitively anywhere in the text; `*` stands for up to 40 characters. Duplicates are dropped. 409 when the code is taken. Moderator role and step-up MFA required; audited.
+         */
+        post: operations["createKeywordList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/keyword-lists/{list_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Keyword list ID. */
+                list_id: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a keyword list
+         * @description Replaces the list's name and terms. The audit log records how many terms were added and removed. Moderator role and step-up MFA required.
+         */
+        put: operations["updateKeywordList"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/blocked-domains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Blocked domains
+         * @description Domains that link rules match, newest first; a domain also covers its subdomains. `q` matches part of the domain. Moderator role and step-up MFA required.
+         */
+        get: operations["listBlockedDomains"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/blocked-domains/{domain}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A domain name such as example.com. */
+                domain: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Block a link domain
+         * @description Adds the domain (and its subdomains) to the list link rules match, or changes its reason. Safe to repeat. Moderator role and step-up MFA required; audited.
+         */
+        put: operations["blockDomain"];
+        post?: never;
+        /**
+         * Unblock a link domain
+         * @description Safe to repeat. Moderator role and step-up MFA required; audited.
+         */
+        delete: operations["unblockDomain"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -2736,6 +2897,121 @@ export interface components {
             /** Format: date-time */
             decided_at: string | null;
         };
+        /** @enum {string} */
+        RuleSurface: "caption" | "comment" | "message";
+        /**
+         * @description keyword matches a keyword list; link matches links to blocked domains.
+         * @enum {string}
+         */
+        RuleKind: "keyword" | "link";
+        /**
+         * @description block refuses the text; review lets it through and files a report.
+         * @enum {string}
+         */
+        RuleAction: "review" | "block";
+        RuleInput: {
+            name: string;
+            enabled: boolean;
+            kind: components["schemas"]["RuleKind"];
+            /**
+             * Format: uuid
+             * @description Required for a keyword rule; not allowed for a link rule.
+             */
+            list_id?: string;
+            surfaces: components["schemas"]["RuleSurface"][];
+            action: components["schemas"]["RuleAction"];
+        };
+        Rule: {
+            /** Format: uuid */
+            id: string;
+            /** @description Short id, such as RL-0007. */
+            code: string;
+            name: string;
+            enabled: boolean;
+            kind: components["schemas"]["RuleKind"];
+            /** Format: uuid */
+            list_id: string | null;
+            /** @description The keyword list's code; empty for a link rule. */
+            list_code: string;
+            surfaces: components["schemas"]["RuleSurface"][];
+            action: components["schemas"]["RuleAction"];
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int64 */
+            hits_24h: number;
+            /**
+             * Format: int64
+             * @description Review reports from this rule decided by a moderator in the last 30 days.
+             */
+            reviewed_30d: number;
+            /**
+             * Format: double
+             * @description Share of those found to be no violation, 0 to 1; null when none were decided.
+             */
+            fp_rate: number | null;
+        };
+        RuleOverview: {
+            items: components["schemas"]["Rule"][];
+            /** Format: int64 */
+            keyword_lists: number;
+            /** Format: int64 */
+            blocked_domains: number;
+        };
+        RuleTestRequest: {
+            text: string;
+            surface?: components["schemas"]["RuleSurface"];
+        };
+        RuleMatch: {
+            /** Format: uuid */
+            rule_id: string;
+            rule: string;
+            /** @description Keyword list code; empty for a link rule. */
+            list: string;
+            action: components["schemas"]["RuleAction"];
+            /** @description The text or domain that matched. */
+            evidence: string;
+        };
+        RuleTestResult: {
+            /** @enum {string} */
+            action: "allow" | "review" | "block";
+            matches: components["schemas"]["RuleMatch"][];
+        };
+        KeywordListUpdate: {
+            name: string;
+            terms: string[];
+        };
+        KeywordListInput: {
+            code: string;
+            name: string;
+            terms: string[];
+        };
+        KeywordList: {
+            /** Format: uuid */
+            id: string;
+            code: string;
+            name: string;
+            terms: string[];
+            /** Format: date-time */
+            updated_at: string;
+        };
+        KeywordListSet: {
+            items: components["schemas"]["KeywordList"][];
+        };
+        BlockDomainRequest: {
+            reason: string;
+        };
+        BlockedDomain: {
+            /** Format: uuid */
+            id: string;
+            domain: string;
+            reason: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        BlockedDomainPage: {
+            items: components["schemas"]["BlockedDomain"][];
+            next_cursor: string | null;
+        };
         AppealPage: {
             items: components["schemas"]["Appeal"][];
             next_cursor: string | null;
@@ -2981,6 +3257,10 @@ export interface components {
         AdvertiserId: string;
         /** @description Campaign ID. */
         CampaignId: string;
+        /** @description Rule ID. */
+        RuleId: string;
+        /** @description Keyword list ID. */
+        ListId: string;
         /** @description Appeal ID. */
         AppealId: string;
         /** @description LIVE stream ID. */
@@ -4412,6 +4692,312 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInput"];
+            };
+        };
+        responses: {
+            /** @description Rule created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Rule ID. */
+                rule_id: components["parameters"]["RuleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInput"];
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    testRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleTestRequest"];
+            };
+        };
+        responses: {
+            /** @description The matching rules and the resulting action. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleTestResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listKeywordLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeywordListSet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createKeywordList: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeywordListInput"];
+            };
+        };
+        responses: {
+            /** @description List created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeywordList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateKeywordList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Keyword list ID. */
+                list_id: components["parameters"]["ListId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeywordListUpdate"];
+            };
+        };
+        responses: {
+            /** @description The list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeywordList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listBlockedDomains: {
+        parameters: {
+            query?: {
+                /** @description Part of a domain name. */
+                q?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of domains. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockedDomainPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    blockDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A domain name such as example.com. */
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BlockDomainRequest"];
+            };
+        };
+        responses: {
+            /** @description The blocked domain. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockedDomain"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unblockDomain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A domain name such as example.com. */
+                domain: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not blocked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

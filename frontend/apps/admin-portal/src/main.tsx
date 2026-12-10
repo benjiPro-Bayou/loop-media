@@ -14,6 +14,7 @@ import { ContentPage } from "./ContentPage";
 import { LivePage } from "./LivePage";
 import { OverviewPage } from "./OverviewPage";
 import { ReportsPage } from "./ReportsPage";
+import { RulesPage } from "./RulesPage";
 import { useRoles } from "./Shell";
 import { UserPage } from "./UserPage";
 import { UsersPage } from "./UsersPage";
@@ -34,6 +35,7 @@ function Routes() {
     if (moderator && path === "/") return <OverviewPage />;
     if (moderator && path === "/reports") return <ReportsPage />;
     if (moderator && path === "/appeals") return <AppealsPage />;
+    if (moderator && path === "/rules") return <RulesPage />;
     if (moderator && path === "/live") return <LivePage />;
     if (moderator && caseId) return <CasePage key={caseId} id={caseId} />;
     if (moderator && path === "/users") return <UsersPage />;

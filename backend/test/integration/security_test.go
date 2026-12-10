@@ -75,6 +75,16 @@ var staffOnly = map[string][]string{
 	"getAppealStats":         {authz.RoleModerator},
 	"getAppeal":              {authz.RoleModerator},
 	"decideAppeal":           {authz.RoleModerator},
+	"listRules":              {authz.RoleModerator},
+	"createRule":             {authz.RoleModerator},
+	"updateRule":             {authz.RoleModerator},
+	"testRules":              {authz.RoleModerator},
+	"listKeywordLists":       {authz.RoleModerator},
+	"createKeywordList":      {authz.RoleModerator},
+	"updateKeywordList":      {authz.RoleModerator},
+	"listBlockedDomains":     {authz.RoleModerator},
+	"blockDomain":            {authz.RoleModerator},
+	"unblockDomain":          {authz.RoleModerator},
 }
 
 var pathParam = regexp.MustCompile(`\{[a-z_]+\}`)
@@ -168,6 +178,12 @@ func TestStaffOperationsRejectUsersWithoutTheRole(t *testing.T) {
 		"removeVideo":            map[string]any{"reason": "Spam"},
 		"restoreVideo":           map[string]any{"reason": "Appeal upheld"},
 		"decideAppeal":           map[string]any{"outcome": "uphold", "note": "Policy applies"},
+		"createRule":             map[string]any{"name": "x", "enabled": false, "kind": "link", "surfaces": []string{"comment"}, "action": "block"},
+		"updateRule":             map[string]any{"name": "x", "enabled": false, "kind": "link", "surfaces": []string{"comment"}, "action": "block"},
+		"testRules":              map[string]any{"text": "hello"},
+		"createKeywordList":      map[string]any{"code": "KW-X", "name": "x", "terms": []string{}},
+		"updateKeywordList":      map[string]any{"name": "x", "terms": []string{}},
+		"blockDomain":            map[string]any{"reason": "Spam"},
 	}
 	checked := 0
 	for _, op := range allOperations(t) {

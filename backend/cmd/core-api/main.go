@@ -35,6 +35,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
@@ -170,14 +171,15 @@ func run() error {
 	metrics := telemetry.New()
 	go metrics.Watch(ctx, healthChecks(pool)...)
 
-	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL})
+	filter := rules.NewEngine(pool, rules.TTL)
+	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL, Filter: filter})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
 	streams, liveSecret, err := liveService(pool, cfg, stepUp)
 	if err != nil {
 		return err
 	}
 	people := users.New(pool)
-	soc := social.New(pool, videos, people)
+	soc := social.New(pool, videos, people, filter)
 	notes := notifications.New(pool)
 	searchCfg := search.ClientConfig{URL: cfg.SearchURL, User: cfg.SearchUser, CAFile: cfg.SearchCAFile}
 	if cfg.SearchUser != "" {
@@ -210,7 +212,7 @@ func run() error {
 			slog.Error("analytics consumer stopped", "err", err)
 		}
 	}()
-	go purgeAnalytics(ctx, stats)
+	go purgeAnalytics(ctx, stats, filter)
 	go func() {
 		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool)); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
@@ -226,7 +228,8 @@ func run() error {
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
-			Messages:      messages.New(pool, people, soc),
+			Messages:      messages.New(pool, people, soc, filter),
+			Rules:         rules.NewAdmin(filter, stepUp),
 			Search:        finder,
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),
@@ -289,7 +292,7 @@ func run() error {
 }
 
 // purgeAnalytics deletes raw views past their retention once an hour.
-func purgeAnalytics(ctx context.Context, stats analytics.Service) {
+func purgeAnalytics(ctx context.Context, stats analytics.Service, filter *rules.Engine) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -297,6 +300,11 @@ func purgeAnalytics(ctx context.Context, stats analytics.Service) {
 			slog.Error("analytics purge failed", "err", err)
 		} else if n > 0 {
 			slog.Info("analytics views purged", "rows", n)
+		}
+		if n, err := filter.Purge(ctx); err != nil {
+			slog.Error("rule hits purge failed", "err", err)
+		} else if n > 0 {
+			slog.Info("rule hits purged", "rows", n)
 		}
 		select {
 		case <-ctx.Done():
