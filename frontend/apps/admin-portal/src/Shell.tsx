@@ -38,7 +38,7 @@ export function AdminShell({ crumb, title, actions, children }: { crumb: string;
   if (admin)
     nav.push({
       section: "Platform",
-      items: [item("/audit", "history", "Audit trail"), item("/connectors", "cable", "Connectors")],
+      items: [item("/audit", "history", "Audit trail"), item("/logs", "receipt_long", "Logs"), item("/connectors", "cable", "Connectors")],
     });
   const name = (user?.profile.preferred_username as string | undefined) ?? "staff";
   return (

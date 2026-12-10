@@ -25,6 +25,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
+	"github.com/benjipro-bayou/loop-media/backend/internal/admin"
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
 	"github.com/benjipro-bayou/loop-media/backend/internal/analytics"
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
@@ -219,6 +220,10 @@ func run() error {
 		}
 	}()
 	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
+	logs, err := admin.NewLogs(admin.LokiConfig{URL: cfg.LokiURL, CAFile: cfg.LokiCAFile, Tenant: cfg.LokiTenant}, stepUp)
+	if err != nil {
+		return err
+	}
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
@@ -230,6 +235,7 @@ func run() error {
 			Notifications: notes,
 			Messages:      messages.New(pool, people, soc, filter),
 			Rules:         rules.NewAdmin(filter, stepUp),
+			Logs:          logs,
 			Search:        finder,
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),

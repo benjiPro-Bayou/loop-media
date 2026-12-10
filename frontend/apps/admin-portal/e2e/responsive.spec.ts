@@ -26,6 +26,22 @@ test("Connectors fits phone, tablet and desktop", async ({ page }) => {
   }
 });
 
+test("Logs fits phone, tablet and desktop", async ({ page }) => {
+  resetOtp("admin");
+  await page.goto("/");
+  await staffSignIn(page, "admin");
+  await page.getByRole("link", { name: "Logs" }).click();
+  await expect(page.getByRole("heading", { name: "Logs" })).toBeVisible();
+  for (const s of sizes) {
+    await page.setViewportSize({ width: s.width, height: s.height });
+    await page.waitForLoadState("networkidle");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `logs scrolls sideways at ${s.name} width`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `test-results/responsive/admin-logs-${s.name}.png`, fullPage: true });
+    await expectAccessible(page, `admin-logs-${s.name}`);
+  }
+});
+
 test("Users, user detail, Content, Rules and Appeals fit phone, tablet and desktop", async ({ page }) => {
   resetOtp("staff");
   await page.goto("/");

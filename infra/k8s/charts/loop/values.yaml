@@ -51,6 +51,11 @@ platform:
   livePlaybackURL: https://live.loop.example.internal       # LL-HLS through the ingress; an origin (no path), it goes in the clients' CSP
   liveAPIURL: http://ovenmediaengine.media.svc:8081         # REST API, used to stop streams
   liveNamespace: media                                      # OvenMediaEngine calls core-api's admission webhook from here
+  # Admin Logs screen (ADR 0025): the cluster's Loki read API in the
+  # monitoring namespace (Alloy DaemonSet ships pod logs with a "service"
+  # label). Leave empty to turn the screen off.
+  lokiURL: http://loki-gateway.monitoring.svc
+  lokiTenant: ""
   namespaces: [data, storage, identity, messaging, vault, monitoring, media]
   ingressNamespace: ingress-nginx
   monitoringNamespace: monitoring
