@@ -1,0 +1,592 @@
+// Package live owns LIVE streams (ADR 0020): a creator creates a stream and
+// gets a one-time stream key for an encoder; the media server
+// (OvenMediaEngine) asks Admit whether a key may publish, which takes the
+// stream live; viewers watch LL-HLS, send heartbeats and chat; moderators
+// can stop a stream. Authorization is checked here.
+package live
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
+	"github.com/benjipro-bayou/loop-media/backend/internal/live/store"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+)
+
+// Stream statuses.
+const (
+	StatusCreated = "created" // waiting for the encoder
+	StatusLive    = "live"
+	StatusEnded   = "ended"   // by the creator or the encoder disconnecting
+	StatusStopped = "stopped" // by a moderator
+)
+
+const (
+	// ViewerWindow: a viewer counts while their last heartbeat is this recent.
+	ViewerWindow = 30 * time.Second
+	// Chat limits: at most ChatBurst messages per ChatWindow per viewer.
+	ChatBurst  = 5
+	ChatWindow = 10 * time.Second
+	keyPrefix  = "lk_"
+)
+
+// Stream is a LIVE stream as clients see it.
+type Stream struct {
+	ID          uuid.UUID
+	CreatorID   uuid.UUID
+	Title       string
+	Topic       string
+	Status      string
+	CreatedAt   time.Time
+	StartedAt   *time.Time
+	EndedAt     *time.Time
+	StopReason  string
+	Viewers     int64
+	PeakViewers int64
+	// HLSURL is the LL-HLS playlist while the stream is live.
+	HLSURL string
+}
+
+// Setup is a new stream with what the encoder needs. The key is shown once.
+type Setup struct {
+	Stream    Stream
+	IngestURL string
+	StreamKey string
+}
+
+// ChatMessage is one LIVE chat line.
+type ChatMessage struct {
+	ID        uuid.UUID
+	StreamID  uuid.UUID
+	AuthorID  uuid.UUID
+	Body      string
+	CreatedAt time.Time
+}
+
+// ChatPage is chat after a cursor, oldest first. Next is the cursor to poll
+// with; it is never empty once a message has been seen.
+type ChatPage struct {
+	Items []ChatMessage
+	Next  *string
+}
+
+// Admission is the media server's question: may this connection publish?
+type Admission struct {
+	Direction string // incoming (publish) or outgoing (play)
+	Status    string // opening or closing
+	URL       string // as the encoder connected, ending in the stream key
+}
+
+// Verdict is the answer. NewURL renames the published stream to its ID, so
+// the key never appears in playback URLs.
+type Verdict struct {
+	Allowed bool
+	NewURL  string
+	Reason  string
+}
+
+// Disconnector drops a publisher at the media server (moderator stop).
+type Disconnector interface {
+	Disconnect(ctx context.Context, streamID uuid.UUID) error
+}
+
+// Config is where encoders publish and viewers play.
+type Config struct {
+	IngestURL   string // e.g. rtmp://live.loop.example:1935/app
+	PlaybackURL string // e.g. https://live.loop.example; + /app/<id>/llhls.m3u8
+	App         string // media server application name, default "app"
+}
+
+// Service is the live module's public interface.
+type Service interface {
+	// Create makes a stream for the caller. An unused earlier key is retired.
+	Create(ctx context.Context, title, topic string) (Setup, error)
+	Live(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Stream], error)
+	Mine(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Stream], error)
+	Get(ctx context.Context, id uuid.UUID) (Stream, error)
+	// End is the creator ending their own stream.
+	End(ctx context.Context, id uuid.UUID) (Stream, error)
+	// Watch records the caller as watching (heartbeat) and returns the stream.
+	Watch(ctx context.Context, id uuid.UUID) (Stream, error)
+	Chat(ctx context.Context, id uuid.UUID, after *httpx.Cursor, limit int) (ChatPage, error)
+	Say(ctx context.Context, id uuid.UUID, body string) (ChatMessage, error)
+	// Stop is a moderator ending a stream (role moderator, recent MFA; audited).
+	Stop(ctx context.Context, id uuid.UUID, reason string) (Stream, error)
+	// Admit answers the media server's admission webhook. No caller identity:
+	// the webhook is authenticated by its signature (see webhook.go).
+	Admit(ctx context.Context, a Admission) (Verdict, error)
+}
+
+// New returns the PostgreSQL-backed service. ingest may be nil (no media
+// server API configured): a stop then only refuses reconnects.
+func New(pool *pgxpool.Pool, cfg Config, ingest Disconnector, stepUp authz.StepUpPolicy) Service {
+	if cfg.App == "" {
+		cfg.App = "app"
+	}
+	return &service{pool: pool, q: store.New(pool), cfg: cfg, ingest: ingest, stepUp: stepUp}
+}
+
+type service struct {
+	pool   *pgxpool.Pool
+	q      *store.Queries
+	cfg    Config
+	ingest Disconnector
+	stepUp authz.StepUpPolicy
+}
+
+func hashKey(key string) []byte { h := sha256.Sum256([]byte(key)); return h[:] }
+
+func newKey() (string, error) {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return keyPrefix + base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func (s *service) out(r store.LiveStream, viewers int64) Stream {
+	st := Stream{ID: r.ID, CreatorID: r.CreatorID, Title: r.Title, Topic: r.Topic, Status: r.Status, CreatedAt: r.CreatedAt,
+		StartedAt: r.StartedAt, EndedAt: r.EndedAt, StopReason: r.StopReason, PeakViewers: int64(r.PeakViewers)}
+	if r.Status == StatusLive {
+		st.Viewers = viewers
+		if s.cfg.PlaybackURL != "" {
+			st.HLSURL = strings.TrimRight(s.cfg.PlaybackURL, "/") + "/" + s.cfg.App + "/" + r.ID.String() + "/llhls.m3u8"
+		}
+	}
+	return st
+}
+
+func (s *service) withViewers(ctx context.Context, rows []store.LiveStream) ([]Stream, error) {
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		if r.Status == StatusLive {
+			ids = append(ids, r.ID)
+		}
+	}
+	counts := map[uuid.UUID]int64{}
+	if len(ids) > 0 {
+		cs, err := s.q.CountViewers(ctx, store.CountViewersParams{StreamIds: ids, Since: time.Now().Add(-ViewerWindow)})
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range cs {
+			counts[c.StreamID] = c.N
+		}
+	}
+	out := make([]Stream, len(rows))
+	for i, r := range rows {
+		out[i] = s.out(r, counts[r.ID])
+	}
+	return out, nil
+}
+
+func (s *service) one(ctx context.Context, r store.LiveStream) (Stream, error) {
+	xs, err := s.withViewers(ctx, []store.LiveStream{r})
+	if err != nil {
+		return Stream{}, err
+	}
+	return xs[0], nil
+}
+
+func trimmed(v string, field string, min, max int) (string, *httpx.FieldError) {
+	v = strings.TrimSpace(v)
+	if n := utf8.RuneCountInString(v); n < min || n > max {
+		return v, &httpx.FieldError{Field: field, Message: "must be " + strconv.Itoa(min) + " to " + strconv.Itoa(max) + " characters"}
+	}
+	return v, nil
+}
+
+
+func (s *service) Create(ctx context.Context, title, topic string) (Setup, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return Setup{}, err
+	}
+	var fields []httpx.FieldError
+	title, fe := trimmed(title, "title", 1, 100)
+	if fe != nil {
+		fields = append(fields, *fe)
+	}
+	topic, fe = trimmed(topic, "topic", 0, 30)
+	if fe != nil {
+		fields = append(fields, *fe)
+	}
+	if len(fields) > 0 {
+		return Setup{}, httpx.Validation("", fields...)
+	}
+	if s.cfg.IngestURL == "" {
+		return Setup{}, httpx.Unprocessable("live-unavailable", "LIVE is not available", "this server has no LIVE media server configured")
+	}
+	key, err := newKey()
+	if err != nil {
+		return Setup{}, err
+	}
+	var out store.LiveStream
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		open, err := q.OpenStreamByCreatorForUpdate(ctx, p.UserID)
+		switch {
+		case err == nil && open.Status == StatusLive:
+			return httpx.Conflict("you are already LIVE; end that stream first")
+		case err == nil: // an unused key: retire it
+			if _, err := q.EndStream(ctx, store.EndStreamParams{ID: open.ID, Status: StatusEnded}); err != nil {
+				return err
+			}
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+		out, err = q.InsertStream(ctx, store.InsertStreamParams{ID: uuid.New(), CreatorID: p.UserID, Title: title, Topic: topic, KeyHash: hashKey(key)})
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.Code == "23505" { // a concurrent create won
+			return httpx.Conflict("another stream was created at the same time")
+		}
+		return err
+	})
+	if err != nil {
+		return Setup{}, err
+	}
+	return Setup{Stream: s.out(out, 0), IngestURL: strings.TrimRight(s.cfg.IngestURL, "/"), StreamKey: key}, nil
+}
+
+func (s *service) page(ctx context.Context, rows []store.LiveStream, limit int, key func(Stream) httpx.Cursor) (httpx.Page[Stream], error) {
+	xs, err := s.withViewers(ctx, rows)
+	if err != nil {
+		return httpx.Page[Stream]{}, err
+	}
+	return httpx.BuildPage(xs, limit, key), nil
+}
+
+func (s *service) Live(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Stream], error) {
+	if _, err := authz.FromContext(ctx); err != nil {
+		return httpx.Page[Stream]{}, err
+	}
+	arg := store.ListLiveStreamsParams{RowLimit: httpx.RowLimit(limit)}
+	if after != nil {
+		arg.AfterAt, arg.AfterID = &after.At, uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.ListLiveStreams(ctx, arg)
+	if err != nil {
+		return httpx.Page[Stream]{}, err
+	}
+	return s.page(ctx, rows, limit, func(x Stream) httpx.Cursor { return httpx.Cursor{At: *x.StartedAt, ID: x.ID} })
+}
+
+func (s *service) Mine(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Stream], error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return httpx.Page[Stream]{}, err
+	}
+	arg := store.ListCreatorStreamsParams{CreatorID: p.UserID, RowLimit: httpx.RowLimit(limit)}
+	if after != nil {
+		arg.AfterAt, arg.AfterID = &after.At, uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.ListCreatorStreams(ctx, arg)
+	if err != nil {
+		return httpx.Page[Stream]{}, err
+	}
+	return s.page(ctx, rows, limit, func(x Stream) httpx.Cursor { return httpx.Cursor{At: x.CreatedAt, ID: x.ID} })
+}
+
+// visible loads a stream the caller may see: anyone signed in sees a
+// stream once it has started; before that only its creator does.
+func (s *service) visible(ctx context.Context, id uuid.UUID) (authz.Principal, store.LiveStream, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return p, store.LiveStream{}, err
+	}
+	r, err := s.q.GetStream(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && r.StartedAt == nil && r.CreatorID != p.UserID) {
+		return p, r, httpx.NotFound("")
+	}
+	return p, r, err
+}
+
+func (s *service) Get(ctx context.Context, id uuid.UUID) (Stream, error) {
+	_, r, err := s.visible(ctx, id)
+	if err != nil {
+		return Stream{}, err
+	}
+	return s.one(ctx, r)
+}
+
+func (s *service) End(ctx context.Context, id uuid.UUID) (Stream, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return Stream{}, err
+	}
+	var out store.LiveStream
+	wasLive := false
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		r, err := q.GetStreamForUpdate(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && r.CreatorID != p.UserID) {
+			return httpx.NotFound("")
+		}
+		if err != nil {
+			return err
+		}
+		if r.Status == StatusEnded || r.Status == StatusStopped {
+			out = r // already over
+			return nil
+		}
+		wasLive = r.Status == StatusLive
+		if out, err = q.EndStream(ctx, store.EndStreamParams{ID: id, Status: StatusEnded}); err != nil {
+			return err
+		}
+		return ended(ctx, tx, out)
+	})
+	if err != nil {
+		return Stream{}, err
+	}
+	if wasLive && s.ingest != nil {
+		_ = s.ingest.Disconnect(ctx, id) // best effort: a reconnect is refused anyway
+	}
+	return s.one(ctx, out)
+}
+
+func ended(ctx context.Context, tx pgx.Tx, r store.LiveStream) error {
+	if r.StartedAt == nil {
+		return nil // never went live: nothing to announce
+	}
+	_, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectLiveEnded, Payload: map[string]any{
+		"stream_id": r.ID, "creator_id": r.CreatorID, "status": r.Status}})
+	return err
+}
+
+func (s *service) liveStream(ctx context.Context, id uuid.UUID) (authz.Principal, store.LiveStream, error) {
+	p, r, err := s.visible(ctx, id)
+	if err != nil {
+		return p, r, err
+	}
+	if r.Status != StatusLive {
+		return p, r, httpx.Unprocessable("stream-not-live", "Stream is not LIVE", "this stream is not LIVE right now")
+	}
+	return p, r, nil
+}
+
+func (s *service) Watch(ctx context.Context, id uuid.UUID) (Stream, error) {
+	p, r, err := s.visible(ctx, id)
+	if err != nil {
+		return Stream{}, err
+	}
+	if r.Status == StatusLive {
+		if err := s.q.TouchViewer(ctx, store.TouchViewerParams{StreamID: id, UserID: p.UserID}); err != nil {
+			return Stream{}, err
+		}
+	}
+	st, err := s.one(ctx, r)
+	if err != nil {
+		return Stream{}, err
+	}
+	if st.Viewers > st.PeakViewers {
+		if err := s.q.RaisePeak(ctx, store.RaisePeakParams{ID: id, N: int32(min(st.Viewers, 1<<31-1))}); err != nil { // #nosec G115 -- clamped
+			return Stream{}, err
+		}
+		st.PeakViewers = st.Viewers
+	}
+	return st, nil
+}
+
+func (s *service) Chat(ctx context.Context, id uuid.UUID, after *httpx.Cursor, limit int) (ChatPage, error) {
+	if _, _, err := s.visible(ctx, id); err != nil {
+		return ChatPage{}, err
+	}
+	arg := store.ListChatParams{StreamID: id, RowLimit: int32(limit)} // #nosec G115 -- PageSize caps limit at 100
+	if after != nil {
+		arg.AfterAt, arg.AfterID = &after.At, uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.ListChat(ctx, arg)
+	if err != nil {
+		return ChatPage{}, err
+	}
+	out := ChatPage{Items: make([]ChatMessage, len(rows))}
+	for i, r := range rows {
+		out.Items[i] = ChatMessage{ID: r.ID, StreamID: r.StreamID, AuthorID: r.AuthorID, Body: r.Body, CreatedAt: r.CreatedAt}
+	}
+	switch {
+	case len(rows) > 0:
+		last := rows[len(rows)-1]
+		c := httpx.EncodeCursor(httpx.Cursor{At: last.CreatedAt, ID: last.ID})
+		out.Next = &c
+	case after != nil:
+		c := httpx.EncodeCursor(*after)
+		out.Next = &c
+	}
+	return out, nil
+}
+
+func (s *service) Say(ctx context.Context, id uuid.UUID, body string) (ChatMessage, error) {
+	body, fe := trimmed(body, "body", 1, 200)
+	if fe != nil {
+		return ChatMessage{}, httpx.Validation("", *fe)
+	}
+	p, _, err := s.liveStream(ctx, id)
+	if err != nil {
+		return ChatMessage{}, err
+	}
+	n, err := s.q.CountRecentChat(ctx, store.CountRecentChatParams{StreamID: id, AuthorID: p.UserID, Since: time.Now().Add(-ChatWindow)})
+	if err != nil {
+		return ChatMessage{}, err
+	}
+	if n >= ChatBurst {
+		return ChatMessage{}, httpx.Unprocessable("chat-too-fast", "Slow down", "you can send 5 messages every 10 seconds")
+	}
+	m, err := s.q.InsertChat(ctx, store.InsertChatParams{ID: uuid.New(), StreamID: id, AuthorID: p.UserID, Body: body})
+	if err != nil {
+		return ChatMessage{}, err
+	}
+	return ChatMessage{ID: m.ID, StreamID: m.StreamID, AuthorID: m.AuthorID, Body: m.Body, CreatedAt: m.CreatedAt}, nil
+}
+
+func (s *service) Stop(ctx context.Context, id uuid.UUID, reason string) (Stream, error) {
+	p, err := authz.RequireRole(ctx, authz.RoleModerator)
+	if err != nil {
+		return Stream{}, err
+	}
+	if err := s.stepUp.Check(p); err != nil {
+		return Stream{}, err
+	}
+	reason, fe := trimmed(reason, "reason", 1, 500)
+	if fe != nil {
+		return Stream{}, httpx.Validation("", *fe)
+	}
+	var out store.LiveStream
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		r, err := q.GetStreamForUpdate(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return httpx.NotFound("")
+		}
+		if err != nil {
+			return err
+		}
+		if r.Status == StatusStopped {
+			out = r // same decision again
+			return nil
+		}
+		if r.Status != StatusLive {
+			return httpx.Conflict("only a LIVE stream can be stopped")
+		}
+		if out, err = q.EndStream(ctx, store.EndStreamParams{ID: id, Status: StatusStopped, StoppedBy: uuid.NullUUID{UUID: p.UserID, Valid: true},
+			StopReason: reason}); err != nil {
+			return err
+		}
+		if err := audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: "live.stopped", SubjectType: "live_stream", SubjectID: id,
+			Details: map[string]any{"creator_id": r.CreatorID.String(), "reason": reason}}); err != nil {
+			return err
+		}
+		return ended(ctx, tx, out)
+	})
+	if err != nil {
+		return Stream{}, err
+	}
+	if s.ingest != nil {
+		_ = s.ingest.Disconnect(ctx, id) // reconnects are refused regardless
+	}
+	return s.one(ctx, out)
+}
+
+// streamName is the last path segment of a media server URL.
+func streamName(raw string) (*url.URL, string, bool) {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return nil, "", false
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return nil, "", false
+	}
+	return u, parts[1], true
+}
+
+func (s *service) Admit(ctx context.Context, a Admission) (Verdict, error) {
+	if a.Direction != "incoming" {
+		// Playback is public for LIVE streams (ADR 0020, OQ-V2); only
+		// publishing is checked.
+		return Verdict{Allowed: true}, nil
+	}
+	u, name, ok := streamName(a.URL)
+	if !ok {
+		return Verdict{Reason: "malformed url"}, nil
+	}
+	if a.Status == "closing" {
+		return Verdict{Allowed: true}, s.closed(ctx, name)
+	}
+	if !strings.HasPrefix(name, keyPrefix) {
+		return Verdict{Reason: "unknown stream key"}, nil
+	}
+	var v Verdict
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		r, err := q.GetStreamByKeyForUpdate(ctx, hashKey(name))
+		if errors.Is(err, pgx.ErrNoRows) {
+			v.Reason = "unknown stream key"
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if r.Status != StatusCreated && r.Status != StatusLive {
+			v.Reason = "stream " + r.Status
+			return nil
+		}
+		first := r.StartedAt == nil
+		if r, err = q.StartStream(ctx, r.ID); err != nil {
+			return err
+		}
+		if first {
+			if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectLiveStarted, Payload: map[string]any{
+				"stream_id": r.ID, "creator_id": r.CreatorID, "title": r.Title}}); err != nil {
+				return err
+			}
+		}
+		nu := *u
+		nu.Path = "/" + strings.Split(strings.Trim(u.Path, "/"), "/")[0] + "/" + r.ID.String()
+		nu.RawQuery = ""
+		v = Verdict{Allowed: true, NewURL: nu.String()}
+		return nil
+	})
+	return v, err
+}
+
+// closed ends a LIVE stream whose encoder disconnected. The closing URL may
+// carry the key or, after renaming, the stream ID.
+func (s *service) closed(ctx context.Context, name string) error {
+	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		var r store.LiveStream
+		var err error
+		if id, perr := uuid.Parse(name); perr == nil {
+			r, err = q.GetStreamForUpdate(ctx, id)
+		} else {
+			r, err = q.GetStreamByKeyForUpdate(ctx, hashKey(name))
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil || r.Status != StatusLive {
+			return err
+		}
+		if r, err = q.EndStream(ctx, store.EndStreamParams{ID: r.ID, Status: StatusEnded}); err != nil {
+			return err
+		}
+		return ended(ctx, tx, r)
+	})
+}

@@ -11,3 +11,4 @@ CREATE SCHEMA notifications;
 CREATE SCHEMA messages;
 CREATE SCHEMA helpdesk;
 CREATE SCHEMA ads;
+CREATE SCHEMA live;

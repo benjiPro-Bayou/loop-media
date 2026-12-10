@@ -10,6 +10,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
@@ -37,6 +38,7 @@ type Services struct {
 	Audit         AuditTrail
 	Helpdesk      helpdesk.Service
 	Ads           ads.Service
+	Live          live.Service
 }
 
 // AuditTrail reads the audit log (audit.Trail).

@@ -50,6 +50,7 @@ tags:
   - name: helpdesk
   - name: ledger
   - name: ads
+  - name: live
 paths:
   /users/me:
     get:
@@ -2694,6 +2695,348 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /live/streams:
+    get:
+      operationId: listLiveStreams
+      tags: [live]
+      summary: Streams that are LIVE now
+      description: Most recently started first, with current viewer counts and playback URLs.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of LIVE streams.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStreamPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createLiveStream
+      tags: [live]
+      summary: Set up a LIVE stream
+      description: >-
+        Returns the ingest URL and a stream key for the caller's encoder (for
+        example OBS). The key is shown only here; the stream goes LIVE when
+        the encoder connects with it. Creating again retires an unused key.
+        409 while the caller is already LIVE; 422 when this server has no LIVE
+        media server.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveStreamRequest"
+            examples:
+              stream:
+                value:
+                  title: Building a walnut side table
+                  topic: DIY
+      responses:
+        "201":
+          description: The stream and how to publish to it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStreamSetup"
+              examples:
+                setup:
+                  value:
+                    stream:
+                      id: 4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e1f
+                      creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                      title: Building a walnut side table
+                      topic: DIY
+                      status: created
+                      created_at: "2026-12-10T09:00:00Z"
+                      started_at: null
+                      ended_at: null
+                      stop_reason: ""
+                      viewers: 0
+                      peak_viewers: 0
+                    ingest_url: rtmp://live.loop.example:1935/app
+                    stream_key: lk_Q2hhbmdlTWVQbGVhc2VUaGlzSXNBbkV4YW1wbGU
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /live/streams/mine:
+    get:
+      operationId: listMyLiveStreams
+      tags: [live]
+      summary: The caller's own streams
+      description: Newest first, including ended ones.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of streams.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStreamPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /live/streams/{stream_id}:
+    parameters:
+      - $ref: "#/components/parameters/StreamId"
+    get:
+      operationId: getLiveStream
+      tags: [live]
+      summary: One stream
+      description: Anyone signed in can see a stream once it has started; before that only its creator.
+      responses:
+        "200":
+          description: The stream.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStream"
+              examples:
+                stream:
+                  $ref: "#/components/examples/LiveStream"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /live/streams/{stream_id}/end:
+    parameters:
+      - $ref: "#/components/parameters/StreamId"
+    post:
+      operationId: endLiveStream
+      x-loop-idempotency: natural
+      tags: [live]
+      summary: End your stream
+      description: The creator ends their own stream; the encoder is disconnected. Safe to repeat.
+      responses:
+        "200":
+          description: The ended stream.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStream"
+              examples:
+                stream:
+                  $ref: "#/components/examples/LiveStream"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /live/streams/{stream_id}/watch:
+    parameters:
+      - $ref: "#/components/parameters/StreamId"
+    post:
+      operationId: watchLiveStream
+      x-loop-idempotency: natural
+      tags: [live]
+      summary: Viewer heartbeat
+      description: Players call this every 15 seconds while watching; a viewer counts for 30 seconds after their last call.
+      responses:
+        "200":
+          description: The stream with its current viewer count.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStream"
+              examples:
+                stream:
+                  $ref: "#/components/examples/LiveStream"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /live/streams/{stream_id}/chat:
+    parameters:
+      - $ref: "#/components/parameters/StreamId"
+    get:
+      operationId: listLiveChat
+      tags: [live]
+      summary: LIVE chat
+      description: >-
+        Without a cursor, the latest messages; with one, messages after it,
+        oldest first. Poll with `next_cursor`, which stays set once a message
+        has been seen.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Chat messages, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveChatPage"
+              examples:
+                chat:
+                  value:
+                    items:
+                      - id: 6a8c0e2a-4c6e-4a8c-8e0a-2c4e6a8c0e2a
+                        stream_id: 4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e1f
+                        author_id: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+                        body: what wood is that?
+                        created_at: "2026-12-10T09:05:00Z"
+                    next_cursor: MjAyNi0xMi0xMFQwOTowNTowMFo
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: sendLiveChat
+      tags: [live]
+      summary: Say something in the chat
+      description: Only while the stream is LIVE (422 otherwise). At most 5 messages every 10 seconds per viewer (422).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveChatRequest"
+            examples:
+              message:
+                value:
+                  body: what wood is that?
+      responses:
+        "201":
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveChatMessage"
+              examples:
+                message:
+                  value:
+                    id: 6a8c0e2a-4c6e-4a8c-8e0a-2c4e6a8c0e2a
+                    stream_id: 4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e1f
+                    author_id: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+                    body: what wood is that?
+                    created_at: "2026-12-10T09:05:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/live/{stream_id}/stop:
+    parameters:
+      - $ref: "#/components/parameters/StreamId"
+    post:
+      operationId: stopLiveStream
+      tags: [moderation]
+      summary: Stop a LIVE stream
+      description: >-
+        Ends the stream, disconnects the encoder and refuses reconnects with
+        its key. Recorded in the audit log. Moderator role and step-up MFA
+        required. 409 unless the stream is LIVE; safe to repeat.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveStopRequest"
+            examples:
+              stop:
+                value:
+                  reason: Dangerous activity
+      responses:
+        "200":
+          description: The stopped stream.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStream"
+              examples:
+                stream:
+                  $ref: "#/components/examples/LiveStream"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2801,6 +3144,15 @@ components:
       in: path
       required: true
       description: Campaign ID.
+      schema:
+        type: string
+        format: uuid
+
+    StreamId:
+      name: stream_id
+      in: path
+      required: true
+      description: LIVE stream ID.
       schema:
         type: string
         format: uuid
@@ -4059,6 +4411,123 @@ components:
           type: integer
           format: int64
 
+    LiveStreamStatus:
+      description: created waits for the encoder; ended by the creator or a disconnect; stopped by a moderator.
+      type: string
+      enum: [created, live, ended, stopped]
+
+    LiveStream:
+      type: object
+      required: [id, creator_id, title, topic, status, created_at, started_at, ended_at, stop_reason, viewers, peak_viewers]
+      properties:
+        id: { type: string, format: uuid }
+        creator_id: { type: string, format: uuid }
+        title: { type: string }
+        topic: { type: string }
+        status: { $ref: "#/components/schemas/LiveStreamStatus" }
+        created_at: { type: string, format: date-time }
+        started_at: { type: [string, "null"], format: date-time }
+        ended_at: { type: [string, "null"], format: date-time }
+        stop_reason:
+          description: Why a moderator stopped it.
+          type: string
+        viewers:
+          description: Watching now (heartbeat in the last 30 seconds).
+          type: integer
+          format: int64
+        peak_viewers: { type: integer, format: int64 }
+        playback:
+          description: Present while LIVE.
+          $ref: "#/components/schemas/LivePlayback"
+
+    LivePlayback:
+      type: object
+      required: [hls_url]
+      properties:
+        hls_url:
+          description: Low-latency HLS playlist.
+          type: string
+
+    LiveStreamPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveStream"
+        next_cursor:
+          type: [string, "null"]
+
+    LiveStreamRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+        topic:
+          type: string
+          maxLength: 30
+
+    LiveStreamSetup:
+      type: object
+      required: [stream, ingest_url, stream_key]
+      properties:
+        stream: { $ref: "#/components/schemas/LiveStream" }
+        ingest_url:
+          description: RTMP server URL for the encoder.
+          type: string
+        stream_key:
+          description: Secret; shown once. Anyone with it can broadcast as you.
+          type: string
+
+    LiveChatMessage:
+      type: object
+      required: [id, stream_id, author_id, body, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        stream_id: { type: string, format: uuid }
+        author_id: { type: string, format: uuid }
+        body: { type: string }
+        created_at: { type: string, format: date-time }
+
+    LiveChatPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveChatMessage"
+        next_cursor:
+          type: [string, "null"]
+
+    LiveChatRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 200
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+
+    LiveStopRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+
   examples:
     PublishedVideo:
       value:
@@ -4141,6 +4610,22 @@ components:
         review_note: ""
         reviewed_at: null
         created_at: "2026-12-09T10:00:00Z"
+
+    LiveStream:
+      value:
+        id: 4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e1f
+        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        title: Building a walnut side table
+        topic: DIY
+        status: live
+        created_at: "2026-12-10T09:00:00Z"
+        started_at: "2026-12-10T09:01:00Z"
+        ended_at: null
+        stop_reason: ""
+        viewers: 214
+        peak_viewers: 260
+        playback:
+          hls_url: https://live.loop.example/app/4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e1f/llhls.m3u8
 
   responses:
     BadRequest:
