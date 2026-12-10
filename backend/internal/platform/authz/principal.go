@@ -22,6 +22,8 @@ const (
 	RoleStaff = "staff"
 	// RoleModerator reviews user reports and takes content down.
 	RoleModerator = "moderator"
+	// RoleSupport answers customer support tickets in the help desk.
+	RoleSupport = "support"
 )
 
 // Principal is the authenticated caller.

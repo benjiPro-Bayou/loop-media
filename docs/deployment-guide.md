@@ -12,7 +12,7 @@ Compose, what every setting means, and what is missing for Kubernetes.
 - 4 CPU, 10 GB RAM, 15 GB disk. OpenSearch wants 1 GB and ClamAV about 1.5 GB; media-worker uses up to 6 GB of memory-backed scratch space while transcoding a large upload.
 - Outbound access to Docker Hub, gcr.io and the Go module proxy for the
   first build (MinIO, mc and oauth2-proxy are compiled from pinned source).
-- Ports 3000 to 3002, 8080 and 9000 free on 127.0.0.1.
+- Ports 3000 to 3003, 8080 and 9000 free on 127.0.0.1.
 
 ### Start
 
@@ -35,7 +35,7 @@ migrate, Keycloak setup, core-api, oauth2-proxy, gateway and the web apps.
 | `docker compose -f compose.dev.yml ps` | Every long-running service `healthy`; one-shot jobs exited 0 |
 | `curl -s localhost:8080/healthz` | 200 |
 | http://localhost:3000 | Web client; sign in as `creator` |
-| http://localhost:3001, :3002 | Admin and finance portals; OTP enrolment at first staff sign-in |
+| http://localhost:3001, :3002, :3003 | Admin, finance and help desk portals; OTP enrolment at first staff sign-in |
 | `docker compose -f compose.dev.yml exec core-api /core-api audit-verify` | `audit chain intact` |
 | `docker compose -f compose.dev.yml exec core-api /core-api search-reindex` | `search-reindex queued` with counts (rebuilds search after a restore) |
 
@@ -62,6 +62,7 @@ docker build --target migrate  -t loop/migrate:dev  backend
 docker build --build-context backend=backend --target web-client    -t loop/web-client:dev    frontend
 docker build --build-context backend=backend --target admin-portal  -t loop/admin-portal:dev  frontend
 docker build --build-context backend=backend --target finance-portal -t loop/finance-portal:dev frontend
+docker build --build-context backend=backend --target helpdesk-portal -t loop/helpdesk-portal:dev frontend
 ```
 
 Behind a TLS-inspecting proxy, add `--secret id=extra_ca,src=<ca-bundle>`
@@ -69,8 +70,8 @@ Behind a TLS-inspecting proxy, add `--secret id=extra_ca,src=<ca-bundle>`
 Dockerfiles trust that CA during the build only.
 
 Signed images from CI: `ghcr.io/benjipro-bayou/loop-media/<name>:<commit>`
-for core-api, migrate, minio, mc, oauth2-proxy, web-client, admin-portal and
-finance-portal (private packages; see the security guide to verify).
+for core-api, migrate, minio, mc, oauth2-proxy, web-client, admin-portal,
+finance-portal and helpdesk-portal (private packages; see the security guide to verify).
 
 ## 2. Settings
 
@@ -102,7 +103,7 @@ Vault agent renders.
 | `LOOP_CORS_ORIGINS` | | | Comma-separated allowed origins |
 | `LOOP_STEPUP_ACR`, `LOOP_STEPUP_MAX_AGE` | | `mfa`, `5m` | MFA level and age required for payouts |
 
-### Admin and finance portals (static server)
+### Admin, finance and help desk portals (static server)
 
 `LOOP_API_BASE_URL`, `LOOP_OIDC_AUTHORITY`, `LOOP_OIDC_CLIENT_ID`,
 `LOOP_CONNECT_SRC` (extra CSP `connect-src` origins), `LOOP_LISTEN`
@@ -126,7 +127,7 @@ development stack (`frontend/apps/web-client/lib/config.ts`). At run time,
   secrets rendered by the Vault agent injector from the paths in
   `values.yaml` (`vault.*`); a pre-install/pre-upgrade Job runs the
   migrations with its own Vault role.
-- web client and admin and finance portals; the portals take their API and
+- web client and admin, finance and help desk portals; the portals take their API and
   sign-in URLs at run time, the web client at image build
   (`NEXT_PUBLIC_*` build arguments; open question OQ-I3).
 - NGINX ingress per host with TLS, a default-deny NetworkPolicy and only

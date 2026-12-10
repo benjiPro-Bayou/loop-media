@@ -52,7 +52,7 @@ html.ops, html.ops body { background: var(--op-bg); color: var(--op-ink); font: 
 .op-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .op-btn:focus-visible, .op-input:focus-visible, .op-ni:focus-visible { outline: 2px solid var(--op-ink); outline-offset: 2px; }
 .op-pill { height: 22px; padding: 0 8px; border-radius: 11px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; background: var(--op-row); color: #5c5850; }
-.op-pill[data-tone="ok"] { background: var(--op-ok-bg); color: var(--op-ok); }
+.op-pill[data-tone="ok"] { background: var(--op-ok-bg); color: oklch(0.45 0.13 140); }
 .op-pill[data-tone="warn"] { background: var(--op-warn-bg); color: var(--op-warn); }
 .op-table { width: 100%; border-collapse: collapse; }
 .op-table th { font-size: 11px; font-weight: 600; color: var(--op-muted); text-transform: uppercase; letter-spacing: 0.04em; background: var(--op-head); text-align: left; height: 38px; padding: 0 16px; }

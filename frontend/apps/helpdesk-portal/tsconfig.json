@@ -1,0 +1,17 @@
+{
+  "extends": "@loop/config/tsconfig.base.json",
+  "compilerOptions": {
+    "types": [
+      "vite/client"
+    ]
+  },
+  "include": [
+    "src",
+    "vite.config.ts"
+  ],
+  "exclude": [
+    "e2e",
+    "playwright.config.ts",
+    "dist"
+  ]
+}

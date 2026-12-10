@@ -56,7 +56,10 @@ export function setup() {
 }
 
 export function reads(data) {
-  const i = (__VU + __ITER) % data.tokens.length;
+  // Not creator (tokens[0]): the ZAP scan that runs just before signs in as
+  // creator and can leave little of that user's per-minute budget, which
+  // turned reads into 429s. Four users at 15 r/s is 225 a minute each.
+  const i = 1 + ((__VU + __ITER) % (data.tokens.length - 1));
   const h = { headers: { Authorization: `Bearer ${data.tokens[i]}` } };
   const id = data.ids[__ITER % data.ids.length];
   const n = (__VU * 7 + __ITER) % 3;

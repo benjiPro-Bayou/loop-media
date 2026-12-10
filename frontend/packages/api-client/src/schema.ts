@@ -584,7 +584,7 @@ export interface paths {
         };
         /**
          * The caller's activity
-         * @description New followers, likes and comments on the caller's videos, and outcomes of the caller's reports, newest first. Filled from events, so an item can appear a moment after the action.
+         * @description New followers, likes and comments on the caller's videos, outcomes of the caller's reports and uploads, and support replies, newest first. Filled from events, so an item can appear a moment after the action.
          */
         get: operations["listNotifications"];
         put?: never;
@@ -743,6 +743,209 @@ export interface paths {
         get: operations["searchVideos"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's support tickets
+         * @description Newest first.
+         */
+        get: operations["listMySupportTickets"];
+        put?: never;
+        /**
+         * Contact support
+         * @description Opens a ticket for the caller with a first message. Safety tickets start at high priority, the rest at normal. A customer can have at most 10 unsolved tickets (422).
+         */
+        post: operations["openSupportTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/tickets/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket ID. */
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One of the caller's tickets
+         * @description With the conversation, oldest first. Agents' internal notes are never shown. Another user's ticket is 404.
+         */
+        get: operations["getSupportTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/support/tickets/{ticket_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket ID. */
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply on the caller's ticket
+         * @description Adds the caller's message. A waiting or solved ticket goes back to open. A conversation holds at most 200 messages (422).
+         */
+        post: operations["addSupportMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/helpdesk/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ticket queue
+         * @description One queue view, soonest first-response due time first. `mine` is new and open tickets assigned to the caller, `unassigned` is new and open tickets nobody has taken, `pending` waits on the customer. Support role and step-up MFA required.
+         */
+        get: operations["listHelpdeskQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/helpdesk/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Queue tab counts
+         * @description Tickets in each queue view, and new or open tickets past their first-response target. Support role and step-up MFA required.
+         */
+        get: operations["getHelpdeskStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/helpdesk/macros": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Canned replies
+         * @description Every macro, by title. Support role and step-up MFA required.
+         */
+        get: operations["listHelpdeskMacros"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/helpdesk/requesters/{user_id}/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The customer's user ID. */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * A customer's tickets
+         * @description Newest first, for the customer panel. Support role and step-up MFA required.
+         */
+        get: operations["listRequesterTickets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/helpdesk/tickets/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket ID. */
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A ticket with its whole conversation
+         * @description Includes internal notes. Support role and step-up MFA required.
+         */
+        get: operations["getHelpdeskTicket"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Assign, prioritise or change status
+         * @description `assign` takes the ticket (`me`) or hands it back (`nobody`). Escalating is `priority: urgent`. Before the first answer, the due time follows the priority. Recorded in the audit log. Safe to repeat. Support role and step-up MFA required.
+         */
+        patch: operations["updateHelpdeskTicket"];
+        trace?: never;
+    };
+    "/helpdesk/tickets/{ticket_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket ID. */
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer the customer or add an internal note
+         * @description A public reply sets the status (default pending), records the first response time and emits `ticket.replied` through the outbox, which notifies the customer. An internal note is only seen by agents and leaves the status alone. Either one assigns an unassigned ticket to the caller. Support role and step-up MFA required.
+         */
+        post: operations["replyHelpdeskTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -914,7 +1117,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected";
+        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -930,7 +1133,12 @@ export interface components {
             comment_id: string | null;
             /** Format: uuid */
             report_id: string | null;
-            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); otherwise empty. */
+            /**
+             * Format: uuid
+             * @description The support ticket, for support_reply.
+             */
+            ticket_id: string | null;
+            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); for support_reply, the ticket status; otherwise empty. */
             status: string;
             read: boolean;
             /** Format: date-time */
@@ -1149,6 +1357,144 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        /** @enum {string} */
+        TicketCategory: "account" | "payments" | "content" | "safety" | "other";
+        /**
+         * @description new (nobody answered yet), open, pending (waiting on the customer) or solved.
+         * @enum {string}
+         */
+        TicketStatus: "new" | "open" | "pending" | "solved";
+        /**
+         * @description Where the customer wrote from.
+         * @enum {string}
+         */
+        TicketChannel: "app" | "web";
+        /** @enum {string} */
+        TicketPriority: "low" | "normal" | "high" | "urgent";
+        OpenTicketRequest: {
+            subject: string;
+            category: components["schemas"]["TicketCategory"];
+            channel: components["schemas"]["TicketChannel"];
+            body: string;
+        };
+        TicketMessageRequest: {
+            body: string;
+        };
+        /** @description A ticket as its customer sees it. */
+        SupportTicket: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Short number to quote to support.
+             */
+            number: number;
+            subject: string;
+            category: components["schemas"]["TicketCategory"];
+            channel: components["schemas"]["TicketChannel"];
+            status: components["schemas"]["TicketStatus"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A message as the customer sees it. Agents are shown as Loop Support. */
+        SupportMessage: {
+            /** Format: uuid */
+            id: string;
+            from_agent: boolean;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SupportTicketDetail: components["schemas"]["SupportTicket"] & {
+            /** @description Oldest first. */
+            messages: components["schemas"]["SupportMessage"][];
+        };
+        SupportTicketPage: {
+            items: components["schemas"]["SupportTicket"][];
+            next_cursor: string | null;
+        };
+        /** @description A ticket as agents see it. */
+        HelpdeskTicket: components["schemas"]["SupportTicket"] & {
+            /** Format: uuid */
+            requester_id: string;
+            priority: components["schemas"]["TicketPriority"];
+            /** Format: uuid */
+            assignee_id: string | null;
+            /** Format: date-time */
+            first_response_at: string | null;
+            /** Format: date-time */
+            solved_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the next agent answer is due.
+             */
+            sla_due_at: string;
+        };
+        HelpdeskMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            author_id: string;
+            from_agent: boolean;
+            /** @description An agent-only note. */
+            internal: boolean;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        HelpdeskTicketDetail: components["schemas"]["HelpdeskTicket"] & {
+            /** @description Oldest first, internal notes included. */
+            messages: components["schemas"]["HelpdeskMessage"][];
+        };
+        HelpdeskTicketPage: {
+            items: components["schemas"]["HelpdeskTicket"][];
+            next_cursor: string | null;
+        };
+        HelpdeskTicketChange: {
+            /**
+             * @description me takes the ticket, nobody hands it back.
+             * @enum {string}
+             */
+            assign?: "me" | "nobody";
+            priority?: components["schemas"]["TicketPriority"];
+            /** @enum {string} */
+            status?: "open" | "pending" | "solved";
+        };
+        HelpdeskReply: {
+            body: string;
+            /** @default false */
+            internal: boolean;
+            /**
+             * @description Status after a public reply. Ignored for internal notes.
+             * @default pending
+             * @enum {string}
+             */
+            status: "open" | "pending" | "solved";
+        };
+        HelpdeskStats: {
+            /** Format: int64 */
+            mine: number;
+            /** Format: int64 */
+            unassigned: number;
+            /** Format: int64 */
+            pending: number;
+            /**
+             * Format: int64
+             * @description New or open tickets past their first-response target.
+             */
+            breaching_sla: number;
+        };
+        HelpdeskMacro: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            body: string;
+        };
+        HelpdeskMacroList: {
+            items: components["schemas"]["HelpdeskMacro"][];
+        };
     };
     responses: {
         /** @description The request is malformed or fails validation. */
@@ -1328,6 +1674,8 @@ export interface components {
         Limit: number;
         /** @description What to search for, 1 to 100 characters. */
         SearchQuery: string;
+        /** @description Ticket ID. */
+        TicketId: string;
         /** @description Conversation ID. */
         ConversationId: string;
         /** @description User ID. */
@@ -2600,6 +2948,354 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listMySupportTickets: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of tickets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    openSupportTicket: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenTicketRequest"];
+            };
+        };
+        responses: {
+            /** @description Ticket opened. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSupportTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket ID. */
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    addSupportMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Ticket ID. */
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description The ticket with the new message. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportTicketDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listHelpdeskQueue: {
+        parameters: {
+            query?: {
+                /** @description Which tickets to list. */
+                view?: "mine" | "unassigned" | "pending" | "solved";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of tickets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpdeskTicketPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getHelpdeskStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpdeskStats"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listHelpdeskMacros: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The macros. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpdeskMacroList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listRequesterTickets: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description The customer's user ID. */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of tickets. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpdeskTicketPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getHelpdeskTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket ID. */
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpdeskTicketDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateHelpdeskTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket ID. */
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HelpdeskTicketChange"];
+            };
+        };
+        responses: {
+            /** @description The ticket. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpdeskTicketDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    replyHelpdeskTicket: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Ticket ID. */
+                ticket_id: components["parameters"]["TicketId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HelpdeskReply"];
+            };
+        };
+        responses: {
+            /** @description The ticket with the new message. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpdeskTicketDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

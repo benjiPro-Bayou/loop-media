@@ -12,7 +12,7 @@ import (
 
 func notificationOut(n notifications.Notification) Notification {
 	return Notification{Id: n.ID, Kind: NotificationKind(n.Kind), ActorId: n.ActorID, VideoId: n.VideoID, CommentId: n.CommentID,
-		ReportId: n.ReportID, Status: n.Status, Read: n.Read, CreatedAt: n.CreatedAt}
+		ReportId: n.ReportID, TicketId: n.TicketID, Status: n.Status, Read: n.Read, CreatedAt: n.CreatedAt}
 }
 
 func (h *Handlers) ListNotifications(ctx context.Context, req ListNotificationsRequestObject) (ListNotificationsResponseObject, error) {

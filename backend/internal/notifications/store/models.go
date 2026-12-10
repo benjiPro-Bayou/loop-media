@@ -21,4 +21,5 @@ type NotificationsNotification struct {
 	Status    string
 	CreatedAt time.Time
 	ReadAt    *time.Time
+	TicketID  uuid.NullUUID
 }

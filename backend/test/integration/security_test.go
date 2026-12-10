@@ -42,6 +42,13 @@ var staffOnly = map[string][]string{
 	"listTargetReports":      {authz.RoleModerator},
 	"getModerationStats":     {authz.RoleModerator},
 	"listAuditEvents":        {authz.RoleAdmin},
+	"listHelpdeskQueue":      {authz.RoleSupport},
+	"getHelpdeskStats":       {authz.RoleSupport},
+	"listHelpdeskMacros":     {authz.RoleSupport},
+	"listRequesterTickets":   {authz.RoleSupport},
+	"getHelpdeskTicket":      {authz.RoleSupport},
+	"updateHelpdeskTicket":   {authz.RoleSupport},
+	"replyHelpdeskTicket":    {authz.RoleSupport},
 }
 
 var pathParam = regexp.MustCompile(`\{[a-z_]+\}`)
@@ -115,12 +122,15 @@ func TestStaffOperationsRejectUsersWithoutTheRole(t *testing.T) {
 		authz.RoleFinance:   newUser(t, withRoles(authz.RoleAdmin), withMFA(time.Minute)),
 		authz.RoleAdmin:     newUser(t, withRoles(authz.RoleFinance), withMFA(time.Minute)),
 		authz.RoleModerator: newUser(t, withRoles(authz.RoleAdmin), withMFA(time.Minute)),
+		authz.RoleSupport:   newUser(t, withRoles(authz.RoleModerator), withMFA(time.Minute)),
 	}
 	bodies := map[string]any{
 		"requestPayout":          payoutBody(uuid.New(), 100),
 		"createConnector":        map[string]any{"name": "x", "kind": "bank"},
 		"createConnectorVersion": map[string]any{"base_url": "https://b.example", "settings": map[string]any{}, "secret_refs": map[string]any{}},
 		"decideReport":           map[string]any{"status": "no_violation"},
+		"updateHelpdeskTicket":   map[string]any{"priority": "urgent"},
+		"replyHelpdeskTicket":    map[string]any{"body": "Hello"},
 	}
 	checked := 0
 	for _, op := range allOperations(t) {

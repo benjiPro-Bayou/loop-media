@@ -1,7 +1,7 @@
 -- name: InsertNotification :exec
-INSERT INTO notifications.notifications (id, user_id, kind, actor_id, video_id, comment_id, report_id, status, created_at)
+INSERT INTO notifications.notifications (id, user_id, kind, actor_id, video_id, comment_id, report_id, ticket_id, status, created_at)
 VALUES (sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(kind), sqlc.narg(actor_id), sqlc.narg(video_id),
-        sqlc.narg(comment_id), sqlc.narg(report_id), sqlc.arg(status), sqlc.arg(created_at))
+        sqlc.narg(comment_id), sqlc.narg(report_id), sqlc.narg(ticket_id), sqlc.arg(status), sqlc.arg(created_at))
 ON CONFLICT (id) DO NOTHING;
 
 -- name: ListNotifications :many

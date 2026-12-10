@@ -21,7 +21,7 @@ Decisions are in [docs/adr](docs/adr/README.md).
 | `backend/db/migrations/<schema>/` | goose migrations, one folder and schema per module |
 | `backend/db/queries/<schema>/` | sqlc queries, one folder per module |
 | `backend/test/` | Architecture, integration (testcontainers) and load tests |
-| `frontend/apps/` | Web client (Next.js), mobile app (Expo), admin and finance portals (Vite); helpdesk and business portals to come |
+| `frontend/apps/` | Web client (Next.js), mobile app (Expo), admin, finance and help desk portals (Vite); business portal to come |
 | `frontend/packages/` | Generated API client, sign-in, design tokens and components, shared config |
 | `compose.dev.yml` | The whole development stack, started with one command |
 | `infra/compose/` | Configuration the stack mounts: Vault, Keycloak realm, gateway, init jobs, smoke test |
@@ -60,8 +60,9 @@ bash infra/compose/seed.sh             # optional sample data (creators, videos,
 | URL | What |
 | --- | --- |
 | http://localhost:3000 | Web client: feed, video page with comments, upload (sign in as `creator`) |
-| http://localhost:3001 | Admin portal: connectors (`admin`, OTP required) |
+| http://localhost:3001 | Admin portal: Trust & Safety review (`staff`, a moderator), audit trail and connectors (`admin`); OTP required |
 | http://localhost:3002 | Finance portal: payouts with maker-checker (`finance` requests, `finance-approver` approves; OTP required) |
+| http://localhost:3003 | Help desk portal: support tickets (`staff`, who has the `support` role; OTP required). Customers write from the app's Settings > Contact support |
 | http://localhost:8080/v1/ | core-api (bearer token required) |
 | http://localhost:8080/docs/ | Swagger UI: sign in as a staff user, MFA (OTP) required |
 | http://localhost:8080/auth/ | Keycloak, realm `loop` |
@@ -104,6 +105,7 @@ npm run typecheck && npm test
 npm run dev -w @loop/web-client           # :3000, against the running stack
 npm run dev -w @loop/admin-portal         # :3001
 npm run dev -w @loop/finance-portal       # :3002
+npm run dev -w @loop/helpdesk-portal      # :3003
 npm run web -w @loop/mobile-client        # Expo for web on :8081 (npm start for a phone)
 ```
 
