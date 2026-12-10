@@ -1,8 +1,14 @@
 import { loadPortalConfig, PortalAuth } from "@loop/auth/portal";
 import "@loop/ui/styles.css";
 import "@loop/ui/ops.css";
+import "./finance.css";
+import { navigate, useLocation } from "@loop/ui/ops";
+import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiProvider } from "./api";
+import { JournalPage } from "./JournalPage";
+import { OverviewPage } from "./OverviewPage";
+import { PayeesPage } from "./PayeesPage";
 import { PayoutsPage } from "./PayoutsPage";
 
 const config = await loadPortalConfig({
@@ -11,11 +17,21 @@ const config = await loadPortalConfig({
   oidcClientId: "finance-portal",
 });
 
+function Routes() {
+  const { path } = useLocation();
+  const page =
+    path === "/" ? <OverviewPage /> : path === "/payouts" ? <PayoutsPage /> : path === "/payees" ? <PayeesPage /> : path === "/journal" ? <JournalPage /> : null;
+  useEffect(() => {
+    if (!page) navigate("/");
+  }, [page]);
+  return page;
+}
+
 // No StrictMode: the OIDC code callback must be handled exactly once.
 createRoot(document.getElementById("root")!).render(
   <PortalAuth config={config} role="finance">
     <ApiProvider baseUrl={config.apiBaseUrl}>
-      <PayoutsPage />
+      <Routes />
     </ApiProvider>
   </PortalAuth>,
 );

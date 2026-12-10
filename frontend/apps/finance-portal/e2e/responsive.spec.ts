@@ -15,6 +15,8 @@ test("Creator payouts fits phone, tablet and desktop", async ({ page }) => {
   resetOtp("finance");
   await page.goto("/");
   await staffSignIn(page, "finance");
+  await expect(page.getByRole("heading", { name: "Treasury overview" })).toBeVisible();
+  await page.getByRole("link", { name: "Payouts", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Creator payouts" })).toBeVisible();
   for (const s of sizes) {
     await page.setViewportSize({ width: s.width, height: s.height });

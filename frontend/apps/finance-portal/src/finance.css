@@ -1,0 +1,16 @@
+/* Finance portal additions to the ops theme. */
+.fi-kpis4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fi-amt { font-size: 20px; overflow-wrap: anywhere; }
+.fi-scroll { overflow-x: auto; }
+.fi-scroll:focus-visible { outline: 2px solid var(--op-ink); outline-offset: -2px; }
+.op-grid > * { min-width: 0; }
+.fi-id { font-size: 11px; }
+.fi-filter { align-items: flex-end; flex-wrap: wrap; }
+.fi-filter .op-field { min-width: 320px; }
+.op-table tr.fi-first td { border-top-color: var(--op-line-2); }
+.op-table td[data-credit] { color: var(--op-muted); }
+@media (max-width: 1100px) { .fi-kpis4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .fi-kpis4 { grid-template-columns: minmax(0, 1fr); }
+  .fi-filter .op-field { min-width: 0; width: 100%; }
+}

@@ -1,4 +1,4 @@
-# Finance portal: payouts
+# Finance portal: overview, payouts, payees and journal
 
 http://localhost:3002 on the development stack. For users with the
 `finance` role.
@@ -13,9 +13,23 @@ Money actions need a recent code. If you signed in with your code more
 than 5 minutes ago, a request or approval is refused with a message about
 the authenticator app: sign out, sign in again with a new code, and retry.
 
+## Pages
+
+- **Overview**: per currency, what Loop owes payees, payouts in transit,
+  payouts waiting for approval and payouts approved in the last 30 days.
+- **Payouts**: the latest payouts and every payout waiting for a checker;
+  request and approve here.
+- **Payees**: each payee's available balance, payouts waiting for approval
+  and last payout. Search by the payee's user ID.
+- **Ledger journal**: every ledger entry, newest first, with its postings
+  (debit +, credit −). Entries always balance and can never be changed.
+
+Bank balances, settlement runs, reconciliation against bank statements,
+disputes, coins and tax are not built yet (ADR 0018).
+
 ## Request a payout
 
-1. Under **Request a payout**, enter the **Payee** (the creator's user ID),
+1. Open **Payouts**. Under **Request a payout**, enter the **Payee** (the creator's user ID),
    the **Amount** and currency, and a **Reference** (up to 140 characters,
    for example "Weekly creator payout").
 2. Select **Request**.
