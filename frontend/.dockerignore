@@ -6,4 +6,3 @@
 **/playwright-report
 **/*.tsbuildinfo
 apps/mobile-client
-apps/business-portal

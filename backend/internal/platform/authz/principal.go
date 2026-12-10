@@ -24,6 +24,9 @@ const (
 	RoleModerator = "moderator"
 	// RoleSupport answers customer support tickets in the help desk.
 	RoleSupport = "support"
+	// RoleAds runs ads operations: advertiser verification and campaign
+	// review in the business portal.
+	RoleAds = "ads"
 )
 
 // Principal is the authenticated caller.

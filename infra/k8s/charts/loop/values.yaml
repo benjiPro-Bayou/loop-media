@@ -9,6 +9,7 @@ hosts:
   admin: admin.loop.example.internal
   finance: finance.loop.example.internal
   helpdesk: support.loop.example.internal
+  business: ads.loop.example.internal
   uploads: media.loop.example.internal # MinIO: presigned uploads, and published video files under /<mediaBucket>/videos/
 
 ingress:
@@ -28,6 +29,7 @@ images:
   adminPortal: { name: admin-portal, digest: "" }
   financePortal: { name: finance-portal, digest: "" }
   helpdeskPortal: { name: helpdesk-portal, digest: "" }
+  businessPortal: { name: business-portal, digest: "" }
   tag: "" # CI pushes each image tagged with the commit SHA; set a digest or the SHA
 
 # Where platform services live, for configuration and NetworkPolicy egress.

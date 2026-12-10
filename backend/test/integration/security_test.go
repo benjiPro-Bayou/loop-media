@@ -53,6 +53,15 @@ var staffOnly = map[string][]string{
 	"getHelpdeskTicket":      {authz.RoleSupport},
 	"updateHelpdeskTicket":   {authz.RoleSupport},
 	"replyHelpdeskTicket":    {authz.RoleSupport},
+	"listAdvertisers":        {authz.RoleAds},
+	"createAdvertiser":       {authz.RoleAds},
+	"getAdvertiser":          {authz.RoleAds},
+	"decideAdvertiserKyb":    {authz.RoleAds},
+	"listCampaigns":          {authz.RoleAds},
+	"createCampaign":         {authz.RoleAds},
+	"getCampaign":            {authz.RoleAds},
+	"reviewCampaign":         {authz.RoleAds},
+	"getAdsStats":            {authz.RoleAds},
 }
 
 var pathParam = regexp.MustCompile(`\{[a-z_]+\}`)
@@ -127,6 +136,7 @@ func TestStaffOperationsRejectUsersWithoutTheRole(t *testing.T) {
 		authz.RoleAdmin:     newUser(t, withRoles(authz.RoleFinance), withMFA(time.Minute)),
 		authz.RoleModerator: newUser(t, withRoles(authz.RoleAdmin), withMFA(time.Minute)),
 		authz.RoleSupport:   newUser(t, withRoles(authz.RoleModerator), withMFA(time.Minute)),
+		authz.RoleAds:       newUser(t, withRoles(authz.RoleSupport), withMFA(time.Minute)),
 	}
 	bodies := map[string]any{
 		"requestPayout":          payoutBody(uuid.New(), 100),
@@ -135,6 +145,10 @@ func TestStaffOperationsRejectUsersWithoutTheRole(t *testing.T) {
 		"decideReport":           map[string]any{"status": "no_violation"},
 		"updateHelpdeskTicket":   map[string]any{"priority": "urgent"},
 		"replyHelpdeskTicket":    map[string]any{"body": "Hello"},
+		"createAdvertiser":       map[string]any{"name": "Acme", "category": "food", "country": "US", "account_id": uuid.NewString()},
+		"decideAdvertiserKyb":    map[string]any{"status": "verified"},
+		"createCampaign":         campaignBody(uuid.New(), uuid.New()),
+		"reviewCampaign":         map[string]any{"decision": "approve"},
 	}
 	checked := 0
 	for _, op := range allOperations(t) {

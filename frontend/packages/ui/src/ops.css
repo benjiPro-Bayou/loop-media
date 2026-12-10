@@ -68,7 +68,7 @@ html.ops, html.ops body { background: var(--op-bg); color: var(--op-ink); font: 
 .op-kpi[data-variant="ink"] { background: var(--op-ink); color: #f4f2ee; border-color: var(--op-ink); }
 .op-kpi[data-variant="ink"] .kl { color: #a8a49b; }
 .op-notice { border-radius: 10px; padding: 10px 12px; font-size: 13px; background: #fff4f2; color: var(--op-bad); border: 1px solid #f3d6d0; }
-.op-notice[data-tone="ok"] { background: var(--op-ok-bg); color: var(--op-ok); border-color: transparent; }
+.op-notice[data-tone="ok"] { background: var(--op-ok-bg); color: oklch(0.45 0.13 140); border-color: transparent; }
 .op-av { border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; color: var(--op-ink); width: 28px; height: 28px; font-size: 10px; }
 .op-empty { padding: 28px 16px; text-align: center; color: var(--op-muted); }
 .op-grid { display: grid; gap: 12px; }

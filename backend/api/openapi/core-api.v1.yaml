@@ -49,6 +49,7 @@ tags:
   - name: support
   - name: helpdesk
   - name: ledger
+  - name: ads
 paths:
   /users/me:
     get:
@@ -2278,6 +2279,421 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /ads/advertisers:
+    get:
+      operationId: listAdvertisers
+      tags: [ads]
+      summary: Advertisers
+      description: Newest first, optionally by business verification (KYB) status. Ads role and step-up MFA required.
+      parameters:
+        - name: kyb_status
+          in: query
+          required: false
+          description: Only advertisers with this KYB status.
+          schema:
+            $ref: "#/components/schemas/KybStatus"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of advertisers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdvertiserPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                        name: Northwind Coffee
+                        category: food
+                        country: US
+                        account_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        kyb_status: pending
+                        kyb_note: ""
+                        kyb_decided_at: null
+                        created_at: "2026-12-08T15:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createAdvertiser
+      tags: [ads]
+      summary: Register an advertiser
+      description: >-
+        Links a business to the Loop account whose videos it may promote. One
+        advertiser per account (409 otherwise). Starts with KYB pending.
+        Recorded in the audit log. Ads role and step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdvertiserRequest"
+            examples:
+              advertiser:
+                value:
+                  name: Northwind Coffee
+                  category: food
+                  country: US
+                  account_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+      responses:
+        "201":
+          description: The advertiser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Advertiser"
+              examples:
+                advertiser:
+                  $ref: "#/components/examples/Advertiser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/advertisers/{advertiser_id}:
+    parameters:
+      - $ref: "#/components/parameters/AdvertiserId"
+    get:
+      operationId: getAdvertiser
+      tags: [ads]
+      summary: One advertiser
+      description: Ads role and step-up MFA required.
+      responses:
+        "200":
+          description: The advertiser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Advertiser"
+              examples:
+                advertiser:
+                  $ref: "#/components/examples/Advertiser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/advertisers/{advertiser_id}/kyb:
+    parameters:
+      - $ref: "#/components/parameters/AdvertiserId"
+    post:
+      operationId: decideAdvertiserKyb
+      tags: [ads]
+      summary: Record the business verification decision
+      description: >-
+        Verified advertisers can have campaigns approved. The same decision
+        again changes nothing. Recorded in the audit log. Ads role and
+        step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/KybDecision"
+            examples:
+              verify:
+                value:
+                  status: verified
+                  note: Business registration and tax ID checked.
+      responses:
+        "200":
+          description: The advertiser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Advertiser"
+              examples:
+                advertiser:
+                  $ref: "#/components/examples/Advertiser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/campaigns:
+    get:
+      operationId: listCampaigns
+      tags: [ads]
+      summary: Campaigns
+      description: >-
+        Newest first, optionally by status or advertiser. The review queue
+        (`status=in_review`) is oldest first. Ads role and step-up MFA
+        required.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only campaigns with this status.
+          schema:
+            $ref: "#/components/schemas/CampaignStatus"
+        - name: advertiser_id
+          in: query
+          required: false
+          description: Only this advertiser's campaigns.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of campaigns.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 9e1a3c5e-7b9d-4f2a-8c4e-6a8c0e2a4c6e
+                        advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                        name: Winter blend launch
+                        format: spark
+                        video_id: 7d9f1b3c-5e6a-4c8e-9a0b-1c3e5a7c9e2b
+                        landing_url: https://northwind.example/winter
+                        countries: [CA, US]
+                        min_age: 18
+                        budget: { currency: USD, minor_units: 500000 }
+                        starts_on: "2026-12-15"
+                        ends_on: "2027-01-15"
+                        status: in_review
+                        review_reason: null
+                        review_note: ""
+                        reviewed_at: null
+                        created_at: "2026-12-09T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createCampaign
+      tags: [ads]
+      summary: Submit a campaign for review
+      description: >-
+        Promotes one published video of the advertiser's own Loop account
+        (422 otherwise). Ads never target anyone under 18. Starts in review.
+        Recorded in the audit log. Ads role and step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignRequest"
+            examples:
+              campaign:
+                value:
+                  advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                  name: Winter blend launch
+                  format: spark
+                  video_id: 7d9f1b3c-5e6a-4c8e-9a0b-1c3e5a7c9e2b
+                  landing_url: https://northwind.example/winter
+                  countries: [US, CA]
+                  min_age: 18
+                  budget:
+                    currency: USD
+                    minor_units: 500000
+                  starts_on: "2026-12-15"
+                  ends_on: "2027-01-15"
+      responses:
+        "201":
+          description: The campaign.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+              examples:
+                campaign:
+                  $ref: "#/components/examples/Campaign"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/campaigns/{campaign_id}:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      operationId: getCampaign
+      tags: [ads]
+      summary: One campaign
+      description: Ads role and step-up MFA required.
+      responses:
+        "200":
+          description: The campaign.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+              examples:
+                campaign:
+                  $ref: "#/components/examples/Campaign"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/campaigns/{campaign_id}/review:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    post:
+      operationId: reviewCampaign
+      tags: [ads]
+      summary: Approve, reject or pause a campaign
+      description: >-
+        In review can be approved or rejected (a rejection needs a reason);
+        approved can be paused; paused can be approved again or rejected.
+        Other changes return 409. Approval needs a KYB-verified advertiser
+        (422). The same decision again changes nothing. Recorded in the audit
+        log. Ads role and step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignReview"
+            examples:
+              reject:
+                value:
+                  decision: reject
+                  reason: misleading_claims
+                  note: Claims the coffee cures colds.
+      responses:
+        "200":
+          description: The campaign.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+              examples:
+                campaign:
+                  $ref: "#/components/examples/Campaign"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/stats:
+    get:
+      operationId: getAdsStats
+      tags: [ads]
+      summary: Ads ops overview figures
+      description: Review queue, the last 30 days of decisions, top reject reasons, pending KYB and running campaigns. Ads role and step-up MFA required.
+      responses:
+        "200":
+          description: Current figures.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdsStats"
+              examples:
+                stats:
+                  value:
+                    in_review: 12
+                    oldest_in_review_at: "2026-12-09T08:00:00Z"
+                    reviewed_30d: 140
+                    rejected_30d: 21
+                    top_reject_reasons:
+                      - reason: misleading_claims
+                        count: 9
+                    kyb_pending: 3
+                    oldest_kyb_pending_at: "2026-12-08T15:00:00Z"
+                    running: 48
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2368,6 +2784,23 @@ components:
       in: path
       required: true
       description: Video ID.
+      schema:
+        type: string
+        format: uuid
+
+    AdvertiserId:
+      name: advertiser_id
+      in: path
+      required: true
+      description: Advertiser ID.
+      schema:
+        type: string
+        format: uuid
+    CampaignId:
+      name: campaign_id
+      in: path
+      required: true
+      description: Campaign ID.
       schema:
         type: string
         format: uuid
@@ -3428,6 +3861,204 @@ components:
         next_cursor:
           type: [string, "null"]
 
+    KybStatus:
+      description: Business verification (KYB) status.
+      type: string
+      enum: [pending, verified, rejected]
+
+    AdvertiserCategory:
+      type: string
+      enum: [beauty, electronics, entertainment, financial, food, gaming, health, retail, travel, other]
+
+    AdvertiserRequest:
+      type: object
+      additionalProperties: false
+      required: [name, category, country, account_id]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+        category: { $ref: "#/components/schemas/AdvertiserCategory" }
+        country:
+          description: ISO 3166-1 alpha-2 code.
+          type: string
+          pattern: "^[A-Z]{2}$"
+        account_id:
+          description: The Loop account whose published videos this advertiser may promote.
+          type: string
+          format: uuid
+
+    Advertiser:
+      type: object
+      required: [id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_at, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        category: { $ref: "#/components/schemas/AdvertiserCategory" }
+        country: { type: string }
+        account_id: { type: string, format: uuid }
+        kyb_status: { $ref: "#/components/schemas/KybStatus" }
+        kyb_note: { type: string }
+        kyb_decided_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+
+    AdvertiserPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Advertiser"
+        next_cursor:
+          type: [string, "null"]
+
+    KybDecision:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [verified, rejected]
+        note:
+          description: What was checked, or why it was rejected.
+          type: string
+          maxLength: 500
+
+    CampaignStatus:
+      type: string
+      enum: [in_review, approved, rejected, paused]
+
+    CampaignFormat:
+      description: spark promotes the creator's organic post; in_feed is a separate ad slot in the feed.
+      type: string
+      enum: [spark, in_feed]
+
+    RejectReason:
+      type: string
+      enum: [misleading_claims, restricted_category, targets_minors, landing_page, brand_safety, creative_quality, other]
+
+    CampaignRequest:
+      type: object
+      additionalProperties: false
+      required: [advertiser_id, name, format, video_id, landing_url, countries, budget, starts_on, ends_on]
+      properties:
+        advertiser_id: { type: string, format: uuid }
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+        format: { $ref: "#/components/schemas/CampaignFormat" }
+        video_id:
+          description: A published video of the advertiser's own account.
+          type: string
+          format: uuid
+        landing_url:
+          type: string
+          format: uri
+          pattern: "^https://"
+          maxLength: 500
+        countries:
+          description: ISO 3166-1 alpha-2 codes.
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            pattern: "^[A-Z]{2}$"
+        min_age:
+          description: Youngest audience. Ads never target anyone under 18.
+          type: integer
+          minimum: 18
+          maximum: 99
+          default: 18
+        budget: { $ref: "#/components/schemas/Money" }
+        starts_on: { type: string, format: date }
+        ends_on:
+          description: On or after starts_on.
+          type: string
+          format: date
+
+    Campaign:
+      type: object
+      required:
+        [id, advertiser_id, name, format, video_id, landing_url, countries, min_age, budget, starts_on, ends_on, status, review_reason, review_note, reviewed_at, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        advertiser_id: { type: string, format: uuid }
+        name: { type: string }
+        format: { $ref: "#/components/schemas/CampaignFormat" }
+        video_id: { type: string, format: uuid }
+        landing_url: { type: string }
+        countries:
+          type: array
+          items: { type: string }
+        min_age: { type: integer }
+        budget: { $ref: "#/components/schemas/Money" }
+        starts_on: { type: string, format: date }
+        ends_on: { type: string, format: date }
+        status: { $ref: "#/components/schemas/CampaignStatus" }
+        review_reason:
+          description: The RejectReason, set when rejected.
+          type: [string, "null"]
+        review_note: { type: string }
+        reviewed_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+
+    CampaignPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Campaign"
+        next_cursor:
+          type: [string, "null"]
+
+    CampaignReview:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject, pause]
+        reason:
+          description: Required to reject; not allowed otherwise.
+          $ref: "#/components/schemas/RejectReason"
+        note:
+          type: string
+          maxLength: 500
+
+    AdsStats:
+      type: object
+      required: [in_review, oldest_in_review_at, reviewed_30d, rejected_30d, top_reject_reasons, kyb_pending, oldest_kyb_pending_at, running]
+      properties:
+        in_review: { type: integer, format: int64 }
+        oldest_in_review_at: { type: [string, "null"], format: date-time }
+        reviewed_30d: { type: integer, format: int64 }
+        rejected_30d: { type: integer, format: int64 }
+        top_reject_reasons:
+          description: Most used first, at most five.
+          type: array
+          items:
+            type: object
+            required: [reason, count]
+            properties:
+              reason: { $ref: "#/components/schemas/RejectReason" }
+              count: { type: integer, format: int64 }
+        kyb_pending: { type: integer, format: int64 }
+        oldest_kyb_pending_at: { type: [string, "null"], format: date-time }
+        running:
+          description: Approved campaigns whose dates include today.
+          type: integer
+          format: int64
+
   examples:
     PublishedVideo:
       value:
@@ -3478,6 +4109,38 @@ components:
             internal: true
             body: Payout is in the approval queue.
             created_at: "2026-12-09T21:15:00Z"
+
+    Advertiser:
+      value:
+        id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+        name: Northwind Coffee
+        category: food
+        country: US
+        account_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        kyb_status: verified
+        kyb_note: Business registration and tax ID checked.
+        kyb_decided_at: "2026-12-09T09:00:00Z"
+        created_at: "2026-12-08T15:00:00Z"
+    Campaign:
+      value:
+        id: 9e1a3c5e-7b9d-4f2a-8c4e-6a8c0e2a4c6e
+        advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+        name: Winter blend launch
+        format: spark
+        video_id: 7d9f1b3c-5e6a-4c8e-9a0b-1c3e5a7c9e2b
+        landing_url: https://northwind.example/winter
+        countries: [CA, US]
+        min_age: 18
+        budget:
+          currency: USD
+          minor_units: 500000
+        starts_on: "2026-12-15"
+        ends_on: "2027-01-15"
+        status: in_review
+        review_reason: null
+        review_note: ""
+        reviewed_at: null
+        created_at: "2026-12-09T10:00:00Z"
 
   responses:
     BadRequest:

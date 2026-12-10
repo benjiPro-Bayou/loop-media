@@ -12,7 +12,7 @@ Compose, what every setting means, and what is missing for Kubernetes.
 - 4 CPU, 10 GB RAM, 15 GB disk. OpenSearch wants 1 GB and ClamAV about 1.5 GB; media-worker uses up to 6 GB of memory-backed scratch space while transcoding a large upload.
 - Outbound access to Docker Hub, gcr.io and the Go module proxy for the
   first build (MinIO, mc and oauth2-proxy are compiled from pinned source).
-- Ports 3000 to 3003, 8080 and 9000 free on 127.0.0.1.
+- Ports 3000 to 3004, 8080 and 9000 free on 127.0.0.1.
 
 ### Start
 
@@ -35,7 +35,7 @@ migrate, Keycloak setup, core-api, oauth2-proxy, gateway and the web apps.
 | `docker compose -f compose.dev.yml ps` | Every long-running service `healthy`; one-shot jobs exited 0 |
 | `curl -s localhost:8080/healthz` | 200 |
 | http://localhost:3000 | Web client; sign in as `creator` |
-| http://localhost:3001, :3002, :3003 | Admin, finance and help desk portals; OTP enrolment at first staff sign-in |
+| http://localhost:3001, :3002, :3003, :3004 | Admin, finance, help desk and business portals; OTP enrolment at first staff sign-in |
 | `docker compose -f compose.dev.yml exec core-api /core-api audit-verify` | `audit chain intact` |
 | `docker compose -f compose.dev.yml exec core-api /core-api search-reindex` | `search-reindex queued` with counts (rebuilds search after a restore) |
 
@@ -63,6 +63,7 @@ docker build --build-context backend=backend --target web-client    -t loop/web-
 docker build --build-context backend=backend --target admin-portal  -t loop/admin-portal:dev  frontend
 docker build --build-context backend=backend --target finance-portal -t loop/finance-portal:dev frontend
 docker build --build-context backend=backend --target helpdesk-portal -t loop/helpdesk-portal:dev frontend
+docker build --build-context backend=backend --target business-portal -t loop/business-portal:dev frontend
 ```
 
 Behind a TLS-inspecting proxy, add `--secret id=extra_ca,src=<ca-bundle>`
@@ -71,7 +72,7 @@ Dockerfiles trust that CA during the build only.
 
 Signed images from CI: `ghcr.io/benjipro-bayou/loop-media/<name>:<commit>`
 for core-api, migrate, minio, mc, oauth2-proxy, web-client, admin-portal,
-finance-portal and helpdesk-portal (private packages; see the security guide to verify).
+finance-portal, helpdesk-portal and business-portal (private packages; see the security guide to verify).
 
 ## 2. Settings
 

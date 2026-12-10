@@ -68,7 +68,7 @@ func TestMediaPipelinePublishesTranscodedVideo(t *testing.T) {
 
 	_, v := getVideo(t, &viewer, id)
 	want := mediaBase + "/" + prefix + "/"
-	if v.State != api.Published || v.Playback == nil || v.Playback.HlsUrl != want+"master.m3u8" ||
+	if v.State != api.VideoStatePublished || v.Playback == nil || v.Playback.HlsUrl != want+"master.m3u8" ||
 		v.Playback.ThumbnailUrl != want+"thumb.jpg" || v.Playback.DurationMs != 4020 || *v.Playback.Width != 720 {
 		t.Fatalf("video = %+v playback %+v", v, v.Playback)
 	}
@@ -82,11 +82,11 @@ func TestMediaPipelinePublishesTranscodedVideo(t *testing.T) {
 	// been applied the repeats have been too.
 	marker, _ := uploadedVideo(t, &creator)
 	mediaResult(t, events.SubjectMediaRejected, marker, events.MediaRejected{VideoID: marker, Reason: events.RejectUnreadable})
-	eventually(t, "later result applied", func() bool { _, v := getVideo(t, &creator, marker); return v.State == api.Rejected })
+	eventually(t, "later result applied", func() bool { _, v := getVideo(t, &creator, marker); return v.State == api.VideoStateRejected })
 	if n := outboxCount(t, "video.published", "video_id", id.String()); n != 1 {
 		t.Fatalf("video.published events after repeats = %d, want 1", n)
 	}
-	if _, v := getVideo(t, &viewer, id); v.State != api.Published || v.Playback.DurationMs != 4020 {
+	if _, v := getVideo(t, &viewer, id); v.State != api.VideoStatePublished || v.Playback.DurationMs != 4020 {
 		t.Fatalf("after repeats: %+v", v)
 	}
 }
@@ -95,7 +95,7 @@ func TestMediaPipelineRejectsUpload(t *testing.T) {
 	creator, viewer := signedUp(t), signedUp(t)
 	id, _ := uploadedVideo(t, &creator)
 	mediaResult(t, events.SubjectMediaRejected, id, events.MediaRejected{VideoID: id, Reason: events.RejectInfected})
-	eventually(t, "video rejected", func() bool { _, v := getVideo(t, &creator, id); return v.State == api.Rejected })
+	eventually(t, "video rejected", func() bool { _, v := getVideo(t, &creator, id); return v.State == api.VideoStateRejected })
 	_, v := getVideo(t, &creator, id)
 	if v.RejectReason == nil || *v.RejectReason != api.Infected || v.Playback != nil {
 		t.Fatalf("video = %+v", v)

@@ -381,7 +381,7 @@ services:
       LOOP_SEARCH_URL: http://opensearch:9200 # private network only; see ADR 0014
       LOOP_MEDIA_PUBLIC_URL: http://localhost:8080/media # gateway route to the media bucket
       LOOP_RATE_LIMIT: "300"
-      LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002,http://localhost:3003
+      LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004
       LOOP_METRICS_ADDR: ":9090" # private network only; scraped by prometheus
     volumes:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: core-api } }
@@ -512,6 +512,16 @@ services:
     read_only: true
     ports:
       - "127.0.0.1:3003:8080"
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  business-portal:
+    <<: *hardened
+    image: loop/business-portal:dev
+    build: { context: frontend, target: business-portal, additional_contexts: { backend: ./backend } }
+    read_only: true
+    ports:
+      - "127.0.0.1:3004:8080"
     depends_on:
       gateway: { condition: service_healthy }
 

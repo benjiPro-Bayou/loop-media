@@ -1016,6 +1016,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ads/advertisers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Advertisers
+         * @description Newest first, optionally by business verification (KYB) status. Ads role and step-up MFA required.
+         */
+        get: operations["listAdvertisers"];
+        put?: never;
+        /**
+         * Register an advertiser
+         * @description Links a business to the Loop account whose videos it may promote. One advertiser per account (409 otherwise). Starts with KYB pending. Recorded in the audit log. Ads role and step-up MFA required.
+         */
+        post: operations["createAdvertiser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/advertisers/{advertiser_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One advertiser
+         * @description Ads role and step-up MFA required.
+         */
+        get: operations["getAdvertiser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/advertisers/{advertiser_id}/kyb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the business verification decision
+         * @description Verified advertisers can have campaigns approved. The same decision again changes nothing. Recorded in the audit log. Ads role and step-up MFA required.
+         */
+        post: operations["decideAdvertiserKyb"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Campaigns
+         * @description Newest first, optionally by status or advertiser. The review queue (`status=in_review`) is oldest first. Ads role and step-up MFA required.
+         */
+        get: operations["listCampaigns"];
+        put?: never;
+        /**
+         * Submit a campaign for review
+         * @description Promotes one published video of the advertiser's own Loop account (422 otherwise). Ads never target anyone under 18. Starts in review. Recorded in the audit log. Ads role and step-up MFA required.
+         */
+        post: operations["createCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/campaigns/{campaign_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Campaign ID. */
+                campaign_id: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One campaign
+         * @description Ads role and step-up MFA required.
+         */
+        get: operations["getCampaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/campaigns/{campaign_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Campaign ID. */
+                campaign_id: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve, reject or pause a campaign
+         * @description In review can be approved or rejected (a rejection needs a reason); approved can be paused; paused can be approved again or rejected. Other changes return 409. Approval needs a KYB-verified advertiser (422). The same decision again changes nothing. Recorded in the audit log. Ads role and step-up MFA required.
+         */
+        post: operations["reviewCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ads ops overview figures
+         * @description Review queue, the last 30 days of decisions, top reject reasons, pending KYB and running campaigns. Ads role and step-up MFA required.
+         */
+        get: operations["getAdsStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1641,6 +1801,148 @@ export interface components {
             items: components["schemas"]["JournalEntry"][];
             next_cursor: string | null;
         };
+        /**
+         * @description Business verification (KYB) status.
+         * @enum {string}
+         */
+        KybStatus: "pending" | "verified" | "rejected";
+        /** @enum {string} */
+        AdvertiserCategory: "beauty" | "electronics" | "entertainment" | "financial" | "food" | "gaming" | "health" | "retail" | "travel" | "other";
+        AdvertiserRequest: {
+            name: string;
+            category: components["schemas"]["AdvertiserCategory"];
+            /** @description ISO 3166-1 alpha-2 code. */
+            country: string;
+            /**
+             * Format: uuid
+             * @description The Loop account whose published videos this advertiser may promote.
+             */
+            account_id: string;
+        };
+        Advertiser: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            category: components["schemas"]["AdvertiserCategory"];
+            country: string;
+            /** Format: uuid */
+            account_id: string;
+            kyb_status: components["schemas"]["KybStatus"];
+            kyb_note: string;
+            /** Format: date-time */
+            kyb_decided_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AdvertiserPage: {
+            items: components["schemas"]["Advertiser"][];
+            next_cursor: string | null;
+        };
+        KybDecision: {
+            /** @enum {string} */
+            status: "verified" | "rejected";
+            /** @description What was checked, or why it was rejected. */
+            note?: string;
+        };
+        /** @enum {string} */
+        CampaignStatus: "in_review" | "approved" | "rejected" | "paused";
+        /**
+         * @description spark promotes the creator's organic post; in_feed is a separate ad slot in the feed.
+         * @enum {string}
+         */
+        CampaignFormat: "spark" | "in_feed";
+        /** @enum {string} */
+        RejectReason: "misleading_claims" | "restricted_category" | "targets_minors" | "landing_page" | "brand_safety" | "creative_quality" | "other";
+        CampaignRequest: {
+            /** Format: uuid */
+            advertiser_id: string;
+            name: string;
+            format: components["schemas"]["CampaignFormat"];
+            /**
+             * Format: uuid
+             * @description A published video of the advertiser's own account.
+             */
+            video_id: string;
+            /** Format: uri */
+            landing_url: string;
+            /** @description ISO 3166-1 alpha-2 codes. */
+            countries: string[];
+            /**
+             * @description Youngest audience. Ads never target anyone under 18.
+             * @default 18
+             */
+            min_age: number;
+            budget: components["schemas"]["Money"];
+            /** Format: date */
+            starts_on: string;
+            /**
+             * Format: date
+             * @description On or after starts_on.
+             */
+            ends_on: string;
+        };
+        Campaign: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            advertiser_id: string;
+            name: string;
+            format: components["schemas"]["CampaignFormat"];
+            /** Format: uuid */
+            video_id: string;
+            landing_url: string;
+            countries: string[];
+            min_age: number;
+            budget: components["schemas"]["Money"];
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+            status: components["schemas"]["CampaignStatus"];
+            /** @description The RejectReason, set when rejected. */
+            review_reason: string | null;
+            review_note: string;
+            /** Format: date-time */
+            reviewed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CampaignPage: {
+            items: components["schemas"]["Campaign"][];
+            next_cursor: string | null;
+        };
+        CampaignReview: {
+            /** @enum {string} */
+            decision: "approve" | "reject" | "pause";
+            /** @description Required to reject; not allowed otherwise. */
+            reason?: components["schemas"]["RejectReason"];
+            note?: string;
+        };
+        AdsStats: {
+            /** Format: int64 */
+            in_review: number;
+            /** Format: date-time */
+            oldest_in_review_at: string | null;
+            /** Format: int64 */
+            reviewed_30d: number;
+            /** Format: int64 */
+            rejected_30d: number;
+            /** @description Most used first, at most five. */
+            top_reject_reasons: {
+                reason: components["schemas"]["RejectReason"];
+                /** Format: int64 */
+                count: number;
+            }[];
+            /** Format: int64 */
+            kyb_pending: number;
+            /** Format: date-time */
+            oldest_kyb_pending_at: string | null;
+            /**
+             * Format: int64
+             * @description Approved campaigns whose dates include today.
+             */
+            running: number;
+        };
     };
     responses: {
         /** @description The request is malformed or fails validation. */
@@ -1828,6 +2130,10 @@ export interface components {
         UserId: string;
         /** @description Video ID. */
         VideoId: string;
+        /** @description Advertiser ID. */
+        AdvertiserId: string;
+        /** @description Campaign ID. */
+        CampaignId: string;
     };
     requestBodies: never;
     headers: {
@@ -3562,6 +3868,310 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdvertisers: {
+        parameters: {
+            query?: {
+                /** @description Only advertisers with this KYB status. */
+                kyb_status?: components["schemas"]["KybStatus"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of advertisers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvertiserPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createAdvertiser: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvertiserRequest"];
+            };
+        };
+        responses: {
+            /** @description The advertiser. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Advertiser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdvertiser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The advertiser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Advertiser"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    decideAdvertiserKyb: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KybDecision"];
+            };
+        };
+        responses: {
+            /** @description The advertiser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Advertiser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCampaigns: {
+        parameters: {
+            query?: {
+                /** @description Only campaigns with this status. */
+                status?: components["schemas"]["CampaignStatus"];
+                /** @description Only this advertiser's campaigns. */
+                advertiser_id?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of campaigns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignRequest"];
+            };
+        };
+        responses: {
+            /** @description The campaign. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Campaign ID. */
+                campaign_id: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The campaign. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    reviewCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Campaign ID. */
+                campaign_id: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignReview"];
+            };
+        };
+        responses: {
+            /** @description The campaign. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdsStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdsStats"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];

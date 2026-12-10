@@ -23,8 +23,9 @@ flowchart LR
     A[Admin portal<br/>:3001]
     F[Finance portal<br/>:3002]
     H[Help desk portal<br/>:3003]
+    B[Business portal<br/>:3004]
   end
-  W & M & A & F & H -->|HTTPS /v1, Bearer JWT| G[NGINX gateway :8080]
+  W & M & A & F & H & B -->|HTTPS /v1, Bearer JWT| G[NGINX gateway :8080]
   W & M -->|presigned PUT| S3[(MinIO :9000<br/>bucket quarantine)]
   G -->|/v1, /healthz| C[core-api]
   G -->|/auth| K[Keycloak<br/>realm loop]
@@ -106,7 +107,7 @@ on 127.0.0.1. Everything else is on the private compose network.
 | --- | --- | --- | --- | --- |
 | Browser, mobile app | gateway | HTTP 8080 (HTTPS in production) | API, sign-in, docs | Bearer JWT; Keycloak session |
 | Browser, mobile app | MinIO | HTTP 9000 | Upload video bytes | Presigned URL (15 minutes) |
-| Browser | web client, portals | HTTP 3000 to 3003 | Static and server-rendered UI | None (public assets) |
+| Browser | web client, portals | HTTP 3000 to 3004 | Static and server-rendered UI | None (public assets) |
 | gateway | core-api | HTTP 8080 | `/v1`, `/healthz`, `/docs`, `/openapi` | Passes the JWT through |
 | gateway | Keycloak | HTTP 8080 | `/auth` | None |
 | gateway | oauth2-proxy | HTTP 4180 | `auth_request` for docs | Session cookie |

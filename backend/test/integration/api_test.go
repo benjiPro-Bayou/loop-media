@@ -106,7 +106,7 @@ func TestUploadFlow(t *testing.T) {
 		expect(t, r, 202)
 		var v api.Video
 		r.json(t, &v)
-		if v.State != api.Uploaded {
+		if v.State != api.VideoStateUploaded {
 			t.Fatalf("state %s", v.State)
 		}
 		expect(t, do(t, req{method: "POST", path: path, as: &creator}), 202)

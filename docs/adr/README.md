@@ -23,6 +23,7 @@ lists the same decisions by D-number; this table links the two.
 | [0016](0016-admin-trust-and-safety.md) | Admin portal Trust & Safety and audit trail | Accepted | |
 | [0017](0017-help-desk.md) | Help desk (customer support tickets) | Accepted | |
 | [0018](0018-finance-ledger-views.md) | Finance portal ledger views | Accepted | |
+| [0019](0019-ads-operations.md) | Ads operations (business portal) | Accepted | |
 
 ## How to add one
 
