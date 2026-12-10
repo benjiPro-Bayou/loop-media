@@ -247,3 +247,30 @@ template {
   perms       = "0444"
   contents    = "{{ with secret \"secret/data/loop/oauth2-proxy\" }}{{ .Data.data.cookie_secret }}{{ end }}"
 }
+
+# Live streaming (ADR 0020). core-api checks OvenMediaEngine's admission
+# webhook signature and calls its REST API to stop streams.
+template {
+  destination = "/secrets/core-api/live-webhook-secret"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/live\" }}{{ .Data.data.webhook_secret }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/core-api/live-api-token"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/live\" }}{{ .Data.data.api_token }}{{ end }}"
+}
+
+# OvenMediaEngine reads both keys from its own configuration file.
+template {
+  source      = "/etc/vault-agent/ome/Server.xml.ctmpl"
+  destination = "/secrets/ome/Server.xml"
+  perms       = "0444"
+}
+
+template {
+  source      = "/etc/vault-agent/ome/Logger.xml"
+  destination = "/secrets/ome/Logger.xml"
+  perms       = "0444"
+}

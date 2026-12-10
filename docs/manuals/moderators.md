@@ -27,6 +27,13 @@ ADR 0016):
    note is kept with the report and in the audit log. Prev and Next walk
    the open queue.
 
+4. **LIVE monitor** shows every stream that is LIVE now, with viewers and
+   time on air. **Watch** plays it in the tile (muted). **End** asks for a
+   reason, ends the stream for everyone, drops the creator's encoder and
+   refuses its key; it is recorded in the audit log as `live.stopped`. The
+   side panel counts streams LIVE now and ended by moderators in the last
+   hour, and lists the latest stops (ADR 0020).
+
 The same calls are in Swagger UI at `/docs` (`/v1/moderation/...`).
 
 `action_taken` on a video removes it for everyone except its creator.

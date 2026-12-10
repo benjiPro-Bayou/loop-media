@@ -9,6 +9,7 @@ import { ApiProvider } from "./api";
 import { AuditPage } from "./AuditPage";
 import { CasePage } from "./CasePage";
 import { ConnectorsPage } from "./ConnectorsPage";
+import { LivePage } from "./LivePage";
 import { OverviewPage } from "./OverviewPage";
 import { ReportsPage } from "./ReportsPage";
 import { useRoles } from "./Shell";
@@ -27,6 +28,7 @@ function Routes() {
   const page = (() => {
     if (moderator && path === "/") return <OverviewPage />;
     if (moderator && path === "/reports") return <ReportsPage />;
+    if (moderator && path === "/live") return <LivePage />;
     if (moderator && caseId) return <CasePage key={caseId} id={caseId} />;
     if (admin && path === "/audit") return <AuditPage />;
     if (admin && path === "/connectors") return <ConnectorsPage />;

@@ -45,6 +45,13 @@ type CoreAPI struct {
 	RateLimit       int
 	RateWindow      time.Duration
 	CORSOrigins     []string
+	// LIVE (ADR 0020). Without LiveIngestURL and LiveWebhookSecretFile,
+	// creating a stream is refused and the admission webhook refuses all.
+	LiveIngestURL         string // shown to encoders, e.g. rtmp://live.loop.example:1935/app
+	LivePlaybackURL       string // LL-HLS base, e.g. https://live.loop.example
+	LiveWebhookSecretFile string // shared with the media server's AdmissionWebhooks
+	LiveAPIURL            string // media server REST API, e.g. http://ome:8081 (moderator stop)
+	LiveAPITokenFile      string
 }
 
 // LoadCoreAPI reads LOOP_* variables. Required values without a safe
@@ -88,6 +95,12 @@ func LoadCoreAPI() (CoreAPI, error) {
 		SearchCAFile:    os.Getenv("LOOP_SEARCH_CA_FILE"),
 		MediaBaseURL:    os.Getenv("LOOP_MEDIA_PUBLIC_URL"),
 		CORSOrigins:     splitList(os.Getenv("LOOP_CORS_ORIGINS")),
+
+		LiveIngestURL:         os.Getenv("LOOP_LIVE_INGEST_URL"),
+		LivePlaybackURL:       os.Getenv("LOOP_LIVE_PLAYBACK_URL"),
+		LiveWebhookSecretFile: os.Getenv("LOOP_LIVE_WEBHOOK_SECRET_FILE"),
+		LiveAPIURL:            os.Getenv("LOOP_LIVE_API_URL"),
+		LiveAPITokenFile:      os.Getenv("LOOP_LIVE_API_TOKEN_FILE"),
 	}
 	if c.RateLimit, err = strconv.Atoi(envOr("LOOP_RATE_LIMIT", "300")); err != nil || c.RateLimit < 1 {
 		errs = append(errs, "LOOP_RATE_LIMIT")

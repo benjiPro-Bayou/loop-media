@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  OvenMediaEngine for local development (ADR 0020), rendered by the Vault
+  agent so the webhook key and API token never sit in a file in the repo.
+
+  - Encoders publish RTMP to rtmp://localhost:1935/app/<stream key>. Every
+    publish is checked by core-api's admission webhook, which renames the
+    stream to its stream ID; unknown keys are refused.
+  - Viewers play LL-HLS through the gateway: /live/app/<stream id>/llhls.m3u8.
+  - The REST API (port 8081, private network) lets core-api stop a stream.
+  - No WebRTC, SRT, OVT or transcoding: video passes through as published.
+-->
+<Server version="8">
+	<Name>loop-live</Name>
+	<Type>origin</Type>
+	<IP>*</IP>
+	<PrivacyProtection>true</PrivacyProtection>
+	<Modules>
+		<HTTP2><Enable>false</Enable></HTTP2>
+		<LLHLS><Enable>true</Enable></LLHLS>
+	</Modules>
+	<Bind>
+		<Managers>
+			<API>
+				<Port>8081</Port>
+				<WorkerCount>1</WorkerCount>
+			</API>
+		</Managers>
+		<Providers>
+			<RTMP>
+				<Port>1935</Port>
+				<WorkerCount>1</WorkerCount>
+			</RTMP>
+		</Providers>
+		<Publishers>
+			<LLHLS>
+				<Port>3333</Port>
+				<WorkerCount>1</WorkerCount>
+			</LLHLS>
+		</Publishers>
+	</Bind>
+	<Managers>
+		<Host>
+			<Names><Name>*</Name></Names>
+		</Host>
+		<API>
+			<AccessToken>{{ with secret "secret/data/loop/live" }}{{ .Data.data.api_token }}{{ end }}</AccessToken>
+		</API>
+	</Managers>
+	<VirtualHosts>
+		<VirtualHost>
+			<Name>default</Name>
+			<Distribution>loop</Distribution>
+			<Host>
+				<Names><Name>*</Name></Names>
+			</Host>
+			<AdmissionWebhooks>
+				<ControlServerUrl>http://core-api:9090/internal/live/admission</ControlServerUrl>
+				<SecretKey>{{ with secret "secret/data/loop/live" }}{{ .Data.data.webhook_secret }}{{ end }}</SecretKey>
+				<Timeout>3000</Timeout>
+				<Enables>
+					<Providers>rtmp</Providers>
+				</Enables>
+			</AdmissionWebhooks>
+			<CrossDomains>
+				<Url>*</Url>
+			</CrossDomains>
+			<Applications>
+				<Application>
+					<Name>app</Name>
+					<Type>live</Type>
+					<OutputProfiles>
+						<OutputProfile>
+							<Name>bypass_stream</Name>
+							<OutputStreamName>${OriginStreamName}</OutputStreamName>
+							<!-- llhls.m3u8 with relative chunklist paths, so playback
+							     works behind the gateway's /live prefix. -->
+							<Playlist>
+								<Name>default</Name>
+								<FileName>llhls</FileName>
+								<Options>
+									<HLSChunklistPathDepth>0</HLSChunklistPathDepth>
+								</Options>
+								<Rendition>
+									<Name>source</Name>
+									<Video>bypass_video</Video>
+									<Audio>aac_audio</Audio>
+								</Rendition>
+							</Playlist>
+							<Encodes>
+								<Video>
+									<Name>bypass_video</Name>
+									<Bypass>true</Bypass>
+								</Video>
+								<Audio>
+									<Name>aac_audio</Name>
+									<Codec>aac</Codec>
+									<Bitrate>128000</Bitrate>
+									<Samplerate>48000</Samplerate>
+									<Channel>2</Channel>
+									<BypassIfMatch><Codec>eq</Codec></BypassIfMatch>
+								</Audio>
+							</Encodes>
+						</OutputProfile>
+					</OutputProfiles>
+					<Providers>
+						<RTMP />
+					</Providers>
+					<Publishers>
+						<AppWorkerCount>1</AppWorkerCount>
+						<StreamWorkerCount>2</StreamWorkerCount>
+						<LLHLS>
+							<OriginMode>true</OriginMode>
+							<ChunkDuration>0.5</ChunkDuration>
+							<PartHoldBack>1.5</PartHoldBack>
+							<SegmentDuration>6</SegmentDuration>
+							<SegmentCount>10</SegmentCount>
+							<CrossDomains><Url>*</Url></CrossDomains>
+							<CreateDefaultPlaylist>false</CreateDefaultPlaylist>
+						</LLHLS>
+					</Publishers>
+				</Application>
+			</Applications>
+		</VirtualHost>
+	</VirtualHosts>
+</Server>

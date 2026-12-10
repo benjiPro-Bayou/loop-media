@@ -24,6 +24,7 @@ lists the same decisions by D-number; this table links the two.
 | [0017](0017-help-desk.md) | Help desk (customer support tickets) | Accepted | |
 | [0018](0018-finance-ledger-views.md) | Finance portal ledger views | Accepted | |
 | [0019](0019-ads-operations.md) | Ads operations (business portal) | Accepted | |
+| [0020](0020-live-streaming.md) | Live streaming, phase 1 | Accepted | |
 
 ## How to add one
 

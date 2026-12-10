@@ -14,7 +14,7 @@ export type Conversation = Schemas["Conversation"];
 export type Message = Schemas["Message"];
 
 /** Runs load now and every ms while mounted; returns a manual refresh. */
-function usePoll(load: () => Promise<void>, ms: number, enabled = true): () => Promise<void> {
+export function usePoll(load: () => Promise<void>, ms: number, enabled = true): () => Promise<void> {
   const ref = useRef(load);
   ref.current = load;
   useEffect(() => {

@@ -7,9 +7,10 @@ import { useApi } from "@/lib/api";
 
 // Layout of the design's W1 Feed and W5 Upload: top bar with logo and
 // Upload, left sidebar with navigation. Items whose features have no API
-// yet (search, messages, following, LIVE) are left out until they do.
+// yet (search, messages, following) are left out until they do.
 const NAV = [
   { href: "/", icon: "home", label: "For You" },
+  { href: "/live", icon: "sensors", label: "LIVE" },
   { href: "/upload", icon: "add_box", label: "Upload" },
 ];
 
@@ -36,8 +37,8 @@ export function AppShell({ children, studio = false }: { children: ReactNode; st
       </header>
       <nav className="web-side" aria-label="Main">
         {NAV.map((n) => (
-          <Link key={n.href} href={n.href} className="web-nav" aria-current={path === n.href ? "page" : undefined}>
-            <Icon name={n.icon} filled={path === n.href} />
+          <Link key={n.href} href={n.href} className="web-nav" aria-current={path === n.href || (n.href !== "/" && path.startsWith(`${n.href}/`)) ? "page" : undefined}>
+            <Icon name={n.icon} filled={path === n.href || (n.href !== "/" && path.startsWith(`${n.href}/`))} />
             <span>{n.label}</span>
           </Link>
         ))}

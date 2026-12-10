@@ -30,6 +30,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
+	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
@@ -170,6 +171,10 @@ func run() error {
 
 	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
+	streams, liveSecret, err := liveService(pool, cfg, stepUp)
+	if err != nil {
+		return err
+	}
 	people := users.New(pool)
 	soc := social.New(pool, videos, people)
 	notes := notifications.New(pool)
@@ -219,6 +224,7 @@ func run() error {
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
 			Ads:           ads.New(pool, videos, people, stepUp),
+			Live:          streams,
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
@@ -245,6 +251,8 @@ func run() error {
 	// routed by the gateway.
 	metricsMux := http.NewServeMux()
 	metricsMux.Handle("/metrics", metrics.Handler())
+	// The media server's admission webhook (signed; ADR 0020).
+	metricsMux.Handle("/internal/live/admission", live.AdmissionHandler(streams, liveSecret))
 	metricsSrv := &http.Server{Addr: cfg.MetricsAddr, Handler: metricsMux, ReadHeaderTimeout: 5 * time.Second}
 
 	errc := make(chan error, 2)
@@ -267,6 +275,32 @@ func run() error {
 	defer cancel()
 	_ = metricsSrv.Shutdown(shutdown)
 	return srv.Shutdown(shutdown)
+}
+
+// liveService wires the live module. LIVE is optional: without an ingest
+// URL and webhook secret, creating streams is refused.
+func liveService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy) (live.Service, []byte, error) {
+	var secret []byte
+	if cfg.LiveWebhookSecretFile != "" {
+		s, err := secrets.ReadFile(cfg.LiveWebhookSecretFile)
+		if err != nil {
+			return nil, nil, err
+		}
+		secret = []byte(s)
+	}
+	var ingest live.Disconnector
+	if cfg.LiveAPIURL != "" && cfg.LiveAPITokenFile != "" {
+		token, err := secrets.ReadFile(cfg.LiveAPITokenFile)
+		if err != nil {
+			return nil, nil, err
+		}
+		ingest = &live.OMEClient{BaseURL: cfg.LiveAPIURL, Token: token}
+	}
+	ingestURL := cfg.LiveIngestURL
+	if len(secret) == 0 {
+		ingestURL = "" // nothing could ever be admitted
+	}
+	return live.New(pool, live.Config{IngestURL: ingestURL, PlaybackURL: cfg.LivePlaybackURL}, ingest, stepUp), secret, nil
 }
 
 // healthcheck asks the local server for /readyz. Exit 0 when ready.

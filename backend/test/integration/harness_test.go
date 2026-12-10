@@ -38,6 +38,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
+	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation"
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
@@ -210,6 +211,7 @@ func run(m *testing.M) int {
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
 			Ads:           ads.New(pool, videos, people, stepUp),
+			Live:          liveSvc(stepUp),
 			Search:        finder,
 		},
 		Verifier:    verifier,
@@ -373,4 +375,10 @@ func outboxCount(t *testing.T, subject, key, value string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// liveSvc is the live module as the API tests see it: an ingest URL is
+// configured, no media server API (stops only refuse reconnects).
+func liveSvc(stepUp authz.StepUpPolicy) live.Service {
+	return live.New(pool, live.Config{IngestURL: "rtmp://ingest.test:1935/app", PlaybackURL: "http://live.test"}, nil, stepUp)
 }

@@ -1,0 +1,116 @@
+# ADR 0020: Live streaming, phase 1
+
+- Status: Accepted 2026-12-10 (build team, under the product owner's
+  standing instruction to decide technical questions)
+- Related: ADR 0011 (server choice, still open on licence and load), Gate A
+  Q2 (live is its own phase), design screens G1 Go LIVE, 18 LIVE, W7 LIVE
+  and Admin 06 LIVE monitor, ADR 0008 (audit log), ADR 0009 (events)
+
+## Context
+
+Live was the last large feature with no backend. ADR 0011 names
+OvenMediaEngine (OME) as the candidate media server, pending a licence
+review and a load test. The design has a phone Go LIVE screen (camera
+preview, title, topic, who can watch, moderators, comment filter, pinned
+products, gifts), a phone and web viewer (stream, host, viewers, chat,
+gifts) and a moderators' LIVE monitor (grid of streams with risk score,
+Watch / Warn / End, alert feed).
+
+## Decision
+
+- **Media server: OvenMediaEngine v0.21.3** (image pinned by digest), as a
+  separate, unmodified service. Ingest is **RTMP** on port 1935; playback
+  is **LL-HLS** (fMP4 parts of 0.5 s), video passed through as published
+  (no transcoding ladder), audio to AAC. No WebRTC, SRT, OVT or
+  thumbnails are enabled. The server can still be swapped (ADR 0011): the
+  core-api side is an admission webhook and a "disconnect" call.
+- **New module `live`** (schema `live`): streams (title, topic, status
+  created → live → ended or stopped, SHA-256 of the stream key, start and
+  end times, peak viewers, who stopped it and why), viewer heartbeats and
+  chat messages.
+- **Stream keys:** `lk_` plus 24 random bytes, shown once to the creator.
+  Only the hash is stored. A key is single-use: it works for one stream,
+  and once that stream ends or is stopped it is refused. One open stream
+  per creator; a new setup retires an unused one.
+- **Admission webhook:** OME asks core-api about every RTMP publish
+  (`POST /internal/live/admission` on core-api's private listener, the same
+  one as `/metrics`; never routed by the gateway or ingress). Requests are
+  signed by OME with HMAC-SHA1 (`X-OME-Signature`) using a key from Vault;
+  unsigned or wrongly signed calls get 401. An unknown, used or stopped key
+  is refused. An admitted publish is renamed to the stream ID, so keys
+  never appear in playback URLs. When the encoder disconnects, the stream
+  ends. `live.started` and `live.ended` events go to the outbox.
+- **Stop:** moderators (role `moderator`, step-up MFA, audited as
+  `live.stopped`) and creators (their own stream) end a stream; core-api
+  then calls OME's REST API (token from Vault) to drop the encoder.
+- **API:** `/live/streams` (list LIVE now, create, mine, get, end, watch
+  heartbeat, chat list and send) and `/moderation/live` (monitor figures)
+  plus `/moderation/live/{id}/stop`. Chat is 1 to 200 characters, only
+  while LIVE, at most 5 messages per 10 s per person (422 otherwise).
+  Viewers count as watching for 30 s after their last heartbeat.
+- **Clients:** there is no realtime channel yet, so screens poll (stream
+  and heartbeat every 15 s, chat every 3 s).
+  - Phone G1 Go LIVE creates the stream and shows the RTMP server and the
+    stream key (hidden until asked, copy buttons) for OBS or any RTMP
+    encoder, then LIVE status, viewers and End LIVE.
+  - Phone 18 and web W7 LIVE play the stream (hls.js in low-latency mode;
+    native HLS only without Media Source Extensions, because Chrome's
+    built-in HLS does not parse LL-HLS), with host, Follow, viewers, chat
+    and Share. The web has a "LIVE now" list.
+  - Admin 06 LIVE monitor: every LIVE stream as a tile with viewers, Watch
+    (inline player) and End (reason required), plus live count, streams
+    ended by moderators in the last hour and the latest stops.
+- **Development stack:** service `ome` in compose. Its configuration
+  (`infra/compose/ome/Server.xml.ctmpl`) is rendered by the Vault agent
+  with the webhook key and API token, so no secret is in the repository,
+  an image or an environment variable. It runs as a non-root user with a
+  read-only root filesystem and no capabilities (the upstream image is not
+  distroless; recorded as a deviation). The gateway serves
+  `/live/app/<id>/…` read-only. `infra/compose/dev-encoder.sh` is a test
+  encoder (ffmpeg test pattern) used by the smoke test and e2e tests.
+- **Kubernetes:** OME runs in the `media` namespace like ClamAV, operated
+  by the platform team from the same configuration. The chart wires
+  core-api (`platform.live*` values, Vault path `kv/data/loop/core-api/live`
+  with `webhook_secret` and `api_token`, shared with OME) and a
+  NetworkPolicy that lets only the `media` namespace reach core-api's
+  private port. Leaving `platform.liveIngestURL` empty turns LIVE off
+  (Go LIVE then answers "LIVE isn't available").
+
+## Consequences
+
+- Creators can go LIVE from an encoder, viewers can watch with a few
+  seconds of delay and chat, and moderators can watch and stop streams with
+  an audit trail. The smoke test and three e2e tests (admin, phone, web)
+  publish a real stream end to end.
+- Not built, and left out of the screens rather than shown as fake:
+  - publishing straight from the phone camera (needs a native RTMP or
+    WebRTC encoder module in the app; the design's camera preview stays as
+    the setup backdrop);
+  - gifts and coin balances (coins purchase is open, Gate A Q4);
+  - followers-only or friends-only streams, LIVE moderators assigned by the
+    creator, comment keyword filters;
+  - the monitor's risk score, flags, Warn action and region filter (no
+    classifier or warning workflow exists); reports on a live stream;
+  - follower notifications when someone goes LIVE (the `live.started`
+    event is published for a later consumer);
+  - recording and replays; weekly ranks; pinned products (Shop is out).
+- OME logs the publish URL, which contains the stream key. Keys are
+  single-use, so a logged key cannot start a new stream, but logs are still
+  treated as sensitive.
+- Plain RTMP sends the stream key unencrypted. Acceptable on the
+  development stack; production needs RTMPS or SRT (OQ-L2).
+
+## Open questions
+
+- OQ-L1: OME licence (AGPL-3.0) and the load test on target hardware
+  (ADR 0011 items 1 and 2) are still open before production use.
+- OQ-L2: Production ingest: RTMPS (TLS at a TCP load balancer or OME's own
+  TLS port) or SRT with a passphrase? Which hostname and certificate?
+- OQ-L3: Publishing from the phone: which encoder (WebRTC/WHIP to OME, or
+  an RTMP library), and on which devices?
+- OQ-L4: Who can go LIVE: everyone, or only accounts over an age or
+  follower threshold, as many platforms require?
+- OQ-L5: Gifts during LIVE: coin packs, prices, the creator's share and
+  how they post to the ledger (depends on Gate A Q4).
+- OQ-L6: Recording: keep LIVE streams as replays, for how long, and do
+  moderators need recordings as evidence?

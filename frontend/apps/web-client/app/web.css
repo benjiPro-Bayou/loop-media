@@ -65,6 +65,38 @@
 .comment-input { border-top: 1px solid var(--lp-line); padding: 14px 0 18px; display: flex; flex-direction: column; gap: 8px; }
 .comment-input .lp-field { flex: 1; padding: 12px 14px; }
 
+/* W7 LIVE: 16:9 stage, host bar, chat panel on the right */
+.live-page { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: calc(100vh - 64px); }
+.live-main { padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.live-stage { position: relative; aspect-ratio: 16 / 9; max-height: calc(100vh - 200px); border-radius: 18px; overflow: hidden; display: grid; place-items: center;
+  background: repeating-linear-gradient(135deg, #1c1b19 0 16px, #222120 16px 32px); }
+.live-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.live-stage-note { color: var(--lp-text-2); font-family: var(--lp-font-mono); font-size: 13px; }
+.live-top { position: absolute; top: 14px; left: 14px; display: flex; gap: 8px; align-items: center; }
+.live-badge { background: var(--lp-live); color: var(--lp-accent-ink); font: 700 11px var(--lp-font-mono); letter-spacing: .06em; padding: 4px 7px; border-radius: 5px; }
+.live-chip { display: inline-flex; align-items: center; gap: 5px; background: rgba(0,0,0,.6); color: var(--lp-text); font-weight: 600; font-size: 12.5px; padding: 4px 9px; border-radius: 999px; }
+.live-controls { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; }
+.live-host { display: flex; align-items: center; gap: 14px; }
+.live-host p { margin: 0; overflow-wrap: anywhere; }
+.live-host-line { font-size: 15px; }
+.lp-btn.live-follow { background: var(--lp-live); color: var(--lp-accent-ink); }
+.live-chat { border-left: 1px solid var(--lp-line); display: flex; flex-direction: column; min-height: 0; max-height: calc(100vh - 64px); position: sticky; top: 0; }
+.live-chat-h { margin: 0; font-size: 15px; padding: 20px; border-bottom: 1px solid var(--lp-line); }
+.live-chat-list { list-style: none; margin: 0; padding: 16px 20px; flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.live-chat-list li { display: flex; gap: 10px; align-items: flex-start; }
+.live-chat-list p { margin: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.live-say { border-top: 1px solid var(--lp-line); padding: 14px 20px 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0; }
+.live-input { flex: 1; min-width: 0; background: var(--lp-surface-2); border-radius: 999px; padding: 11px 16px; }
+.live-err { flex-basis: 100%; margin: 0; color: var(--lp-live); font-size: 13px; }
+.live-list { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.live-h1 { margin: 0; font-family: var(--lp-font-display); font-size: 26px; }
+.live-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; }
+.live-card { display: flex; flex-direction: column; gap: 6px; color: var(--lp-text); }
+.live-card-media { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; background: repeating-linear-gradient(135deg, #1c1b19 0 14px, #222120 14px 28px); }
+.live-card-media .live-badge { position: absolute; top: 10px; left: 10px; }
+.live-card-media .live-chip { position: absolute; top: 8px; left: 58px; }
+.live-card:hover strong { text-decoration: underline; }
+
 /* W5 Upload studio: form left, phone preview right */
 .studio { display: grid; grid-template-columns: minmax(0, 796px) 300px; gap: 40px; padding: 26px 36px; }
 .studio-form { display: flex; flex-direction: column; gap: 16px; }
@@ -101,6 +133,8 @@
   .video-panel { border-left: 0; border-top: 1px solid var(--lp-line); min-height: 0; }
   .studio { grid-template-columns: minmax(0, 1fr); padding: 24px; }
   .studio-preview { justify-self: center; }
+  .live-page { grid-template-columns: minmax(0, 1fr); }
+  .live-chat { border-left: 0; border-top: 1px solid var(--lp-line); max-height: 520px; position: static; }
 }
 @media (max-width: 640px) {
   .web-shell { grid-template-columns: 1fr; grid-template-rows: 56px 1fr 60px; min-height: 100dvh; }
@@ -125,4 +159,8 @@
   .studio-actions .lp-btn { flex: 1; }
   .studio-actions .lp-btn[data-variant="primary"] { width: auto; }
   .phone { width: 240px; height: 494px; }
+  .live-main { padding: 12px; }
+  .live-host { flex-wrap: wrap; }
+  .live-page { padding-bottom: 60px; }
+  .live-list { padding: 16px 16px 76px; }
 }

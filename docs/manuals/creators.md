@@ -34,6 +34,26 @@ Web: select **Upload a video**, then **Select file**. Mobile: **Post**, then
   operator publishes it (the review and processing step is not built yet).
   Once published it appears in the feed.
 
+## Go LIVE
+
+Phone: **Create**, then **LIVE**. Add a title (and a topic if you like) and
+select **Go LIVE**. Loop shows a **Server** address and a **Stream key**.
+Enter both in OBS (Settings, Stream, Service: Custom) or any RTMP encoder
+and start streaming; within a few seconds the screen shows **LIVE**, your
+time on air and how many people are watching. Select **End LIVE** to stop.
+
+- The key works for this one stream. Keep it private: anyone with it can
+  stream as you until the stream ends.
+- Streaming straight from the phone camera, gifts and followers-only
+  streams are not available yet.
+
+## Watch LIVE
+
+Phone: **LIVE** at the top of the feed opens the stream with the most
+viewers. Web: **LIVE** in the menu lists everyone LIVE now. In a stream you
+can follow the host, chat (up to 200 characters, 5 messages per 10 seconds)
+and share the link. Video runs a few seconds behind the encoder.
+
 ## Problems
 
 | What you see | What to do |

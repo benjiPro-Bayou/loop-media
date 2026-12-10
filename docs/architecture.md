@@ -40,7 +40,11 @@ flowchart LR
   N -->|video.uploaded| MW[media-worker<br/>ClamAV + FFmpeg]
   MW -->|media.transcoded / rejected| N
   MW -->|HLS, thumbnails| S3
-  V[Vault + agent] -.secret files.-> C & P & R & S3 & K & O
+  E[RTMP encoder<br/>OBS] -->|RTMP 1935, stream key| L[OvenMediaEngine]
+  L -->|admission webhook, signed| C
+  C -->|stop: REST API| L
+  G -->|/live/app LL-HLS| L
+  V[Vault + agent] -.secret files.-> C & P & R & S3 & K & O & L
 ```
 
 ## Modules in core-api
@@ -56,13 +60,13 @@ flowchart LR
 | messages | `messages` | One-to-one direct messages (ADR 0013) |
 | search | (none; OpenSearch indexes) | People and video search, indexed from events (ADR 0014) |
 | payments | `payments` | Double-entry ledger; payout request and approval (maker-checker, step-up MFA, Idempotency-Key) |
+| live | `live` | LIVE streams: one-time stream keys, admission of encoders, viewers, chat, moderator stop (ADR 0020) |
 | integrations | `integrations` | Connector registry and draft versions; secrets only as Vault references |
 | audit | `audit` | Append-only, hash-chained log of staff actions (ADR 0008) |
 | platform | `platform` | Shared: outbox and its relay to NATS, idempotency keys, HTTP middleware, auth, config, secrets |
 
 Not built yet: identity (beyond Keycloak), admin (beyond connectors), help
-desk, push notifications and real-time delivery (the apps poll),
-live.
+desk, push notifications and real-time delivery (the apps poll).
 
 ## Main flows
 
@@ -93,6 +97,15 @@ journal entry (payee liability to payouts in transit), an outbox event and
 an audit row. A second finance user approves it; the requester cannot.
 Sending money to a bank is not built (bank connectors, R-01).
 
+**LIVE.** A creator starts a stream (`POST /v1/live/streams`) and gets the
+RTMP server and a one-time stream key for their encoder. When the encoder
+connects, OvenMediaEngine asks core-api's admission webhook (signed with a
+key from Vault); core-api checks the key, marks the stream LIVE, writes
+`live.started` and renames the stream to its ID. Viewers play LL-HLS
+through the gateway, send heartbeats and chat. Ending the stream (creator,
+moderator or encoder disconnect) writes `live.ended`; a stop drops the
+encoder through OvenMediaEngine's REST API (ADR 0020).
+
 **Events.** Every business write that others need writes an outbox row in
 the same transaction (`platform.outbox`); the relay publishes them to NATS
 JetStream (ADR 0013). media-worker, which has no database, publishes its
@@ -118,6 +131,10 @@ on 127.0.0.1. Everything else is on the private compose network.
 | core-api | MinIO | HTTP 9000 | Presign, object size | User `core-api`, upload bucket only |
 | core-api | Keycloak | HTTP 8080 | JWKS | None |
 | core-api, media-worker | NATS | TLS 4222 | Events (JetStream) | Own user each; media-worker publishes `loop.media.>` only |
+| Encoder (OBS) | OvenMediaEngine | RTMP 1935 | Publish a LIVE stream | One-time stream key, checked by core-api |
+| gateway | OvenMediaEngine | HTTP 3333 | `/live/app/` LL-HLS playback, GET only | None (stream IDs; admitted streams only) |
+| OvenMediaEngine | core-api | HTTP 9090 (private listener) | Admission webhook | HMAC-SHA1 signature, key from Vault |
+| core-api | OvenMediaEngine | HTTP 8081 | Stop a stream | API token from Vault |
 | media-worker | ClamAV | TCP 3310 | Scan uploads (INSTREAM) | Private network only |
 | media-worker | MinIO | HTTP 9000 | Read quarantine; write media, originals, restricted | User `media-worker` |
 | Vault agent | Vault | HTTP 8200 | Render secret files | AppRole |

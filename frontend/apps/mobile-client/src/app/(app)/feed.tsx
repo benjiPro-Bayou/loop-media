@@ -110,7 +110,7 @@ export default function Feed() {
           />
         ) : null}
         <View style={[styles.top, { paddingTop: insets.top + 6 }]} pointerEvents="box-none">
-          <Pressable onPress={() => router.push("/live/preview")} accessibilityRole="button" style={styles.liveBtn}>
+          <Pressable onPress={() => router.push("/live/now")} accessibilityRole="button" style={styles.liveBtn}>
             <Text style={styles.liveText}>LIVE</Text>
           </Pressable>
           <View accessibilityRole="tablist" style={styles.tabs}>

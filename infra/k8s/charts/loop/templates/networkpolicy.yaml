@@ -1,6 +1,7 @@
 # Default deny in this namespace, then only the flows the architecture
-# needs: the ingress controller to the four public services, Prometheus to
-# core-api metrics, and core-api out to the platform namespaces and DNS.
+# needs: the ingress controller to the public services, Prometheus to
+# core-api metrics, OvenMediaEngine to core-api's live admission webhook,
+# and core-api out to the platform namespaces and DNS.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -40,6 +41,26 @@ spec:
             matchLabels: { kubernetes.io/metadata.name: {{ .Values.platform.monitoringNamespace }} }
       ports:
         - { port: 9090, protocol: TCP }
+{{- if .Values.platform.liveIngestURL }}
+---
+# OvenMediaEngine asks core-api whether to admit each RTMP publish; the
+# webhook is on the private metrics listener (ADR 0020).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: live-admission-from-media
+  labels: {{- include "loop.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: core-api }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ .Values.platform.liveNamespace }} }
+      ports:
+        - { port: 9090, protocol: TCP }
+{{- end }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
