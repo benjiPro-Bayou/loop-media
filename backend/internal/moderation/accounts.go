@@ -16,6 +16,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/store"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 )
 
@@ -184,6 +185,10 @@ func (s *service) Act(ctx context.Context, userID uuid.UUID, in NewAccountAction
 		if err := audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: "account." + in.Action, SubjectType: "user", SubjectID: userID, Details: details}); err != nil {
 			return err
 		}
+		ev := map[string]any{"user_id": userID, "action": in.Action, "reason": in.Reason}
+		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectAccountActioned, Payload: ev}); err != nil {
+			return err
+		}
 		out, err = s.account(ctx, q, userID, now)
 		return err
 	})
@@ -271,35 +276,78 @@ func (s *service) ReportCounts(ctx context.Context, targets []uuid.UUID) (map[uu
 
 // TakeDown removes a video from the content list (not from a report).
 func (s *service) TakeDown(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error) {
-	return s.videoAction(ctx, videoID, reason, "video.removed", s.videos.Remove)
+	p, reason, err := s.videoActionCheck(ctx, reason)
+	if err != nil {
+		return content.Video{}, err
+	}
+	v, err := s.videos.Remove(ctx, videoID)
+	if err != nil {
+		return content.Video{}, err
+	}
+	// The content change and the moderation and audit rows are separate
+	// transactions (the modules own their schemas); a failure here is
+	// reported so the moderator retries, and both steps are idempotent.
+	return v, db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := s.recordRemoval(ctx, tx, p.UserID, v, reason); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: "video.removed", SubjectType: "video", SubjectID: videoID,
+			Details: map[string]any{"reason": reason, "creator_id": v.CreatorID.String()}})
+	})
 }
 
 // Restore puts a removed video back.
 func (s *service) Restore(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error) {
-	return s.videoAction(ctx, videoID, reason, "video.restored", s.videos.Restore)
-}
-
-func (s *service) videoAction(ctx context.Context, videoID uuid.UUID, reason, action string, do func(context.Context, uuid.UUID) (content.Video, error)) (content.Video, error) {
-	p, err := s.authorizeModerator(ctx)
+	p, reason, err := s.videoActionCheck(ctx, reason)
 	if err != nil {
 		return content.Video{}, err
+	}
+	v, err := s.restore(ctx, p.UserID, videoID, reason)
+	return v, err
+}
+
+func (s *service) restore(ctx context.Context, actor, videoID uuid.UUID, reason string) (content.Video, error) {
+	v, err := s.videos.Restore(ctx, videoID)
+	if err != nil {
+		return content.Video{}, err
+	}
+	return v, db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := s.q.WithTx(tx).DeleteVideoRemoval(ctx, videoID); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Entry{ActorID: actor, Action: "video.restored", SubjectType: "video", SubjectID: videoID,
+			Details: map[string]any{"reason": reason, "creator_id": v.CreatorID.String()}})
+	})
+}
+
+func (s *service) videoActionCheck(ctx context.Context, reason string) (authz.Principal, string, error) {
+	p, err := s.authorizeModerator(ctx)
+	if err != nil {
+		return p, "", err
 	}
 	reason = clean(reason)
 	if n := utf8.RuneCountInString(reason); n < 1 || n > MaxReasonRunes {
-		return content.Video{}, httpx.Validation("", httpx.FieldError{Field: "reason", Message: "must be 1 to 80 characters"})
+		return p, "", httpx.Validation("", httpx.FieldError{Field: "reason", Message: "must be 1 to 80 characters"})
 	}
-	v, err := do(ctx, videoID)
-	if err != nil {
-		return content.Video{}, err
+	return p, reason, nil
+}
+
+// recordRemoval keeps why a video was taken down (for the creator and an
+// appeal) and tells the creator, once per removal.
+func (s *service) recordRemoval(ctx context.Context, tx pgx.Tx, actor uuid.UUID, v content.Video, reason string) error {
+	q := s.q.WithTx(tx)
+	if _, err := q.GetVideoRemoval(ctx, v.ID); err == nil {
+		return nil // already recorded
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return err
 	}
-	// The content change and its audit row are separate transactions (the
-	// modules own their schemas); an audit failure is reported as an error
-	// so the moderator retries, and both steps are idempotent.
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		return audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: action, SubjectType: "video", SubjectID: videoID,
-			Details: map[string]any{"reason": reason, "creator_id": v.CreatorID.String()}})
-	})
-	return v, err
+	if err := q.UpsertVideoRemoval(ctx, store.UpsertVideoRemovalParams{VideoID: v.ID, CreatorID: v.CreatorID, Reason: reason, ActorID: actor}); err != nil {
+		return err
+	}
+	_, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectContentRemoved, Payload: map[string]any{
+		"video_id": v.ID, "creator_id": v.CreatorID, "reason": reason,
+	}})
+	return err
 }
 
 // StandingCache answers authz.StandingMiddleware's lookups from the

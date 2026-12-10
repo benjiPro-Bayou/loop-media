@@ -109,6 +109,24 @@ type Service interface {
 	// list, with a reason; audited.
 	TakeDown(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error)
 	Restore(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error)
+
+	// MyStatus is the caller's standing, strikes, removed videos and
+	// appeals (ADR 0023). Allowed for suspended and banned accounts.
+	MyStatus(ctx context.Context) (AccountStatus, error)
+	// FileAppeal appeals a removed video of the caller's (videoID) or the
+	// standing on the caller's account. A second appeal on the same target
+	// while one is open returns the open one (created = false).
+	FileAppeal(ctx context.Context, targetType string, videoID uuid.UUID, statement string) (a Appeal, created bool, err error)
+	// AppealQueue lists appeals in a status, oldest first, or (mine) the
+	// caller's decisions, newest first. Moderators only.
+	AppealQueue(ctx context.Context, status string, mine bool, after *httpx.Cursor, limit int) (httpx.Page[Appeal], error)
+	// GetAppeal returns an appeal with its context. Moderators only.
+	GetAppeal(ctx context.Context, id uuid.UUID) (AppealContext, error)
+	// DecideAppeal overturns, upholds or escalates an appeal. Not by the
+	// moderator who took the action. Moderators only; audited.
+	DecideAppeal(ctx context.Context, id uuid.UUID, outcome, note string) (Appeal, error)
+	// AppealStats summarises the appeals queue. Moderators only.
+	AppealStats(ctx context.Context, now time.Time) (AppealStats, error)
 }
 
 // SLA is the review target from report to decision (design: "actioned
@@ -357,7 +375,11 @@ func (s *service) Decide(ctx context.Context, id uuid.UUID, status, note string)
 		return Report{}, err
 	}
 	if out.Status == StatusActionTaken && out.TargetType == TargetVideo {
-		if _, err := s.videos.Remove(ctx, out.TargetID); err != nil {
+		v, err := s.videos.Remove(ctx, out.TargetID)
+		if err != nil {
+			return Report{}, err
+		}
+		if err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error { return s.recordRemoval(ctx, tx, p.UserID, v, out.Reason) }); err != nil {
 			return Report{}, err
 		}
 	}

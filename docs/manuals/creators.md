@@ -67,6 +67,20 @@ lists your streams with their peak viewers.
   likes and comments are not counted. Days are in UTC.
 - Audience age, locations and earnings are not available yet.
 
+## Account status and appeals
+
+Phone: **Settings**, then **Account status**. It shows whether your
+account is in good standing, your strikes in the last 90 days, videos a
+moderator removed, and your appeals. Activity also tells you when a video
+is removed, when your account is restricted, suspended or banned, and when
+an appeal is decided; tap the message to open Account status.
+
+Tap **Appeal** next to a removed video or on your account's standing, and
+explain what we may have missed (up to 1,000 characters). A different
+moderator reviews it. If they reverse the decision, the video comes back or
+your account is reinstated. Each decision can be appealed once. Suspended
+and banned accounts can still appeal.
+
 ## Problems
 
 | What you see | What to do |
@@ -76,4 +90,4 @@ lists your streams with their peak viewers.
 | Upload stops partway | Check the connection and upload again; the upload link lasts 15 minutes |
 | "Too many requests" | Wait a minute; each user can make 300 requests a minute |
 | Signed out unexpectedly | Sign in again |
-| "Account restricted", "Account suspended" or "Account banned" | A moderator acted on your account for breaking the Community Guidelines; the message gives the reason and the end date, if any. You can still contact support from **Settings**, **Contact support** |
+| "Account restricted", "Account suspended" or "Account banned" | A moderator acted on your account for breaking the Community Guidelines; the message gives the reason and the end date, if any. You can appeal from **Settings**, **Account status**, and still contact support from **Settings**, **Contact support** |

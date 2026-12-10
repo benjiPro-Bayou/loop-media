@@ -31,6 +31,22 @@ type ModerationAccountStanding struct {
 	UpdatedAt time.Time
 }
 
+type ModerationAppeal struct {
+	ID             uuid.UUID
+	AppellantID    uuid.UUID
+	TargetType     string
+	TargetID       uuid.UUID
+	OriginalAction string
+	OriginalReason string
+	OriginalActor  uuid.UUID
+	Statement      string
+	Status         string
+	ReviewerID     uuid.NullUUID
+	DecisionNote   string
+	CreatedAt      time.Time
+	DecidedAt      *time.Time
+}
+
 type ModerationReport struct {
 	ID           uuid.UUID
 	ReporterID   uuid.UUID
@@ -45,4 +61,12 @@ type ModerationReport struct {
 	DecisionNote string
 	CreatedAt    time.Time
 	DecidedAt    *time.Time
+}
+
+type ModerationVideoRemoval struct {
+	VideoID   uuid.UUID
+	CreatorID uuid.UUID
+	Reason    string
+	ActorID   uuid.UUID
+	RemovedAt time.Time
 }

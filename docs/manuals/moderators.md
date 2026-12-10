@@ -52,9 +52,21 @@ ADR 0016):
    caption, or filter by status. **Review** plays the video; **Take down**
    removes it with a reason, and **Restore video** puts a removed one back.
    Both are in the audit log.
+7. **Appeals** lists creators' appeals of a removed video or an account
+   action, with tabs for pending, escalated, upheld, overturned and the
+   ones you decided. Open one to see the statement, the original reason,
+   the video or the account's standing, strikes and earlier appeals. You
+   cannot decide an appeal of your own action: a second moderator does.
+   Each decision needs a note, which the creator sees:
+   - **Overturn** restores the video, or reinstates the account.
+   - **Uphold** keeps the decision. The creator cannot appeal it again.
+   - **Escalate** keeps it open on the escalated tab for a senior
+     moderator.
+   Decisions are in the audit log as `appeal.overturned` or
+   `appeal.upheld` (ADR 0023).
 
 The same calls are in Swagger UI at `/docs` (`/v1/moderation/...`,
-`/v1/admin/users...`, `/v1/admin/videos...`).
+`/v1/admin/users...`, `/v1/admin/videos...`, `/v1/moderation/appeals...`).
 
 `action_taken` on a video report removes the video for everyone except its
 creator. Comment removal is not available yet.

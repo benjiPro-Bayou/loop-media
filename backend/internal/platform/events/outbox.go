@@ -30,6 +30,10 @@ const (
 	SubjectVideoRejected   = "video.rejected"
 	SubjectLiveStarted     = "live.started"
 	SubjectLiveEnded       = "live.ended"
+	// Trust and safety outcomes the affected user hears about (ADR 0023).
+	SubjectAccountActioned = "account.actioned"
+	SubjectContentRemoved  = "content.removed"
+	SubjectAppealDecided   = "appeal.decided"
 )
 
 // Subjects published by media-worker straight to JetStream (it has no

@@ -130,3 +130,32 @@ button.ad-tab[aria-selected="true"] { background: var(--op-card); }
   .ad-search .op-input { width: 100%; }
 }
 .ad-tabs { flex-wrap: wrap; }
+
+/* 04 Appeals */
+.ad-appeals { grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); align-items: start; }
+.ad-aqueue-tabs { padding: 10px; border-bottom: 1px solid var(--op-line); }
+.ad-alist { list-style: none; margin: 0; padding: 0; }
+.ad-alist li + li { border-top: 1px solid var(--op-line); }
+.ad-aitem { all: unset; box-sizing: border-box; width: 100%; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; cursor: pointer; font-size: 13px; }
+.ad-aitem:hover { background: var(--op-row); }
+.ad-aitem[aria-current] { background: var(--op-row); box-shadow: inset 3px 0 0 var(--op-ink); }
+.ad-aitem:focus-visible { outline: 2px solid var(--op-ink); outline-offset: -2px; }
+.ad-adetail { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ad-acase { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 18px; align-items: start; }
+.ad-acase[data-media="none"] { grid-template-columns: minmax(0, 1fr); }
+.ad-acase-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ad-acase h2 a { color: inherit; }
+.ad-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ad-box { background: var(--op-row); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; margin: 0; }
+.ad-quote { margin-top: 6px; font-size: 14px; line-height: 1.5; }
+.ad-adecide { flex-wrap: wrap; }
+.ad-astats { flex-direction: row; flex-wrap: wrap; gap: 28px; }
+.ad-astats div { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.ad-astats strong { font-size: 22px; }
+@media (max-width: 900px) {
+  .ad-appeals, .ad-acase { grid-template-columns: 1fr; }
+  .ad-acase .ad-player { max-width: 220px; }
+  .ad-two { grid-template-columns: 1fr; }
+}
+/* Muted text on the tinted row background needs a darker grey for 4.5:1. */
+.ad-aitem .op-mu, .ad-box .op-mu { color: #57534c; }

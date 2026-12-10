@@ -76,6 +76,17 @@ const LOOK: Record<Notification["kind"], { icon: IconName; bg: string; text: str
   report_decided: { icon: "outlined-flag", bg: color.muted, text: "" },
   upload_rejected: { icon: "error-outline", bg: color.live, text: "" },
   support_reply: { icon: "support-agent", bg: color.accent, text: "" },
+  account_action: { icon: "gavel", bg: color.live, text: "" },
+  video_removed: { icon: "block", bg: color.live, text: "" },
+  appeal_decided: { icon: "gavel", bg: color.accent, text: "" },
+};
+
+const ACCOUNT_TEXT: Record<string, string> = {
+  restrict: "Your account was restricted: you can’t post, comment or message for now. Tap to see why and appeal.",
+  suspend: "Your account was suspended. Tap to see why and appeal.",
+  ban: "Your account was banned. Tap to see why and appeal.",
+  reinstate: "Your account is back in good standing.",
+  strike: "Your account received a strike. Tap to see your account status.",
 };
 
 function NotificationRow({ n }: { n: Notification }) {
@@ -96,13 +107,23 @@ function NotificationRow({ n }: { n: Notification }) {
           ? n.status === "solved"
             ? "Support answered and marked your request solved. Reply if you still need help."
             : "Support replied to your request."
-          : look.text;
+          : n.kind === "account_action"
+            ? (ACCOUNT_TEXT[n.status] ?? "There’s an update on your account status.")
+            : n.kind === "video_removed"
+              ? `Your video was removed${n.status ? ` for ${n.status.toLowerCase()}` : ""}. You can appeal.`
+              : n.kind === "appeal_decided"
+                ? n.status === "overturned"
+                  ? "We reviewed your appeal again and reversed our decision."
+                  : "We reviewed your appeal again and kept our decision."
+                : look.text;
   const followed = n.actor_id ? eng.has("follow", n.actor_id) : false;
   const open = () =>
     n.kind === "support_reply" && n.ticket_id
       ? router.push({ pathname: "/support/[id]", params: { id: n.ticket_id } })
       : n.kind === "report_decided"
         ? router.push("/reports")
+        : n.kind === "account_action" || n.kind === "video_removed" || n.kind === "appeal_decided"
+          ? router.push("/account-status")
         : n.actor_id && n.kind === "follow"
           ? router.push({ pathname: "/u/[id]", params: { id: n.actor_id } })
           : router.push("/me");
