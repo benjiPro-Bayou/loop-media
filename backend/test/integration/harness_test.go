@@ -39,6 +39,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
+	"github.com/benjipro-bayou/loop-media/backend/internal/identity"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
 	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
@@ -85,6 +86,8 @@ var (
 	searchAddr string
 	// loki is a fake Loki query API behind deps.Services.Logs.
 	loki = &fakeLoki{}
+	// directory is a fake Keycloak admin API behind deps.Services.Roles.
+	directory = newFakeDirectory()
 )
 
 func TestMain(m *testing.M) {
@@ -226,6 +229,7 @@ func run(m *testing.M) int {
 			Ads:           ads.New(pool, videos, people, stepUp),
 			Live:          liveSvc(stepUp),
 			Analytics:     stats,
+			Roles:         identity.New(pool, directory, stepUp),
 			Search:        finder,
 		},
 		Verifier:    verifier,

@@ -58,6 +58,19 @@
       "protocol": "openid-connect"
     },
     {
+      "clientId": "core-api-directory",
+      "name": "core-api staff directory (service account, ADR 0026)",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocol": "openid-connect",
+      "defaultClientScopes": ["kc-admin-api"]
+    },
+    {
       "clientId": "docs-proxy",
       "name": "API docs sign-in (oauth2-proxy)",
       "enabled": true,

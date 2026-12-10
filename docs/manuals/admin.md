@@ -54,3 +54,26 @@ what the cluster's Loki keeps.
 Only administrators can search logs, with a recent MFA sign-in. Searches
 are structured: the portal never sends a raw query to the log store.
 Logs can contain personal data, so do not copy them outside the portal.
+
+## Roles & access
+
+**Roles & access** (under Platform) shows and changes who can do what in
+the staff portals (ADR 0026). You need the admin role and a recent MFA
+sign-in.
+
+- **Permission matrix**: what each role can do. It mirrors the checks the
+  API makes, so it is read-only; a change is a code change.
+- **Staff**: everyone with a staff role. Select a role pill to remove it
+  (with a reason). The person is signed out everywhere at once.
+- **Grant a role**: enter a username, a role and a reason. Moderator,
+  support agent, ads ops and staff apply at once. **Admin** and
+  **Finance** become an access request that a second administrator must
+  approve on **Access requests**; you can reject your own request but not
+  approve it. Nobody can change their own roles.
+- Someone without an OTP app enrols one at their next sign-in.
+- **SSO & security** shows the sign-in and session policy from Keycloak.
+  **Wellness safeguards** blurs and greys videos until you hover or focus
+  them; it is on by default and the switch applies to this browser.
+
+Every grant, request, rejection and removal is in the **Audit trail**
+(`role.*` actions).

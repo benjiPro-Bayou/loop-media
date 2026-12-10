@@ -42,6 +42,25 @@ test("Logs fits phone, tablet and desktop", async ({ page }) => {
   }
 });
 
+test("Roles & access fits phone, tablet and desktop", async ({ page }) => {
+  resetOtp("admin");
+  await page.goto("/");
+  await staffSignIn(page, "admin");
+  await page.getByRole("link", { name: "Roles & access" }).click();
+  await expect(page.getByRole("heading", { name: "Roles & access" })).toBeVisible();
+  for (const tab of ["Permission matrix", "SSO & security"]) {
+    await page.getByRole("tab", { name: tab }).click();
+    for (const s of sizes) {
+      await page.setViewportSize({ width: s.width, height: s.height });
+      await page.waitForLoadState("networkidle");
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${tab} scrolls sideways at ${s.name} width`).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `test-results/responsive/admin-roles-${tab.split(" ")[0]!.toLowerCase()}-${s.name}.png`, fullPage: true });
+      await expectAccessible(page, `admin-roles-${s.name}`);
+    }
+  }
+});
+
 test("Users, user detail, Content, Rules and Appeals fit phone, tablet and desktop", async ({ page }) => {
   resetOtp("staff");
   await page.goto("/");

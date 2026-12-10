@@ -383,6 +383,9 @@ services:
       LOOP_NATS_CA_FILE: /run/secrets/nats-ca.crt
       LOOP_SEARCH_URL: http://opensearch:9200 # private network only; see ADR 0014
       LOOP_LOKI_URL: http://loki:3100 # private network only; see ADR 0025
+      # Roles & access (ADR 0026): Keycloak admin API via a service account.
+      LOOP_KEYCLOAK_ADMIN_URL: http://keycloak:8080/auth
+      LOOP_DIRECTORY_SECRET_FILE: /run/secrets/keycloak-directory-secret
       LOOP_MEDIA_PUBLIC_URL: http://localhost:8080/media # gateway route to the media bucket
       LOOP_RATE_LIMIT: "300"
       LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004
