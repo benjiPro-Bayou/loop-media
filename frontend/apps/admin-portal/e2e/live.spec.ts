@@ -46,7 +46,7 @@ test("moderator watches a LIVE stream in the monitor and ends it", async ({ page
   // Watch plays the LL-HLS stream through the gateway.
   await tile.getByRole("button", { name: "Watch" }).click();
   const video = tile.locator("video");
-  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 30_000 }).toBeGreaterThan(1);
 
   // End needs a reason; the stream leaves the grid and shows under moderator stops.
   await tile.getByRole("button", { name: "End", exact: true }).click();

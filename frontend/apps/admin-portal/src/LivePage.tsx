@@ -206,8 +206,8 @@ function LiveTile({ stream, creator, onStopped }: { stream: Stream; creator?: Pr
   );
 }
 
-// Low-latency HLS preview: native where the browser has it, hls.js
-// otherwise. Muted with controls.
+// Low-latency HLS preview: hls.js, or native HLS without Media Source
+// Extensions. Muted with controls.
 function LivePlayer({ url, label }: { url: string; label: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [failed, setFailed] = useState(false);
@@ -216,19 +216,22 @@ function LivePlayer({ url, label }: { url: string; label: string }) {
     if (!el) return;
     let destroy: (() => void) | undefined;
     let cancelled = false;
-    if (el.canPlayType("application/vnd.apple.mpegurl")) {
-      el.src = url;
-    } else {
-      void import("hls.js").then(({ default: Hls }) => {
-        if (cancelled) return;
-        if (!Hls.isSupported()) return setFailed(true);
-        const hls = new Hls({ lowLatencyMode: true });
-        hls.on(Hls.Events.ERROR, (_e, d) => d.fatal && setFailed(true));
-        hls.loadSource(url);
-        hls.attachMedia(el);
-        destroy = () => hls.destroy();
-      });
-    }
+    // hls.js wherever Media Source Extensions exist: browsers' built-in
+    // HLS (Chrome's newer one in particular) does not reliably play
+    // low-latency HLS. Native HLS is the fallback (iOS Safari).
+    void import("hls.js").then(({ default: Hls }) => {
+      if (cancelled) return;
+      if (!Hls.isSupported()) {
+        if (el.canPlayType("application/vnd.apple.mpegurl")) el.src = url;
+        else setFailed(true);
+        return;
+      }
+      const hls = new Hls({ lowLatencyMode: true });
+      hls.on(Hls.Events.ERROR, (_e, d) => d.fatal && setFailed(true));
+      hls.loadSource(url);
+      hls.attachMedia(el);
+      destroy = () => hls.destroy();
+    });
     return () => {
       cancelled = true;
       destroy?.();
