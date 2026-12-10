@@ -48,6 +48,7 @@ tags:
   - name: audit
   - name: support
   - name: helpdesk
+  - name: ledger
 paths:
   /users/me:
     get:
@@ -358,6 +359,58 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listPayouts
+      tags: [payouts]
+      summary: Payouts
+      description: Newest first, optionally one status or one payee. Finance role and step-up MFA required.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only payouts in this status.
+          schema:
+            $ref: "#/components/schemas/PayoutStatus"
+        - name: payee_id
+          in: query
+          required: false
+          description: Only this payee's payouts.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of payouts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayoutPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 2f4e6a8c-0b1d-4e3f-a5b7-c9d1e3f5a7b9
+                        payee_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        amount:
+                          currency: USD
+                          minor_units: 128460
+                        reference: Weekly creator payout
+                        status: pending_approval
+                        requested_by: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+                        created_at: "2026-12-08T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -2085,6 +2138,146 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /finance/overview:
+    get:
+      operationId: getFinanceOverview
+      tags: [ledger]
+      summary: Ledger overview by currency
+      description: >-
+        Per currency: what the platform owes payees (payee liability) and to
+        how many payee accounts, payouts in transit, payouts waiting for a
+        checker, and payouts approved in the last 30 days. Finance role and
+        step-up MFA required.
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinanceOverview"
+              examples:
+                overview:
+                  value:
+                    currencies:
+                      - currency: USD
+                        owed_to_payees: 1284600
+                        payees: 42
+                        in_transit: 128460
+                        pending_approval_count: 3
+                        pending_approval_amount: 98400
+                        approved_30d_count: 12
+                        approved_30d_amount: 412000
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /finance/payees:
+    get:
+      operationId: listPayeeBalances
+      tags: [ledger]
+      summary: Payee balances
+      description: One row per payee account (payee and currency), newest account first, with the available balance and payouts waiting for a checker. Finance role and step-up MFA required.
+      parameters:
+        - name: payee_id
+          in: query
+          required: false
+          description: Only this payee.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of payee accounts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PayeeBalancePage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - payee_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        currency: USD
+                        available: 128460
+                        pending_approval: 20000
+                        last_payout_at: "2026-12-08T10:00:00Z"
+                        opened_at: "2026-11-01T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /finance/journal:
+    get:
+      operationId: listJournalEntries
+      tags: [ledger]
+      summary: Ledger journal
+      description: >-
+        Journal entries with their postings, newest first, optionally for one
+        business object (for example a payout ID). Postings are signed: debit
+        positive, credit negative; each entry sums to zero per currency.
+        Finance role and step-up MFA required.
+      parameters:
+        - name: reference
+          in: query
+          required: false
+          description: Only entries for this business object.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of journal entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JournalEntryPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 5a7c9e1b-3d4f-4b6a-8c0e-2f4a6c8e0b2d
+                        kind: payout_requested
+                        reference: 2f4e6a8c-0b1d-4e3f-a5b7-c9d1e3f5a7b9
+                        created_by: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+                        created_at: "2026-12-08T10:00:00Z"
+                        postings:
+                          - account_code: payee_liability
+                            owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                            currency: USD
+                            amount_minor: 128460
+                          - account_code: payouts_in_transit
+                            owner_id: null
+                            currency: USD
+                            amount_minor: -128460
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3128,6 +3321,112 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/HelpdeskMacro"
+
+    PayoutPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Payout"
+        next_cursor:
+          type: [string, "null"]
+
+    CurrencyOverview:
+      description: Amounts are in the currency's minor unit.
+      type: object
+      required: [currency, owed_to_payees, payees, in_transit, pending_approval_count, pending_approval_amount, approved_30d_count, approved_30d_amount]
+      properties:
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        owed_to_payees: { type: integer, format: int64 }
+        payees: { type: integer, format: int64 }
+        in_transit: { type: integer, format: int64 }
+        pending_approval_count: { type: integer, format: int64 }
+        pending_approval_amount: { type: integer, format: int64 }
+        approved_30d_count: { type: integer, format: int64 }
+        approved_30d_amount: { type: integer, format: int64 }
+
+    FinanceOverview:
+      type: object
+      required: [currencies]
+      properties:
+        currencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/CurrencyOverview"
+
+    PayeeBalance:
+      description: Amounts are in the currency's minor unit.
+      type: object
+      required: [payee_id, currency, available, pending_approval, last_payout_at, opened_at]
+      properties:
+        payee_id: { type: string, format: uuid }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        available:
+          description: Owed to the payee now and not yet requested for payout.
+          type: integer
+          format: int64
+        pending_approval:
+          description: Requested payouts waiting for a checker.
+          type: integer
+          format: int64
+        last_payout_at: { type: [string, "null"], format: date-time }
+        opened_at: { type: string, format: date-time }
+
+    PayeeBalancePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PayeeBalance"
+        next_cursor:
+          type: [string, "null"]
+
+    Posting:
+      type: object
+      required: [account_code, owner_id, currency, amount_minor]
+      properties:
+        account_code: { type: string }
+        owner_id:
+          description: The payee, for payee accounts.
+          type: [string, "null"]
+          format: uuid
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        amount_minor:
+          description: Debit positive, credit negative.
+          type: integer
+          format: int64
+
+    JournalEntry:
+      type: object
+      required: [id, kind, reference, created_by, created_at, postings]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string }
+        reference:
+          description: The business object, for example a payout ID.
+          type: string
+          format: uuid
+        created_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        postings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Posting"
+
+    JournalEntryPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/JournalEntry"
+        next_cursor:
+          type: [string, "null"]
 
   examples:
     PublishedVideo:

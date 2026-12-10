@@ -144,7 +144,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Payouts
+         * @description Newest first, optionally one status or one payee. Finance role and step-up MFA required.
+         */
+        get: operations["listPayouts"];
         put?: never;
         /**
          * Request a payout
@@ -952,6 +956,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/finance/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ledger overview by currency
+         * @description Per currency: what the platform owes payees (payee liability) and to how many payee accounts, payouts in transit, payouts waiting for a checker, and payouts approved in the last 30 days. Finance role and step-up MFA required.
+         */
+        get: operations["getFinanceOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/payees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payee balances
+         * @description One row per payee account (payee and currency), newest account first, with the available balance and payouts waiting for a checker. Finance role and step-up MFA required.
+         */
+        get: operations["listPayeeBalances"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/journal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ledger journal
+         * @description Journal entries with their postings, newest first, optionally for one business object (for example a payout ID). Postings are signed: debit positive, credit negative; each entry sums to zero per currency. Finance role and step-up MFA required.
+         */
+        get: operations["listJournalEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1495,6 +1559,88 @@ export interface components {
         HelpdeskMacroList: {
             items: components["schemas"]["HelpdeskMacro"][];
         };
+        PayoutPage: {
+            items: components["schemas"]["Payout"][];
+            next_cursor: string | null;
+        };
+        /** @description Amounts are in the currency's minor unit. */
+        CurrencyOverview: {
+            currency: string;
+            /** Format: int64 */
+            owed_to_payees: number;
+            /** Format: int64 */
+            payees: number;
+            /** Format: int64 */
+            in_transit: number;
+            /** Format: int64 */
+            pending_approval_count: number;
+            /** Format: int64 */
+            pending_approval_amount: number;
+            /** Format: int64 */
+            approved_30d_count: number;
+            /** Format: int64 */
+            approved_30d_amount: number;
+        };
+        FinanceOverview: {
+            currencies: components["schemas"]["CurrencyOverview"][];
+        };
+        /** @description Amounts are in the currency's minor unit. */
+        PayeeBalance: {
+            /** Format: uuid */
+            payee_id: string;
+            currency: string;
+            /**
+             * Format: int64
+             * @description Owed to the payee now and not yet requested for payout.
+             */
+            available: number;
+            /**
+             * Format: int64
+             * @description Requested payouts waiting for a checker.
+             */
+            pending_approval: number;
+            /** Format: date-time */
+            last_payout_at: string | null;
+            /** Format: date-time */
+            opened_at: string;
+        };
+        PayeeBalancePage: {
+            items: components["schemas"]["PayeeBalance"][];
+            next_cursor: string | null;
+        };
+        Posting: {
+            account_code: string;
+            /**
+             * Format: uuid
+             * @description The payee, for payee accounts.
+             */
+            owner_id: string | null;
+            currency: string;
+            /**
+             * Format: int64
+             * @description Debit positive, credit negative.
+             */
+            amount_minor: number;
+        };
+        JournalEntry: {
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            /**
+             * Format: uuid
+             * @description The business object, for example a payout ID.
+             */
+            reference: string;
+            /** Format: uuid */
+            created_by: string;
+            /** Format: date-time */
+            created_at: string;
+            postings: components["schemas"]["Posting"][];
+        };
+        JournalEntryPage: {
+            items: components["schemas"]["JournalEntry"][];
+            next_cursor: string | null;
+        };
     };
     responses: {
         /** @description The request is malformed or fails validation. */
@@ -1910,6 +2056,40 @@ export interface operations {
             409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listPayouts: {
+        parameters: {
+            query?: {
+                /** @description Only payouts in this status. */
+                status?: components["schemas"]["PayoutStatus"];
+                /** @description Only this payee's payouts. */
+                payee_id?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of payouts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
@@ -3296,6 +3476,94 @@ export interface operations {
             404: components["responses"]["NotFound"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getFinanceOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceOverview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listPayeeBalances: {
+        parameters: {
+            query?: {
+                /** @description Only this payee. */
+                payee_id?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of payee accounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayeeBalancePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listJournalEntries: {
+        parameters: {
+            query?: {
+                /** @description Only entries for this business object. */
+                reference?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of journal entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JournalEntryPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
