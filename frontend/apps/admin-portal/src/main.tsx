@@ -12,6 +12,7 @@ import { CasePage } from "./CasePage";
 import { ConnectorsPage } from "./ConnectorsPage";
 import { ContentPage } from "./ContentPage";
 import { LivePage } from "./LivePage";
+import { LogsPage } from "./LogsPage";
 import { OverviewPage } from "./OverviewPage";
 import { ReportsPage } from "./ReportsPage";
 import { RulesPage } from "./RulesPage";
@@ -42,6 +43,7 @@ function Routes() {
     if (moderator && userId) return <UserPage key={userId} id={userId} />;
     if (moderator && path === "/content") return <ContentPage />;
     if (admin && path === "/audit") return <AuditPage />;
+    if (admin && path === "/logs") return <LogsPage />;
     if (admin && path === "/connectors") return <ConnectorsPage />;
     return null;
   })();
