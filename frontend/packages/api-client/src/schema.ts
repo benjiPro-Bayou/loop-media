@@ -1316,6 +1316,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/moderation/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * LIVE monitor summary
+         * @description Figures for the moderators' LIVE monitor: streams live now, streams stopped by moderators in the last hour, and the latest 20 stops of the last 24 hours (newest first). The streams themselves come from listLiveStreams. Moderator role and step-up MFA required.
+         */
+        get: operations["getLiveMonitor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/moderation/live/{stream_id}/stop": {
         parameters: {
             query?: never;
@@ -2176,6 +2196,13 @@ export interface components {
         };
         LiveStopRequest: {
             reason: string;
+        };
+        LiveMonitor: {
+            /** Format: int64 */
+            live: number;
+            /** Format: int64 */
+            stopped_last_hour: number;
+            recent_stops: components["schemas"]["LiveStream"][];
         };
     };
     responses: {
@@ -4659,6 +4686,30 @@ export interface operations {
             404: components["responses"]["NotFound"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getLiveMonitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current LIVE figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveMonitor"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

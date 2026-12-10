@@ -143,14 +143,9 @@ pass "prometheus scrapes core-api; audit chain and ledger metrics healthy"
 
 # 11. Live (ADR 0020): a stream key publishes over RTMP, the stream goes live
 #     with LL-HLS playback through the gateway, unknown or used keys are
-#     refused, and ending the stream disconnects the encoder. The encoder is
-#     ffmpeg from the media-worker image, on the stack's private network.
-encoder() { # [compose run options...] rtmp-url
-  local url=${*: -1}
-  "${COMPOSE[@]}" run "${@:1:$#-1}" --rm --no-deps --entrypoint ffmpeg media-worker -nostdin -loglevel error -re \
-    -f lavfi -i testsrc2=size=360x640:rate=25 -f lavfi -i sine=frequency=440 \
-    -c:v libx264 -preset veryfast -tune zerolatency -g 25 -c:a aac -t 120 -f flv "$url"
-}
+#     refused, and ending the stream disconnects the encoder (test encoder:
+#     infra/compose/dev-encoder.sh).
+ENCODER=(bash "$(dirname "$0")/dev-encoder.sh")
 token=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=loop-dev-cli -d username=creator \
   --data-urlencode "password=$(secret keycloak-init/creator-password)" | jq -r .access_token)
 auth=(-H "Authorization: Bearer $token")
@@ -158,9 +153,9 @@ setup=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(cat /proc/sys/kernel/random
   -d '{"title":"Smoke test live","topic":"test"}' "$BASE/v1/live/streams") || fail "create a live stream"
 stream=$(jq -r .stream.id <<<"$setup")
 key=$(jq -r .stream_key <<<"$setup")
-encoder -T rtmp://ome:1935/app/lk_unknown >/dev/null 2>&1 && fail "an unknown stream key was accepted"
-encoder -d --name loop-smoke-encoder "rtmp://ome:1935/app/$key" >/dev/null || fail "start the test encoder"
-trap 'docker rm -f loop-smoke-encoder >/dev/null 2>&1 || true' EXIT
+"${ENCODER[@]}" try lk_unknown && fail "an unknown stream key was accepted"
+"${ENCODER[@]}" start "$key" loop-smoke-encoder || fail "start the test encoder"
+trap '"${ENCODER[@]}" stop loop-smoke-encoder' EXIT
 for i in $(seq 1 30); do
   [ "$(curl -sf "${auth[@]}" "$BASE/v1/live/streams/$stream" | jq -r .status)" = live ] && break
   [ "$i" -lt 30 ] || fail "the stream did not go live"
@@ -181,7 +176,7 @@ for i in $(seq 1 15); do
   [ "$i" -lt 15 ] || fail "ending the stream did not disconnect the encoder"
   sleep 1
 done
-encoder -T "rtmp://ome:1935/app/$key" >/dev/null 2>&1 && fail "a used stream key was accepted again"
+"${ENCODER[@]}" try "$key" && fail "a used stream key was accepted again"
 pass "live: RTMP publish with a stream key, LL-HLS through the gateway, end disconnects, keys single-use"
 
 echo "smoke test passed"

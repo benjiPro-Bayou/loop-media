@@ -32,6 +32,15 @@ export function fakeVideo(name = "loop-e2e.mp4") {
   return { name, mimeType: "video/mp4", buffer: readFileSync(path.join(root, "backend/internal/media/testdata/clip.mp4")) };
 }
 
+/** Dev only: a test LIVE encoder publishing to OvenMediaEngine with a stream key (infra/compose/dev-encoder.sh). */
+export function startEncoder(streamKey: string, name = "loop-e2e-encoder"): void {
+  execFileSync("bash", [path.join(root, "infra/compose/dev-encoder.sh"), "start", streamKey, name], { cwd: root, stdio: "ignore" });
+}
+
+export function stopEncoder(name = "loop-e2e-encoder"): void {
+  execFileSync("bash", [path.join(root, "infra/compose/dev-encoder.sh"), "stop", name], { cwd: root, stdio: "ignore" });
+}
+
 /** Dev only: clears a user's OTP device so a test can enrol a known one. */
 export function resetOtp(user: string): void {
   execFileSync("bash", [path.join(root, "infra/compose/dev-reset-otp.sh"), user], { cwd: root, stdio: "ignore" });
