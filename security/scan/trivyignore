@@ -2,10 +2,3 @@
 # (.github/workflows/security.yml mounts this file). Each entry needs a
 # reason, who accepted it, and an expiry (exp:YYYY-MM-DD) after which the
 # scan fails again. Remove an entry as soon as the fixed image is pinned.
-
-# libc6 2.41-12+deb13u5 in gcr.io/distroless/nodejs24-debian13 (web-client).
-# OUTPUT_CHARSET is not sanitised; exploiting it needs control of the
-# process environment, which only our deployment sets (no shell in the
-# image). Fixed in deb13u6; Google had not rebuilt the image on 2026-12-09.
-# Accepted by the product owner 2026-12-09 for 7 days (PR 11).
-CVE-2026-136270 exp:2026-12-16
