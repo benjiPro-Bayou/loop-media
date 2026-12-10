@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -84,6 +86,22 @@ type Service interface {
 	// Remove takes a video down after a moderation decision. Moderators
 	// only; the moderation module calls it inside its own checks.
 	Remove(ctx context.Context, id uuid.UUID) (Video, error)
+	// Restore puts a removed video back (it must have been transcoded).
+	// Moderators only; the moderation module calls it inside its checks.
+	Restore(ctx context.Context, id uuid.UUID) (Video, error)
+	// AdminList is the staff content list in any state, newest first.
+	// Moderators only (ADR 0022).
+	AdminList(ctx context.Context, f AdminFilter, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
+	// CountByCreator counts a creator's videos, all and published.
+	// Moderators only.
+	CountByCreator(ctx context.Context, creatorID uuid.UUID) (total, published int64, err error)
+}
+
+// AdminFilter narrows AdminList. Empty fields match everything.
+type AdminFilter struct {
+	State     State
+	Query     string // video ID, or part of the caption
+	CreatorID uuid.UUID
 }
 
 // MaxUploadBytes is the platform ceiling on a video upload (2 GiB), the
@@ -124,6 +142,9 @@ func toVideo(v store.ContentVideo) Video {
 func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket, error) {
 	p, err := authz.FromContext(ctx)
 	if err != nil {
+		return UploadTicket{}, err
+	}
+	if err := authz.RequireNotRestricted(ctx); err != nil {
 		return UploadTicket{}, err
 	}
 	if !AllowedContentTypes[in.ContentType] {
@@ -336,3 +357,70 @@ func ReplayPublished(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 }
 
 const replayBatch = 500
+
+func (s *service) Restore(ctx context.Context, id uuid.UUID) (Video, error) {
+	if _, err := authz.RequireRole(ctx, authz.RoleModerator); err != nil {
+		return Video{}, err
+	}
+	var v store.ContentVideo
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if v, err = s.q.WithTx(tx).RestoreVideo(ctx, id); err != nil {
+			return err
+		}
+		_, err = events.Write(ctx, tx, publishedEvent(v))
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		cur, gerr := s.q.GetVideo(ctx, id)
+		if gerr != nil {
+			return Video{}, httpx.NotFound("")
+		}
+		if cur.State == store.ContentVideoState(StatePublished) {
+			return toVideo(cur), nil // already up
+		}
+		return Video{}, httpx.Conflict("only a removed video that was processed can be restored")
+	}
+	if err != nil {
+		return Video{}, err
+	}
+	return toVideo(v), nil
+}
+
+func (s *service) AdminList(ctx context.Context, f AdminFilter, after *httpx.Cursor, limit int) (httpx.Page[Video], error) {
+	if _, err := authz.RequireRole(ctx, authz.RoleModerator); err != nil {
+		return httpx.Page[Video]{}, err
+	}
+	q := strings.TrimSpace(f.Query)
+	if utf8.RuneCountInString(q) > 100 {
+		return httpx.Page[Video]{}, httpx.Validation("", httpx.FieldError{Field: "q", Message: "must be at most 100 characters"})
+	}
+	arg := store.AdminListVideosParams{Q: strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q), RowLimit: httpx.RowLimit(limit)}
+	if f.State != "" {
+		arg.State = store.NullContentVideoState{ContentVideoState: store.ContentVideoState(f.State), Valid: true}
+	}
+	if f.CreatorID != uuid.Nil {
+		arg.CreatorID = uuid.NullUUID{UUID: f.CreatorID, Valid: true}
+	}
+	if after != nil {
+		arg.AfterAt = &after.At
+		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.AdminListVideos(ctx, arg)
+	if err != nil {
+		return httpx.Page[Video]{}, err
+	}
+	vs := make([]Video, len(rows))
+	for i, r := range rows {
+		vs[i] = toVideo(r)
+	}
+	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: v.CreatedAt, ID: v.ID} }), nil
+}
+
+func (s *service) CountByCreator(ctx context.Context, creatorID uuid.UUID) (int64, int64, error) {
+	if _, err := authz.RequireRole(ctx, authz.RoleModerator); err != nil {
+		return 0, 0, err
+	}
+	c, err := s.q.CountByCreator(ctx, creatorID)
+	return c.Total, c.Published, err
+}

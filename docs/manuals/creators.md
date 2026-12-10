@@ -76,3 +76,4 @@ lists your streams with their peak viewers.
 | Upload stops partway | Check the connection and upload again; the upload link lasts 15 minutes |
 | "Too many requests" | Wait a minute; each user can make 300 requests a minute |
 | Signed out unexpectedly | Sign in again |
+| "Account restricted", "Account suspended" or "Account banned" | A moderator acted on your account for breaking the Community Guidelines; the message gives the reason and the end date, if any. You can still contact support from **Settings**, **Contact support** |

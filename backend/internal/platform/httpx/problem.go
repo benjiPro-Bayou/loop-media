@@ -104,3 +104,9 @@ func IsStatus(err error, status int) bool {
 	var p *Problem
 	return errors.As(err, &p) && p.Status == status
 }
+
+// AccountStanding returns the 403 problem for an account under a
+// moderator's restriction, suspension or ban (ADR 0022).
+func AccountStanding(title, detail string) *Problem {
+	return newProblem(http.StatusForbidden, "account-standing", title, detail)
+}

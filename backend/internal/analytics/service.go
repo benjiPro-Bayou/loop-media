@@ -83,6 +83,9 @@ type Service interface {
 	Handle(ctx context.Context, id uuid.UUID, subject string, body []byte) error
 	// Purge deletes raw views older than Retention.
 	Purge(ctx context.Context, now time.Time) (int64, error)
+	// ViewCounts returns the views kept for each video (staff content
+	// list). Moderators only.
+	ViewCounts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error)
 }
 
 func New(pool *pgxpool.Pool, videos content.Service, people users.Service) Service {
@@ -267,4 +270,22 @@ func (s *service) Purge(ctx context.Context, now time.Time) (int64, error) {
 	}
 	b, err := s.q.PurgeProfileViewsBefore(ctx, before)
 	return a + b, err
+}
+
+func (s *service) ViewCounts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error) {
+	if _, err := authz.RequireRole(ctx, authz.RoleModerator); err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]int64, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.ViewsByVideo(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.VideoID] = r.Views
+	}
+	return out, nil
 }

@@ -83,6 +83,9 @@ func (s *service) CreateComment(ctx context.Context, videoID uuid.UUID, body str
 	if err != nil {
 		return Comment{}, err
 	}
+	if err := authz.RequireNotRestricted(ctx); err != nil {
+		return Comment{}, err
+	}
 	body = strings.TrimSpace(body)
 	if body == "" || utf8.RuneCountInString(body) > MaxCommentRunes {
 		return Comment{}, httpx.Validation("", httpx.FieldError{Field: "body", Message: "must be 1 to 2000 characters"})

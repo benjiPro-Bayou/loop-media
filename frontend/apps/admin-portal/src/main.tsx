@@ -9,10 +9,13 @@ import { ApiProvider } from "./api";
 import { AuditPage } from "./AuditPage";
 import { CasePage } from "./CasePage";
 import { ConnectorsPage } from "./ConnectorsPage";
+import { ContentPage } from "./ContentPage";
 import { LivePage } from "./LivePage";
 import { OverviewPage } from "./OverviewPage";
 import { ReportsPage } from "./ReportsPage";
 import { useRoles } from "./Shell";
+import { UserPage } from "./UserPage";
+import { UsersPage } from "./UsersPage";
 
 const config = await loadPortalConfig({
   apiBaseUrl: "http://localhost:8080/v1",
@@ -25,11 +28,15 @@ function Routes() {
   const { moderator, admin } = useRoles();
   const home = moderator ? "/" : "/connectors";
   const caseId = /^\/reports\/([0-9a-f-]{36})$/i.exec(path)?.[1];
+  const userId = /^\/users\/([0-9a-f-]{36})$/i.exec(path)?.[1];
   const page = (() => {
     if (moderator && path === "/") return <OverviewPage />;
     if (moderator && path === "/reports") return <ReportsPage />;
     if (moderator && path === "/live") return <LivePage />;
     if (moderator && caseId) return <CasePage key={caseId} id={caseId} />;
+    if (moderator && path === "/users") return <UsersPage />;
+    if (moderator && userId) return <UserPage key={userId} id={userId} />;
+    if (moderator && path === "/content") return <ContentPage />;
     if (admin && path === "/audit") return <AuditPage />;
     if (admin && path === "/connectors") return <ConnectorsPage />;
     return null;

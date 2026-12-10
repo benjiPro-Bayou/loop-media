@@ -232,6 +232,9 @@ func (s *service) Create(ctx context.Context, title, topic string) (Setup, error
 	if err != nil {
 		return Setup{}, err
 	}
+	if err := authz.RequireNotRestricted(ctx); err != nil {
+		return Setup{}, err
+	}
 	var fields []httpx.FieldError
 	title, fe := trimmed(title, "title", 1, 100)
 	if fe != nil {

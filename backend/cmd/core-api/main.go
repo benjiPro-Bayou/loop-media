@@ -216,6 +216,7 @@ func run() error {
 			slog.Error("media results consumer stopped", "err", err)
 		}
 	}()
+	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
@@ -223,7 +224,7 @@ func run() error {
 			Content:       videos,
 			Feed:          feed.New(videos),
 			Social:        soc,
-			Moderation:    moderation.New(pool, videos, people, soc, stepUp),
+			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
 			Messages:      messages.New(pool, people, soc),
 			Search:        finder,
@@ -236,6 +237,7 @@ func run() error {
 			Analytics:     stats,
 		},
 		Verifier:    verifier,
+		Standing:    standingCache.Lookup,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
 		RateLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: cfg.RateLimit, Window: cfg.RateWindow, Prefix: "rl:core-api:"},
 		Docs:        apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: cfg.StepUpACR},

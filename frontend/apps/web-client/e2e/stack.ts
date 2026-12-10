@@ -98,9 +98,31 @@ export async function staffSignIn(page: import("@playwright/test").Page, user: P
  */
 export function seedView(creatorId: string): string | null {
   if (!/^[0-9a-f-]{36}$/.test(creatorId)) throw new Error(`not a user id: ${creatorId}`);
-  const out = execFileSync("docker", [...compose, "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "loop", "-qtA", "-c",
-    `WITH v AS (SELECT id FROM content.videos WHERE creator_id = '${creatorId}' AND state = 'published' ORDER BY published_at DESC LIMIT 1)
+  return (
+    psql(`WITH v AS (SELECT id FROM content.videos WHERE creator_id = '${creatorId}' AND state = 'published' ORDER BY published_at DESC LIMIT 1)
      INSERT INTO analytics.video_views (video_id, creator_id, viewer_id, window_at, source, watched_ms)
-     SELECT id, '${creatorId}', gen_random_uuid(), date_trunc('hour', now()), 'feed', 4200 FROM v RETURNING video_id`], { encoding: "utf8" }).trim();
-  return out || null;
+     SELECT id, '${creatorId}', gen_random_uuid(), date_trunc('hour', now()), 'feed', 4200 FROM v RETURNING video_id`) || null
+  );
+}
+
+function psql(sql: string): string {
+  return execFileSync("docker", [...compose, "exec", "-T", "postgres", "psql", "-U", "postgres", "-d", "loop", "-qtA", "-c", sql], { encoding: "utf8" }).trim();
+}
+
+/** Dev only: lifts any moderator restriction on a user (test clean-up). */
+export function clearStanding(userId: string): void {
+  if (!/^[0-9a-f-]{36}$/.test(userId)) throw new Error(`not a user id: ${userId}`);
+  psql(`DELETE FROM moderation.account_standing WHERE user_id = '${userId}'`);
+}
+
+/** Dev only: the creator's newest published video that finished processing, or null. */
+export function newestPublished(creatorId: string): string | null {
+  if (!/^[0-9a-f-]{36}$/.test(creatorId)) throw new Error(`not a user id: ${creatorId}`);
+  return psql(`SELECT id FROM content.videos WHERE creator_id = '${creatorId}' AND state = 'published' AND media_prefix IS NOT NULL ORDER BY published_at DESC LIMIT 1`) || null;
+}
+
+/** Dev only: puts a video back to published (test clean-up after a take-down). */
+export function republish(videoId: string): void {
+  if (!/^[0-9a-f-]{36}$/.test(videoId)) throw new Error(`not a video id: ${videoId}`);
+  psql(`UPDATE content.videos SET state = 'published' WHERE id = '${videoId}' AND state = 'removed' AND media_prefix IS NOT NULL`);
 }

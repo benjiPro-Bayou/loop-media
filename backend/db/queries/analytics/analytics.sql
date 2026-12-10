@@ -61,3 +61,9 @@ DELETE FROM analytics.video_views WHERE viewed_at < sqlc.arg(before_at);
 
 -- name: PurgeProfileViewsBefore :execrows
 DELETE FROM analytics.profile_views WHERE viewed_at < sqlc.arg(before_at);
+
+-- name: ViewsByVideo :many
+-- Views kept (the last 90 days) for each video, for the staff content list.
+SELECT video_id, count(*) AS views FROM analytics.video_views
+WHERE video_id = ANY(sqlc.arg(video_ids)::uuid[])
+GROUP BY video_id;

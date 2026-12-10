@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -94,6 +95,57 @@ type ListUsersAfterParams struct {
 // Keyset walk over every profile, for "core-api search-reindex".
 func (q *Queries) ListUsersAfter(ctx context.Context, arg ListUsersAfterParams) ([]UsersUser, error) {
 	rows, err := q.db.Query(ctx, listUsersAfter, arg.After, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsersUser
+	for rows.Next() {
+		var i UsersUser
+		if err := rows.Scan(
+			&i.ID,
+			&i.Handle,
+			&i.DisplayName,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchUsers = `-- name: SearchUsers :many
+SELECT id, handle, display_name, created_at FROM users.users
+WHERE ($1::text = ''
+       OR id::text = $1::text
+       OR handle ILIKE '%' || $1::text || '%'
+       OR display_name ILIKE '%' || $1::text || '%')
+  AND ($2::timestamptz IS NULL
+       OR (created_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $4
+`
+
+type SearchUsersParams struct {
+	Q        string
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+// Staff directory: newest first; q matches the ID exactly or the handle or
+// display name as a substring (case-insensitive). Empty q lists everyone.
+func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]UsersUser, error) {
+	rows, err := q.db.Query(ctx, searchUsers,
+		arg.Q,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
