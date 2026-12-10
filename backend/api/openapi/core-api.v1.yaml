@@ -3004,6 +3004,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LiveMonitor"
+              examples:
+                quiet:
+                  value:
+                    live: 3
+                    stopped_last_hour: 0
+                    recent_stops: []
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

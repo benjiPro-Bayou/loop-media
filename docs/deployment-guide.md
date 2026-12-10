@@ -12,7 +12,7 @@ Compose, what every setting means, and what is missing for Kubernetes.
 - 4 CPU, 10 GB RAM, 15 GB disk. OpenSearch wants 1 GB and ClamAV about 1.5 GB; media-worker uses up to 6 GB of memory-backed scratch space while transcoding a large upload.
 - Outbound access to Docker Hub, gcr.io and the Go module proxy for the
   first build (MinIO, mc and oauth2-proxy are compiled from pinned source).
-- Ports 3000 to 3004, 8080 and 9000 free on 127.0.0.1.
+- Ports 1935, 3000 to 3004, 8080 and 9000 free on 127.0.0.1.
 
 ### Start
 
@@ -37,6 +37,7 @@ migrate, Keycloak setup, core-api, oauth2-proxy, gateway and the web apps.
 | http://localhost:3000 | Web client; sign in as `creator` |
 | http://localhost:3001, :3002, :3003, :3004 | Admin, finance, help desk and business portals; OTP enrolment at first staff sign-in |
 | `docker compose -f compose.dev.yml exec core-api /core-api audit-verify` | `audit chain intact` |
+| `bash infra/compose/dev-encoder.sh start <stream key>` | Test LIVE encoder (key from Go LIVE or `POST /v1/live/streams`); the stream turns LIVE; `stop` ends it |
 | `docker compose -f compose.dev.yml exec core-api /core-api search-reindex` | `search-reindex queued` with counts (rebuilds search after a restore) |
 
 Development user passwords:
@@ -103,6 +104,10 @@ Vault agent renders.
 | `LOOP_RATE_LIMIT`, `LOOP_RATE_WINDOW` | | `300`, `1m` | Requests per user per window |
 | `LOOP_CORS_ORIGINS` | | | Comma-separated allowed origins |
 | `LOOP_STEPUP_ACR`, `LOOP_STEPUP_MAX_AGE` | | `mfa`, `5m` | MFA level and age required for payouts |
+| `LOOP_LIVE_INGEST_URL` | | | RTMP server shown to creators (e.g. `rtmp://host:1935/app`); empty turns LIVE off |
+| `LOOP_LIVE_PLAYBACK_URL` | | | Base URL of LL-HLS playback (`<url>/app/<stream id>/llhls.m3u8`) |
+| `LOOP_LIVE_WEBHOOK_SECRET_FILE` | with LIVE | | Key OvenMediaEngine signs admission webhooks with (also in its config) |
+| `LOOP_LIVE_API_URL`, `LOOP_LIVE_API_TOKEN_FILE` | | | OvenMediaEngine REST API and token, to drop stopped streams |
 
 ### Admin, finance and help desk portals (static server)
 
