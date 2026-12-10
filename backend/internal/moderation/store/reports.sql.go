@@ -53,6 +53,31 @@ func (q *Queries) DecideReport(ctx context.Context, arg DecideReportParams) (Mod
 	return i, err
 }
 
+const getReport = `-- name: GetReport :one
+SELECT id, reporter_id, target_type, target_id, reason, sub_reason, details, at_ms, status, decided_by, decision_note, created_at, decided_at FROM moderation.reports WHERE id = $1
+`
+
+func (q *Queries) GetReport(ctx context.Context, id uuid.UUID) (ModerationReport, error) {
+	row := q.db.QueryRow(ctx, getReport, id)
+	var i ModerationReport
+	err := row.Scan(
+		&i.ID,
+		&i.ReporterID,
+		&i.TargetType,
+		&i.TargetID,
+		&i.Reason,
+		&i.SubReason,
+		&i.Details,
+		&i.AtMs,
+		&i.Status,
+		&i.DecidedBy,
+		&i.DecisionNote,
+		&i.CreatedAt,
+		&i.DecidedAt,
+	)
+	return i, err
+}
+
 const getReportForUpdate = `-- name: GetReportForUpdate :one
 SELECT id, reporter_id, target_type, target_id, reason, sub_reason, details, at_ms, status, decided_by, decision_note, created_at, decided_at FROM moderation.reports WHERE id = $1 FOR UPDATE
 `
@@ -237,6 +262,61 @@ func (q *Queries) ListReportsByStatus(ctx context.Context, arg ListReportsByStat
 	return items, nil
 }
 
+const listReportsByTarget = `-- name: ListReportsByTarget :many
+SELECT id, reporter_id, target_type, target_id, reason, sub_reason, details, at_ms, status, decided_by, decision_note, created_at, decided_at FROM moderation.reports
+WHERE target_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $4
+`
+
+type ListReportsByTargetParams struct {
+	TargetID uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+func (q *Queries) ListReportsByTarget(ctx context.Context, arg ListReportsByTargetParams) ([]ModerationReport, error) {
+	rows, err := q.db.Query(ctx, listReportsByTarget,
+		arg.TargetID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ModerationReport
+	for rows.Next() {
+		var i ModerationReport
+		if err := rows.Scan(
+			&i.ID,
+			&i.ReporterID,
+			&i.TargetType,
+			&i.TargetID,
+			&i.Reason,
+			&i.SubReason,
+			&i.Details,
+			&i.AtMs,
+			&i.Status,
+			&i.DecidedBy,
+			&i.DecisionNote,
+			&i.CreatedAt,
+			&i.DecidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openReportFor = `-- name: OpenReportFor :one
 SELECT id, reporter_id, target_type, target_id, reason, sub_reason, details, at_ms, status, decided_by, decision_note, created_at, decided_at FROM moderation.reports
 WHERE reporter_id = $1 AND target_type = $2
@@ -268,4 +348,141 @@ func (q *Queries) OpenReportFor(ctx context.Context, arg OpenReportForParams) (M
 		&i.DecidedAt,
 	)
 	return i, err
+}
+
+const openReportsByReason = `-- name: OpenReportsByReason :many
+SELECT reason, count(*)::bigint AS n
+FROM moderation.reports
+WHERE status = 'open'
+GROUP BY reason
+ORDER BY n DESC, reason
+LIMIT 10
+`
+
+type OpenReportsByReasonRow struct {
+	Reason string
+	N      int64
+}
+
+func (q *Queries) OpenReportsByReason(ctx context.Context) ([]OpenReportsByReasonRow, error) {
+	rows, err := q.db.Query(ctx, openReportsByReason)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenReportsByReasonRow
+	for rows.Next() {
+		var i OpenReportsByReasonRow
+		if err := rows.Scan(&i.Reason, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reportTotals = `-- name: ReportTotals :one
+SELECT
+  count(*) FILTER (WHERE status = 'open')::bigint                                        AS open,
+  count(*) FILTER (WHERE status = 'open' AND created_at < $1)::bigint   AS breaching,
+  count(*) FILTER (WHERE created_at >= $2)::bigint                          AS received,
+  count(*) FILTER (WHERE decided_at >= $2)::bigint                          AS decided,
+  -- -1 when nothing was decided in the window.
+  coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM decided_at - created_at))
+     FILTER (WHERE decided_at >= $2), -1)::float8                           AS median_seconds
+FROM moderation.reports
+WHERE status = 'open' OR created_at >= $2 OR decided_at >= $2
+`
+
+type ReportTotalsParams struct {
+	SlaCutoff time.Time
+	Since     time.Time
+}
+
+type ReportTotalsRow struct {
+	Open          int64
+	Breaching     int64
+	Received      int64
+	Decided       int64
+	MedianSeconds float64
+}
+
+func (q *Queries) ReportTotals(ctx context.Context, arg ReportTotalsParams) (ReportTotalsRow, error) {
+	row := q.db.QueryRow(ctx, reportTotals, arg.SlaCutoff, arg.Since)
+	var i ReportTotalsRow
+	err := row.Scan(
+		&i.Open,
+		&i.Breaching,
+		&i.Received,
+		&i.Decided,
+		&i.MedianSeconds,
+	)
+	return i, err
+}
+
+const reportsDecidedHourly = `-- name: ReportsDecidedHourly :many
+SELECT date_trunc('hour', decided_at)::timestamptz AS hour, count(*)::bigint AS n
+FROM moderation.reports
+WHERE decided_at >= $1
+GROUP BY 1
+`
+
+type ReportsDecidedHourlyRow struct {
+	Hour time.Time
+	N    int64
+}
+
+func (q *Queries) ReportsDecidedHourly(ctx context.Context, since *time.Time) ([]ReportsDecidedHourlyRow, error) {
+	rows, err := q.db.Query(ctx, reportsDecidedHourly, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReportsDecidedHourlyRow
+	for rows.Next() {
+		var i ReportsDecidedHourlyRow
+		if err := rows.Scan(&i.Hour, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reportsReceivedHourly = `-- name: ReportsReceivedHourly :many
+SELECT date_trunc('hour', created_at)::timestamptz AS hour, count(*)::bigint AS n
+FROM moderation.reports
+WHERE created_at >= $1
+GROUP BY 1
+`
+
+type ReportsReceivedHourlyRow struct {
+	Hour time.Time
+	N    int64
+}
+
+func (q *Queries) ReportsReceivedHourly(ctx context.Context, since time.Time) ([]ReportsReceivedHourlyRow, error) {
+	rows, err := q.db.Query(ctx, reportsReceivedHourly, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReportsReceivedHourlyRow
+	for rows.Next() {
+		var i ReportsReceivedHourlyRow
+		if err := rows.Scan(&i.Hour, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

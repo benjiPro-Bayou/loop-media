@@ -489,6 +489,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/moderation/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Review queue health
+         * @description Counts for the Trust and Safety overview: open reports, reports past the 4-hour review target, the last 24 hours received and actioned (total and hourly), median time to a decision, and open reports by reason. Moderator role and step-up MFA required.
+         */
+        get: operations["getModerationStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/reports/{report_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Report ID. */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One report
+         * @description Moderator role and step-up MFA required.
+         */
+        get: operations["getModerationReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/targets/{target_id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the reported video, user or comment. */
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Every report on one target
+         * @description Newest first, in any status, for a case's report breakdown and history. Moderator role and step-up MFA required.
+         */
+        get: operations["listTargetReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit trail
+         * @description Privileged actions from the append-only audit log, newest first, optionally for one action or one subject. Admin role and step-up MFA required.
+         */
+        get: operations["listAuditEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -913,6 +999,54 @@ export interface components {
             /** @enum {string} */
             status: "action_taken" | "no_violation";
             note?: string;
+        };
+        ModerationStats: {
+            open: number;
+            /** @description Open reports older than the review target. */
+            breaching_sla: number;
+            /** @description The review target, from first report to decision. */
+            sla_minutes: number;
+            received_24h: number;
+            decided_24h: number;
+            /** @description Over reports decided in the last 24 hours; null when none were. */
+            median_minutes_to_decision_24h: number | null;
+            open_by_reason: {
+                reason: string;
+                count: number;
+            }[];
+            /** @description The last 24 hours, oldest first, one entry per hour. */
+            hourly: {
+                /** Format: date-time */
+                hour: string;
+                received: number;
+                decided: number;
+            }[];
+        };
+        AuditEvent: {
+            /** Format: int64 */
+            seq: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            occurred_at: string;
+            /**
+             * Format: uuid
+             * @description Null for system actions.
+             */
+            actor_id: string | null;
+            action: string;
+            subject_type: string;
+            /** Format: uuid */
+            subject_id: string;
+            details: {
+                [key: string]: unknown;
+            };
+            /** @description Hex SHA-256 of this row in the hash chain. */
+            hash: string;
+        };
+        AuditEventPage: {
+            items: components["schemas"]["AuditEvent"][];
+            next_cursor: string | null;
         };
         CreateCommentRequest: {
             body: string;
@@ -2051,6 +2185,125 @@ export interface operations {
             409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getModerationStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current queue figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationStats"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getModerationReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Report ID. */
+                report_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listTargetReports: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description ID of the reported video, user or comment. */
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModerationReportPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAuditEvents: {
+        parameters: {
+            query?: {
+                /** @description Only this action, for example `report.decided`. */
+                action?: string;
+                /** @description Only events about this subject. */
+                subject_id?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of audit events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditEventPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

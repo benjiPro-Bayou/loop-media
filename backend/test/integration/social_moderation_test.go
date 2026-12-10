@@ -292,3 +292,67 @@ func TestModeratorDecisionRemovesVideo(t *testing.T) {
 		t.Fatalf("reporter's list = %+v", page)
 	}
 }
+
+func TestCaseReviewStatsAndAuditTrail(t *testing.T) {
+	creator, r1, r2 := signedUp(t), signedUp(t), signedUp(t)
+	mod := signedUp(t, withRoles(authz.RoleModerator), withMFA(time.Minute))
+	admin := signedUp(t, withRoles(authz.RoleAdmin), withMFA(time.Minute))
+	vid := publishedVideo(t, &creator)
+	_, a := report(t, &r1, map[string]any{"target_type": "video", "target_id": vid, "reason": "Spam or scams"})
+	_, b := report(t, &r2, map[string]any{"target_type": "video", "target_id": vid, "reason": "Violence"})
+
+	// One report, and every report on its target for the breakdown.
+	r := do(t, req{method: "GET", path: "/v1/moderation/reports/" + a.Id.String(), as: &mod})
+	expect(t, r, 200)
+	var one api.ModerationReport
+	r.json(t, &one)
+	if one.Id != a.Id || one.ReporterId != r1.ID {
+		t.Fatalf("report = %+v", one)
+	}
+	expect(t, do(t, req{method: "GET", path: "/v1/moderation/reports/" + uuid.NewString(), as: &mod}), 404)
+	r = do(t, req{method: "GET", path: "/v1/moderation/targets/" + vid.String() + "/reports?limit=1", as: &mod})
+	expect(t, r, 200)
+	var pg api.ModerationReportPage
+	r.json(t, &pg)
+	if len(pg.Items) != 1 || pg.Items[0].Id != b.Id || pg.NextCursor == nil {
+		t.Fatalf("first page = %+v", pg)
+	}
+	r = do(t, req{method: "GET", path: "/v1/moderation/targets/" + vid.String() + "/reports?limit=1&cursor=" + *pg.NextCursor, as: &mod})
+	r.json(t, &pg)
+	if len(pg.Items) != 1 || pg.Items[0].Id != a.Id {
+		t.Fatalf("second page = %+v", pg)
+	}
+
+	// Stats count open reports and this hour's arrivals and decisions.
+	stats := func() api.ModerationStats {
+		r := do(t, req{method: "GET", path: "/v1/moderation/stats", as: &mod})
+		expect(t, r, 200)
+		var s api.ModerationStats
+		r.json(t, &s)
+		return s
+	}
+	before := stats()
+	if before.Open < 2 || before.SlaMinutes != 240 || len(before.Hourly) != 24 || before.Hourly[23].Received < 2 {
+		t.Fatalf("stats = %+v", before)
+	}
+	expect(t, do(t, req{method: "POST", path: "/v1/moderation/reports/" + a.Id.String() + "/decision", as: &mod,
+		idem: uuid.NewString(), body: map[string]any{"status": "no_violation"}}), 200)
+	after := stats()
+	if after.Open != before.Open-1 || after.Decided24h != before.Decided24h+1 || after.Hourly[23].Decided != before.Hourly[23].Decided+1 ||
+		after.MedianMinutesToDecision24h == nil {
+		t.Fatalf("after decision: %+v (before %+v)", after, before)
+	}
+
+	// The decision is on the audit trail, filtered by subject; moderators
+	// without the admin role cannot read it.
+	expect(t, do(t, req{method: "GET", path: "/v1/admin/audit", as: &mod}), 403)
+	r = do(t, req{method: "GET", path: "/v1/admin/audit?action=report.decided&subject_id=" + a.Id.String(), as: &admin})
+	expect(t, r, 200)
+	var trail api.AuditEventPage
+	r.json(t, &trail)
+	if len(trail.Items) != 1 || trail.Items[0].ActorId == nil || *trail.Items[0].ActorId != mod.ID ||
+		trail.Items[0].Details["status"] != "no_violation" || len(trail.Items[0].Hash) != 64 {
+		t.Fatalf("trail = %+v", trail)
+	}
+	expect(t, do(t, req{method: "GET", path: "/v1/admin/audit?action=Bad!", as: &admin}), 400)
+}

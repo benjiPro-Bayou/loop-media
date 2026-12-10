@@ -16,6 +16,7 @@
     "@loop/api-client": "*",
     "@loop/auth": "*",
     "@loop/ui": "*",
+    "hls.js": "1.7.5",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

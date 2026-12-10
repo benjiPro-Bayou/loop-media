@@ -214,6 +214,7 @@ func run() error {
 			Search:        finder,
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),
+			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 		},
 		Verifier:    verifier,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},

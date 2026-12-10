@@ -30,6 +30,9 @@ type Config struct {
 	OIDCClientID  string
 	// Origins the page may call (API, identity provider), space separated.
 	ConnectSrc string
+	// Origins of published media (HLS playlists, segments, thumbnails) the
+	// page may show, space separated; empty for portals without video.
+	MediaSrc string
 }
 
 func configFromEnv() Config {
@@ -46,6 +49,7 @@ func configFromEnv() Config {
 		OIDCAuthority: get("LOOP_OIDC_AUTHORITY", "http://localhost:8080/auth/realms/loop"),
 		OIDCClientID:  os.Getenv("LOOP_OIDC_CLIENT_ID"),
 		ConnectSrc:    get("LOOP_CONNECT_SRC", "http://localhost:8080"),
+		MediaSrc:      os.Getenv("LOOP_MEDIA_SRC"),
 	}
 }
 
@@ -75,6 +79,15 @@ func Handler(files fs.FS, c Config) (http.Handler, error) {
 			return nil, fmt.Errorf("LOOP_CONNECT_SRC: %w", err)
 		}
 	}
+	media := strings.Fields(c.MediaSrc)
+	for _, o := range media {
+		if _, err := origin(o); err != nil {
+			return nil, fmt.Errorf("LOOP_MEDIA_SRC: %w", err)
+		}
+	}
+	withMedia := func(base string) string {
+		return strings.TrimSpace(base + " " + strings.Join(media, " "))
+	}
 	if _, err := fs.Stat(files, "index.html"); err != nil {
 		return nil, fmt.Errorf("index.html: %w", err)
 	}
@@ -89,9 +102,10 @@ func Handler(files fs.FS, c Config) (http.Handler, error) {
 		"script-src 'self'",
 		"style-src 'self'",
 		"style-src-attr 'unsafe-inline'",
-		"img-src 'self' data:",
+		withMedia("img-src 'self' data:"),
+		withMedia("media-src 'self' blob:"),
 		"font-src 'self'",
-		"connect-src 'self' " + c.ConnectSrc,
+		withMedia("connect-src 'self' " + c.ConnectSrc),
 		"frame-src " + idp,
 		"frame-ancestors 'none'",
 		"base-uri 'none'",
