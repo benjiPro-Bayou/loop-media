@@ -90,7 +90,7 @@ loc=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/docs/")
 pass "/docs and /openapi need a staff sign-in"
 
 # 6. Hardening of the services built here.
-for svc in core-api minio oauth2-proxy web-client admin-portal finance-portal helpdesk-portal; do
+for svc in core-api minio oauth2-proxy web-client admin-portal finance-portal helpdesk-portal business-portal; do
   id=$("${COMPOSE[@]}" ps -q "$svc")
   read -r user ro <<<"$(docker inspect -f '{{.Config.User}} {{.HostConfig.ReadonlyRootfs}}' "$id")"
   [ "$ro" = true ] || fail "$svc root filesystem is writable"
@@ -109,7 +109,7 @@ done
 pass "no secret value in any container's environment, command or labels"
 
 # 8. Frontends answer with a strict Content-Security-Policy.
-for url in http://127.0.0.1:3000/ http://127.0.0.1:3001/ http://127.0.0.1:3002/ http://127.0.0.1:3003/; do
+for url in http://127.0.0.1:3000/ http://127.0.0.1:3001/ http://127.0.0.1:3002/ http://127.0.0.1:3003/ http://127.0.0.1:3004/; do
   h=$(curl -s -D - -o /dev/null "$url")
   grep -qi "^content-security-policy:.*frame-ancestors 'none'" <<<"$h" || fail "$url has no strict CSP"
   grep -qi '^x-content-type-options: nosniff' <<<"$h" || fail "$url has no nosniff"

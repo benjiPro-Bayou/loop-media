@@ -23,6 +23,111 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AdvertiserCategory.
+const (
+	AdvertiserCategoryBeauty        AdvertiserCategory = "beauty"
+	AdvertiserCategoryElectronics   AdvertiserCategory = "electronics"
+	AdvertiserCategoryEntertainment AdvertiserCategory = "entertainment"
+	AdvertiserCategoryFinancial     AdvertiserCategory = "financial"
+	AdvertiserCategoryFood          AdvertiserCategory = "food"
+	AdvertiserCategoryGaming        AdvertiserCategory = "gaming"
+	AdvertiserCategoryHealth        AdvertiserCategory = "health"
+	AdvertiserCategoryOther         AdvertiserCategory = "other"
+	AdvertiserCategoryRetail        AdvertiserCategory = "retail"
+	AdvertiserCategoryTravel        AdvertiserCategory = "travel"
+)
+
+// Valid indicates whether the value is a known member of the AdvertiserCategory enum.
+func (e AdvertiserCategory) Valid() bool {
+	switch e {
+	case AdvertiserCategoryBeauty:
+		return true
+	case AdvertiserCategoryElectronics:
+		return true
+	case AdvertiserCategoryEntertainment:
+		return true
+	case AdvertiserCategoryFinancial:
+		return true
+	case AdvertiserCategoryFood:
+		return true
+	case AdvertiserCategoryGaming:
+		return true
+	case AdvertiserCategoryHealth:
+		return true
+	case AdvertiserCategoryOther:
+		return true
+	case AdvertiserCategoryRetail:
+		return true
+	case AdvertiserCategoryTravel:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CampaignFormat.
+const (
+	InFeed CampaignFormat = "in_feed"
+	Spark  CampaignFormat = "spark"
+)
+
+// Valid indicates whether the value is a known member of the CampaignFormat enum.
+func (e CampaignFormat) Valid() bool {
+	switch e {
+	case InFeed:
+		return true
+	case Spark:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CampaignReviewDecision.
+const (
+	Approve CampaignReviewDecision = "approve"
+	Pause   CampaignReviewDecision = "pause"
+	Reject  CampaignReviewDecision = "reject"
+)
+
+// Valid indicates whether the value is a known member of the CampaignReviewDecision enum.
+func (e CampaignReviewDecision) Valid() bool {
+	switch e {
+	case Approve:
+		return true
+	case Pause:
+		return true
+	case Reject:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CampaignStatus.
+const (
+	CampaignStatusApproved CampaignStatus = "approved"
+	CampaignStatusInReview CampaignStatus = "in_review"
+	CampaignStatusPaused   CampaignStatus = "paused"
+	CampaignStatusRejected CampaignStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the CampaignStatus enum.
+func (e CampaignStatus) Valid() bool {
+	switch e {
+	case CampaignStatusApproved:
+		return true
+	case CampaignStatusInReview:
+		return true
+	case CampaignStatusPaused:
+		return true
+	case CampaignStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConnectorKind.
 const (
 	Bank        ConnectorKind = "bank"
@@ -134,6 +239,45 @@ func (e HelpdeskTicketChangeStatus) Valid() bool {
 	}
 }
 
+// Defines values for KybDecisionStatus.
+const (
+	KybDecisionStatusRejected KybDecisionStatus = "rejected"
+	KybDecisionStatusVerified KybDecisionStatus = "verified"
+)
+
+// Valid indicates whether the value is a known member of the KybDecisionStatus enum.
+func (e KybDecisionStatus) Valid() bool {
+	switch e {
+	case KybDecisionStatusRejected:
+		return true
+	case KybDecisionStatusVerified:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KybStatus.
+const (
+	KybStatusPending  KybStatus = "pending"
+	KybStatusRejected KybStatus = "rejected"
+	KybStatusVerified KybStatus = "verified"
+)
+
+// Valid indicates whether the value is a known member of the KybStatus enum.
+func (e KybStatus) Valid() bool {
+	switch e {
+	case KybStatusPending:
+		return true
+	case KybStatusRejected:
+		return true
+	case KybStatusVerified:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationKind.
 const (
 	NotificationKindComment        NotificationKind = "comment"
@@ -185,6 +329,39 @@ func (e PayoutStatus) Valid() bool {
 	case PayoutStatusSent:
 		return true
 	case PayoutStatusSettled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RejectReason.
+const (
+	RejectReasonBrandSafety        RejectReason = "brand_safety"
+	RejectReasonCreativeQuality    RejectReason = "creative_quality"
+	RejectReasonLandingPage        RejectReason = "landing_page"
+	RejectReasonMisleadingClaims   RejectReason = "misleading_claims"
+	RejectReasonOther              RejectReason = "other"
+	RejectReasonRestrictedCategory RejectReason = "restricted_category"
+	RejectReasonTargetsMinors      RejectReason = "targets_minors"
+)
+
+// Valid indicates whether the value is a known member of the RejectReason enum.
+func (e RejectReason) Valid() bool {
+	switch e {
+	case RejectReasonBrandSafety:
+		return true
+	case RejectReasonCreativeQuality:
+		return true
+	case RejectReasonLandingPage:
+		return true
+	case RejectReasonMisleadingClaims:
+		return true
+	case RejectReasonOther:
+		return true
+	case RejectReasonRestrictedCategory:
+		return true
+	case RejectReasonTargetsMinors:
 		return true
 	default:
 		return false
@@ -274,25 +451,25 @@ func (e StartUploadRequestContentType) Valid() bool {
 
 // Defines values for TicketCategory.
 const (
-	Account  TicketCategory = "account"
-	Content  TicketCategory = "content"
-	Other    TicketCategory = "other"
-	Payments TicketCategory = "payments"
-	Safety   TicketCategory = "safety"
+	TicketCategoryAccount  TicketCategory = "account"
+	TicketCategoryContent  TicketCategory = "content"
+	TicketCategoryOther    TicketCategory = "other"
+	TicketCategoryPayments TicketCategory = "payments"
+	TicketCategorySafety   TicketCategory = "safety"
 )
 
 // Valid indicates whether the value is a known member of the TicketCategory enum.
 func (e TicketCategory) Valid() bool {
 	switch e {
-	case Account:
+	case TicketCategoryAccount:
 		return true
-	case Content:
+	case TicketCategoryContent:
 		return true
-	case Other:
+	case TicketCategoryOther:
 		return true
-	case Payments:
+	case TicketCategoryPayments:
 		return true
-	case Safety:
+	case TicketCategorySafety:
 		return true
 	default:
 		return false
@@ -400,28 +577,28 @@ func (e VideoRejectReason) Valid() bool {
 
 // Defines values for VideoState.
 const (
-	AwaitingUpload VideoState = "awaiting_upload"
-	Processing     VideoState = "processing"
-	Published      VideoState = "published"
-	Rejected       VideoState = "rejected"
-	Removed        VideoState = "removed"
-	Uploaded       VideoState = "uploaded"
+	VideoStateAwaitingUpload VideoState = "awaiting_upload"
+	VideoStateProcessing     VideoState = "processing"
+	VideoStatePublished      VideoState = "published"
+	VideoStateRejected       VideoState = "rejected"
+	VideoStateRemoved        VideoState = "removed"
+	VideoStateUploaded       VideoState = "uploaded"
 )
 
 // Valid indicates whether the value is a known member of the VideoState enum.
 func (e VideoState) Valid() bool {
 	switch e {
-	case AwaitingUpload:
+	case VideoStateAwaitingUpload:
 		return true
-	case Processing:
+	case VideoStateProcessing:
 		return true
-	case Published:
+	case VideoStatePublished:
 		return true
-	case Rejected:
+	case VideoStateRejected:
 		return true
-	case Removed:
+	case VideoStateRemoved:
 		return true
-	case Uploaded:
+	case VideoStateUploaded:
 		return true
 	default:
 		return false
@@ -473,6 +650,60 @@ func (e ListReportQueueParamsStatus) Valid() bool {
 	}
 }
 
+// AdsStats defines model for AdsStats.
+type AdsStats struct {
+	InReview           int64      `json:"in_review"`
+	KybPending         int64      `json:"kyb_pending"`
+	OldestInReviewAt   *time.Time `json:"oldest_in_review_at"`
+	OldestKybPendingAt *time.Time `json:"oldest_kyb_pending_at"`
+	Rejected30d        int64      `json:"rejected_30d"`
+	Reviewed30d        int64      `json:"reviewed_30d"`
+
+	// Running Approved campaigns whose dates include today.
+	Running int64 `json:"running"`
+
+	// TopRejectReasons Most used first, at most five.
+	TopRejectReasons []struct {
+		Count  int64        `json:"count"`
+		Reason RejectReason `json:"reason"`
+	} `json:"top_reject_reasons"`
+}
+
+// Advertiser defines model for Advertiser.
+type Advertiser struct {
+	AccountId    openapi_types.UUID `json:"account_id"`
+	Category     AdvertiserCategory `json:"category"`
+	Country      string             `json:"country"`
+	CreatedAt    time.Time          `json:"created_at"`
+	Id           openapi_types.UUID `json:"id"`
+	KybDecidedAt *time.Time         `json:"kyb_decided_at"`
+	KybNote      string             `json:"kyb_note"`
+
+	// KybStatus Business verification (KYB) status.
+	KybStatus KybStatus `json:"kyb_status"`
+	Name      string    `json:"name"`
+}
+
+// AdvertiserCategory defines model for AdvertiserCategory.
+type AdvertiserCategory string
+
+// AdvertiserPage defines model for AdvertiserPage.
+type AdvertiserPage struct {
+	Items      []Advertiser `json:"items"`
+	NextCursor *string      `json:"next_cursor"`
+}
+
+// AdvertiserRequest defines model for AdvertiserRequest.
+type AdvertiserRequest struct {
+	// AccountId The Loop account whose published videos this advertiser may promote.
+	AccountId openapi_types.UUID `json:"account_id"`
+	Category  AdvertiserCategory `json:"category"`
+
+	// Country ISO 3166-1 alpha-2 code.
+	Country string `json:"country"`
+	Name    string `json:"name"`
+}
+
 // AuditEvent defines model for AuditEvent.
 type AuditEvent struct {
 	Action string `json:"action"`
@@ -495,6 +726,76 @@ type AuditEventPage struct {
 	Items      []AuditEvent `json:"items"`
 	NextCursor *string      `json:"next_cursor"`
 }
+
+// Campaign defines model for Campaign.
+type Campaign struct {
+	AdvertiserId openapi_types.UUID `json:"advertiser_id"`
+	Budget       Money              `json:"budget"`
+	Countries    []string           `json:"countries"`
+	CreatedAt    time.Time          `json:"created_at"`
+	EndsOn       openapi_types.Date `json:"ends_on"`
+
+	// Format spark promotes the creator's organic post; in_feed is a separate ad slot in the feed.
+	Format     CampaignFormat     `json:"format"`
+	Id         openapi_types.UUID `json:"id"`
+	LandingUrl string             `json:"landing_url"`
+	MinAge     int                `json:"min_age"`
+	Name       string             `json:"name"`
+	ReviewNote string             `json:"review_note"`
+
+	// ReviewReason The RejectReason, set when rejected.
+	ReviewReason *string            `json:"review_reason"`
+	ReviewedAt   *time.Time         `json:"reviewed_at"`
+	StartsOn     openapi_types.Date `json:"starts_on"`
+	Status       CampaignStatus     `json:"status"`
+	VideoId      openapi_types.UUID `json:"video_id"`
+}
+
+// CampaignFormat spark promotes the creator's organic post; in_feed is a separate ad slot in the feed.
+type CampaignFormat string
+
+// CampaignPage defines model for CampaignPage.
+type CampaignPage struct {
+	Items      []Campaign `json:"items"`
+	NextCursor *string    `json:"next_cursor"`
+}
+
+// CampaignRequest defines model for CampaignRequest.
+type CampaignRequest struct {
+	AdvertiserId openapi_types.UUID `json:"advertiser_id"`
+	Budget       Money              `json:"budget"`
+
+	// Countries ISO 3166-1 alpha-2 codes.
+	Countries []string `json:"countries"`
+
+	// EndsOn On or after starts_on.
+	EndsOn openapi_types.Date `json:"ends_on"`
+
+	// Format spark promotes the creator's organic post; in_feed is a separate ad slot in the feed.
+	Format     CampaignFormat `json:"format"`
+	LandingUrl string         `json:"landing_url"`
+
+	// MinAge Youngest audience. Ads never target anyone under 18.
+	MinAge   *int               `json:"min_age,omitempty"`
+	Name     string             `json:"name"`
+	StartsOn openapi_types.Date `json:"starts_on"`
+
+	// VideoId A published video of the advertiser's own account.
+	VideoId openapi_types.UUID `json:"video_id"`
+}
+
+// CampaignReview defines model for CampaignReview.
+type CampaignReview struct {
+	Decision CampaignReviewDecision `json:"decision"`
+	Note     *string                `json:"note,omitempty"`
+	Reason   *RejectReason          `json:"reason,omitempty"`
+}
+
+// CampaignReviewDecision defines model for CampaignReview.Decision.
+type CampaignReviewDecision string
+
+// CampaignStatus defines model for CampaignStatus.
+type CampaignStatus string
 
 // Comment defines model for Comment.
 type Comment struct {
@@ -767,6 +1068,19 @@ type JournalEntryPage struct {
 	NextCursor *string        `json:"next_cursor"`
 }
 
+// KybDecision defines model for KybDecision.
+type KybDecision struct {
+	// Note What was checked, or why it was rejected.
+	Note   *string           `json:"note,omitempty"`
+	Status KybDecisionStatus `json:"status"`
+}
+
+// KybDecisionStatus defines model for KybDecision.Status.
+type KybDecisionStatus string
+
+// KybStatus Business verification (KYB) status.
+type KybStatus string
+
 // Message defines model for Message.
 type Message struct {
 	Body           string             `json:"body"`
@@ -970,6 +1284,9 @@ type Problem struct {
 	// Type Example: https://loop.example/problems/validation
 	Type string `json:"type"`
 }
+
+// RejectReason defines model for RejectReason.
+type RejectReason string
 
 // Report A report as its reporter sees it (no reporter or moderator ids).
 type Report struct {
@@ -1177,6 +1494,12 @@ type VideoStats struct {
 	SavesCount    int64 `json:"saves_count"`
 }
 
+// AdvertiserId defines model for AdvertiserId.
+type AdvertiserId = openapi_types.UUID
+
+// CampaignId defines model for CampaignId.
+type CampaignId = openapi_types.UUID
+
 // ConversationId defines model for ConversationId.
 type ConversationId = openapi_types.UUID
 
@@ -1260,6 +1583,57 @@ type CreateConnectorParams struct {
 
 // CreateConnectorVersionParams defines parameters for CreateConnectorVersion.
 type CreateConnectorVersionParams struct {
+	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListAdvertisersParams defines parameters for ListAdvertisers.
+type ListAdvertisersParams struct {
+	// KybStatus Only advertisers with this KYB status.
+	KybStatus *KybStatus `form:"kyb_status,omitempty" json:"kyb_status,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateAdvertiserParams defines parameters for CreateAdvertiser.
+type CreateAdvertiserParams struct {
+	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// DecideAdvertiserKybParams defines parameters for DecideAdvertiserKyb.
+type DecideAdvertiserKybParams struct {
+	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListCampaignsParams defines parameters for ListCampaigns.
+type ListCampaignsParams struct {
+	// Status Only campaigns with this status.
+	Status *CampaignStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// AdvertiserId Only this advertiser's campaigns.
+	AdvertiserId *openapi_types.UUID `form:"advertiser_id,omitempty" json:"advertiser_id,omitempty"`
+
+	// Cursor Opaque cursor from a previous page's `next_cursor`.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateCampaignParams defines parameters for CreateCampaign.
+type CreateCampaignParams struct {
+	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ReviewCampaignParams defines parameters for ReviewCampaign.
+type ReviewCampaignParams struct {
 	// IdempotencyKey Client-generated UUID. Same key and same body return the first result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
@@ -1513,6 +1887,18 @@ type CreateConnectorJSONRequestBody = CreateConnectorRequest
 // CreateConnectorVersionJSONRequestBody defines body for CreateConnectorVersion for application/json ContentType.
 type CreateConnectorVersionJSONRequestBody = ConnectorVersionRequest
 
+// CreateAdvertiserJSONRequestBody defines body for CreateAdvertiser for application/json ContentType.
+type CreateAdvertiserJSONRequestBody = AdvertiserRequest
+
+// DecideAdvertiserKybJSONRequestBody defines body for DecideAdvertiserKyb for application/json ContentType.
+type DecideAdvertiserKybJSONRequestBody = KybDecision
+
+// CreateCampaignJSONRequestBody defines body for CreateCampaign for application/json ContentType.
+type CreateCampaignJSONRequestBody = CampaignRequest
+
+// ReviewCampaignJSONRequestBody defines body for ReviewCampaign for application/json ContentType.
+type ReviewCampaignJSONRequestBody = CampaignReview
+
 // OpenConversationJSONRequestBody defines body for OpenConversation for application/json ContentType.
 type OpenConversationJSONRequestBody = OpenConversationRequest
 
@@ -1678,6 +2064,33 @@ type ServerInterface interface {
 	// CreateConnectorVersion Save a draft connector version
 	// (POST /admin/connectors/{connector_id}/versions)
 	CreateConnectorVersion(w http.ResponseWriter, r *http.Request, connectorId openapi_types.UUID, params CreateConnectorVersionParams)
+	// ListAdvertisers Advertisers
+	// (GET /ads/advertisers)
+	ListAdvertisers(w http.ResponseWriter, r *http.Request, params ListAdvertisersParams)
+	// CreateAdvertiser Register an advertiser
+	// (POST /ads/advertisers)
+	CreateAdvertiser(w http.ResponseWriter, r *http.Request, params CreateAdvertiserParams)
+	// GetAdvertiser One advertiser
+	// (GET /ads/advertisers/{advertiser_id})
+	GetAdvertiser(w http.ResponseWriter, r *http.Request, advertiserId AdvertiserId)
+	// DecideAdvertiserKyb Record the business verification decision
+	// (POST /ads/advertisers/{advertiser_id}/kyb)
+	DecideAdvertiserKyb(w http.ResponseWriter, r *http.Request, advertiserId AdvertiserId, params DecideAdvertiserKybParams)
+	// ListCampaigns Campaigns
+	// (GET /ads/campaigns)
+	ListCampaigns(w http.ResponseWriter, r *http.Request, params ListCampaignsParams)
+	// CreateCampaign Submit a campaign for review
+	// (POST /ads/campaigns)
+	CreateCampaign(w http.ResponseWriter, r *http.Request, params CreateCampaignParams)
+	// GetCampaign One campaign
+	// (GET /ads/campaigns/{campaign_id})
+	GetCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId)
+	// ReviewCampaign Approve, reject or pause a campaign
+	// (POST /ads/campaigns/{campaign_id}/review)
+	ReviewCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId, params ReviewCampaignParams)
+	// GetAdsStats Ads ops overview figures
+	// (GET /ads/stats)
+	GetAdsStats(w http.ResponseWriter, r *http.Request)
 	// ListConversations The caller's conversations
 	// (GET /conversations)
 	ListConversations(w http.ResponseWriter, r *http.Request, params ListConversationsParams)
@@ -1860,6 +2273,60 @@ func (_ Unimplemented) CreateConnector(w http.ResponseWriter, r *http.Request, p
 // CreateConnectorVersion Save a draft connector version
 // (POST /admin/connectors/{connector_id}/versions)
 func (_ Unimplemented) CreateConnectorVersion(w http.ResponseWriter, r *http.Request, connectorId openapi_types.UUID, params CreateConnectorVersionParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListAdvertisers Advertisers
+// (GET /ads/advertisers)
+func (_ Unimplemented) ListAdvertisers(w http.ResponseWriter, r *http.Request, params ListAdvertisersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateAdvertiser Register an advertiser
+// (POST /ads/advertisers)
+func (_ Unimplemented) CreateAdvertiser(w http.ResponseWriter, r *http.Request, params CreateAdvertiserParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdvertiser One advertiser
+// (GET /ads/advertisers/{advertiser_id})
+func (_ Unimplemented) GetAdvertiser(w http.ResponseWriter, r *http.Request, advertiserId AdvertiserId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DecideAdvertiserKyb Record the business verification decision
+// (POST /ads/advertisers/{advertiser_id}/kyb)
+func (_ Unimplemented) DecideAdvertiserKyb(w http.ResponseWriter, r *http.Request, advertiserId AdvertiserId, params DecideAdvertiserKybParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListCampaigns Campaigns
+// (GET /ads/campaigns)
+func (_ Unimplemented) ListCampaigns(w http.ResponseWriter, r *http.Request, params ListCampaignsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateCampaign Submit a campaign for review
+// (POST /ads/campaigns)
+func (_ Unimplemented) CreateCampaign(w http.ResponseWriter, r *http.Request, params CreateCampaignParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetCampaign One campaign
+// (GET /ads/campaigns/{campaign_id})
+func (_ Unimplemented) GetCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReviewCampaign Approve, reject or pause a campaign
+// (POST /ads/campaigns/{campaign_id}/review)
+func (_ Unimplemented) ReviewCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId, params ReviewCampaignParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAdsStats Ads ops overview figures
+// (GET /ads/stats)
+func (_ Unimplemented) GetAdsStats(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2392,6 +2859,401 @@ func (siw *ServerInterfaceWrapper) CreateConnectorVersion(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateConnectorVersion(w, r, connectorId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAdvertisers operation middleware
+func (siw *ServerInterfaceWrapper) ListAdvertisers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAdvertisersParams
+
+	// ------------- Optional query parameter "kyb_status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kyb_status", r.URL.Query(), &params.KybStatus, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kyb_status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kyb_status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdvertisers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAdvertiser operation middleware
+func (siw *ServerInterfaceWrapper) CreateAdvertiser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateAdvertiserParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAdvertiser(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdvertiser operation middleware
+func (siw *ServerInterfaceWrapper) GetAdvertiser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "advertiser_id" -------------
+	var advertiserId AdvertiserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "advertiser_id", chi.URLParam(r, "advertiser_id"), &advertiserId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "advertiser_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdvertiser(w, r, advertiserId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideAdvertiserKyb operation middleware
+func (siw *ServerInterfaceWrapper) DecideAdvertiserKyb(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "advertiser_id" -------------
+	var advertiserId AdvertiserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "advertiser_id", chi.URLParam(r, "advertiser_id"), &advertiserId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "advertiser_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DecideAdvertiserKybParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideAdvertiserKyb(w, r, advertiserId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCampaigns operation middleware
+func (siw *ServerInterfaceWrapper) ListCampaigns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCampaignsParams
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "advertiser_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "advertiser_id", r.URL.Query(), &params.AdvertiserId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "advertiser_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "advertiser_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCampaigns(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCampaign operation middleware
+func (siw *ServerInterfaceWrapper) CreateCampaign(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateCampaignParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCampaign(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCampaign operation middleware
+func (siw *ServerInterfaceWrapper) GetCampaign(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "campaign_id" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaign_id", chi.URLParam(r, "campaign_id"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "campaign_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCampaign(w, r, campaignId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReviewCampaign operation middleware
+func (siw *ServerInterfaceWrapper) ReviewCampaign(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "campaign_id" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaign_id", chi.URLParam(r, "campaign_id"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "campaign_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReviewCampaignParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReviewCampaign(w, r, campaignId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdsStats operation middleware
+func (siw *ServerInterfaceWrapper) GetAdsStats(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdsStats(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -4672,6 +5534,33 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/finance/journal", wrapper.ListJournalEntries)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/ads/advertisers", wrapper.ListAdvertisers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/ads/advertisers", wrapper.CreateAdvertiser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/ads/advertisers/{advertiser_id}", wrapper.GetAdvertiser)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/ads/advertisers/{advertiser_id}/kyb", wrapper.DecideAdvertiserKyb)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/ads/campaigns", wrapper.ListCampaigns)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/ads/campaigns", wrapper.CreateCampaign)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/ads/campaigns/{campaign_id}", wrapper.GetCampaign)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/ads/campaigns/{campaign_id}/review", wrapper.ReviewCampaign)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/ads/stats", wrapper.GetAdsStats)
+	})
 
 	return r
 }
@@ -5364,6 +6253,1438 @@ type CreateConnectorVersiondefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateConnectorVersiondefaultApplicationProblemPlusJSONResponse) VisitCreateConnectorVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdvertisersRequestObject struct {
+	Params ListAdvertisersParams
+}
+
+type ListAdvertisersResponseObject interface {
+	VisitListAdvertisersResponse(w http.ResponseWriter) error
+}
+
+type ListAdvertisers200JSONResponse AdvertiserPage
+
+func (response ListAdvertisers200JSONResponse) VisitListAdvertisersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdvertisers400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdvertisers400ApplicationProblemPlusJSONResponse) VisitListAdvertisersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdvertisers401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdvertisers401ApplicationProblemPlusJSONResponse) VisitListAdvertisersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdvertisers403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdvertisers403ApplicationProblemPlusJSONResponse) VisitListAdvertisersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdvertisers429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListAdvertisers429ApplicationProblemPlusJSONResponse) VisitListAdvertisersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdvertisersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAdvertisersdefaultApplicationProblemPlusJSONResponse) VisitListAdvertisersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdvertiserRequestObject struct {
+	Params CreateAdvertiserParams
+	Body   *CreateAdvertiserJSONRequestBody
+}
+
+type CreateAdvertiserResponseObject interface {
+	VisitCreateAdvertiserResponse(w http.ResponseWriter) error
+}
+
+type CreateAdvertiser201JSONResponse Advertiser
+
+func (response CreateAdvertiser201JSONResponse) VisitCreateAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdvertiser400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdvertiser400ApplicationProblemPlusJSONResponse) VisitCreateAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdvertiser401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdvertiser401ApplicationProblemPlusJSONResponse) VisitCreateAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdvertiser403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdvertiser403ApplicationProblemPlusJSONResponse) VisitCreateAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdvertiser409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdvertiser409ApplicationProblemPlusJSONResponse) VisitCreateAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdvertiser415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdvertiser415ApplicationProblemPlusJSONResponse) VisitCreateAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdvertiser422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdvertiser422ApplicationProblemPlusJSONResponse) VisitCreateAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdvertiser429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateAdvertiser429ApplicationProblemPlusJSONResponse) VisitCreateAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAdvertiserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateAdvertiserdefaultApplicationProblemPlusJSONResponse) VisitCreateAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvertiserRequestObject struct {
+	AdvertiserId AdvertiserId `json:"advertiser_id"`
+}
+
+type GetAdvertiserResponseObject interface {
+	VisitGetAdvertiserResponse(w http.ResponseWriter) error
+}
+
+type GetAdvertiser200JSONResponse Advertiser
+
+func (response GetAdvertiser200JSONResponse) VisitGetAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvertiser401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdvertiser401ApplicationProblemPlusJSONResponse) VisitGetAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvertiser403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdvertiser403ApplicationProblemPlusJSONResponse) VisitGetAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvertiser404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdvertiser404ApplicationProblemPlusJSONResponse) VisitGetAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvertiser429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdvertiser429ApplicationProblemPlusJSONResponse) VisitGetAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdvertiserdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAdvertiserdefaultApplicationProblemPlusJSONResponse) VisitGetAdvertiserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAdvertiserKybRequestObject struct {
+	AdvertiserId AdvertiserId `json:"advertiser_id"`
+	Params       DecideAdvertiserKybParams
+	Body         *DecideAdvertiserKybJSONRequestBody
+}
+
+type DecideAdvertiserKybResponseObject interface {
+	VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error
+}
+
+type DecideAdvertiserKyb200JSONResponse Advertiser
+
+func (response DecideAdvertiserKyb200JSONResponse) VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAdvertiserKyb400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response DecideAdvertiserKyb400ApplicationProblemPlusJSONResponse) VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAdvertiserKyb401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response DecideAdvertiserKyb401ApplicationProblemPlusJSONResponse) VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAdvertiserKyb403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response DecideAdvertiserKyb403ApplicationProblemPlusJSONResponse) VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAdvertiserKyb404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response DecideAdvertiserKyb404ApplicationProblemPlusJSONResponse) VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAdvertiserKyb415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response DecideAdvertiserKyb415ApplicationProblemPlusJSONResponse) VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAdvertiserKyb422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response DecideAdvertiserKyb422ApplicationProblemPlusJSONResponse) VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAdvertiserKyb429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response DecideAdvertiserKyb429ApplicationProblemPlusJSONResponse) VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideAdvertiserKybdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DecideAdvertiserKybdefaultApplicationProblemPlusJSONResponse) VisitDecideAdvertiserKybResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaignsRequestObject struct {
+	Params ListCampaignsParams
+}
+
+type ListCampaignsResponseObject interface {
+	VisitListCampaignsResponse(w http.ResponseWriter) error
+}
+
+type ListCampaigns200JSONResponse CampaignPage
+
+func (response ListCampaigns200JSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaigns400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ListCampaigns400ApplicationProblemPlusJSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaigns401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ListCampaigns401ApplicationProblemPlusJSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaigns403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ListCampaigns403ApplicationProblemPlusJSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaigns429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ListCampaigns429ApplicationProblemPlusJSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaignsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListCampaignsdefaultApplicationProblemPlusJSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaignRequestObject struct {
+	Params CreateCampaignParams
+	Body   *CreateCampaignJSONRequestBody
+}
+
+type CreateCampaignResponseObject interface {
+	VisitCreateCampaignResponse(w http.ResponseWriter) error
+}
+
+type CreateCampaign201JSONResponse Campaign
+
+func (response CreateCampaign201JSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response CreateCampaign400ApplicationProblemPlusJSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response CreateCampaign401ApplicationProblemPlusJSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response CreateCampaign403ApplicationProblemPlusJSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response CreateCampaign415ApplicationProblemPlusJSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response CreateCampaign422ApplicationProblemPlusJSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response CreateCampaign429ApplicationProblemPlusJSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaigndefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateCampaigndefaultApplicationProblemPlusJSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignRequestObject struct {
+	CampaignId CampaignId `json:"campaign_id"`
+}
+
+type GetCampaignResponseObject interface {
+	VisitGetCampaignResponse(w http.ResponseWriter) error
+}
+
+type GetCampaign200JSONResponse Campaign
+
+func (response GetCampaign200JSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaign401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetCampaign401ApplicationProblemPlusJSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaign403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetCampaign403ApplicationProblemPlusJSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaign404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response GetCampaign404ApplicationProblemPlusJSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaign429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetCampaign429ApplicationProblemPlusJSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaigndefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetCampaigndefaultApplicationProblemPlusJSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaignRequestObject struct {
+	CampaignId CampaignId `json:"campaign_id"`
+	Params     ReviewCampaignParams
+	Body       *ReviewCampaignJSONRequestBody
+}
+
+type ReviewCampaignResponseObject interface {
+	VisitReviewCampaignResponse(w http.ResponseWriter) error
+}
+
+type ReviewCampaign200JSONResponse Campaign
+
+func (response ReviewCampaign200JSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaign400ApplicationProblemPlusJSONResponse struct {
+	BadRequestApplicationProblemPlusJSONResponse
+}
+
+func (response ReviewCampaign400ApplicationProblemPlusJSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaign401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response ReviewCampaign401ApplicationProblemPlusJSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaign403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response ReviewCampaign403ApplicationProblemPlusJSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaign404ApplicationProblemPlusJSONResponse struct {
+	NotFoundApplicationProblemPlusJSONResponse
+}
+
+func (response ReviewCampaign404ApplicationProblemPlusJSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaign409ApplicationProblemPlusJSONResponse struct {
+	ConflictApplicationProblemPlusJSONResponse
+}
+
+func (response ReviewCampaign409ApplicationProblemPlusJSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ConflictApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaign415ApplicationProblemPlusJSONResponse struct {
+	UnsupportedMediaTypeApplicationProblemPlusJSONResponse
+}
+
+func (response ReviewCampaign415ApplicationProblemPlusJSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnsupportedMediaTypeApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaign422ApplicationProblemPlusJSONResponse struct {
+	UnprocessableApplicationProblemPlusJSONResponse
+}
+
+func (response ReviewCampaign422ApplicationProblemPlusJSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnprocessableApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaign429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response ReviewCampaign429ApplicationProblemPlusJSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReviewCampaigndefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReviewCampaigndefaultApplicationProblemPlusJSONResponse) VisitReviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdsStatsRequestObject struct {
+}
+
+type GetAdsStatsResponseObject interface {
+	VisitGetAdsStatsResponse(w http.ResponseWriter) error
+}
+
+type GetAdsStats200JSONResponse AdsStats
+
+func (response GetAdsStats200JSONResponse) VisitGetAdsStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdsStats401ApplicationProblemPlusJSONResponse struct {
+	UnauthorizedApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdsStats401ApplicationProblemPlusJSONResponse) VisitGetAdsStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthorizedApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdsStats403ApplicationProblemPlusJSONResponse struct {
+	ForbiddenApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdsStats403ApplicationProblemPlusJSONResponse) VisitGetAdsStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdsStats429ApplicationProblemPlusJSONResponse struct {
+	TooManyRequestsApplicationProblemPlusJSONResponse
+}
+
+func (response GetAdsStats429ApplicationProblemPlusJSONResponse) VisitGetAdsStatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.RateLimitLimit != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Limit", *response.Headers.RateLimitLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Limit: %w", err)
+			}
+			w.Header().Set("RateLimit-Limit", v)
+		}
+	}
+	if response.Headers.RateLimitRemaining != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Remaining", *response.Headers.RateLimitRemaining, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Remaining: %w", err)
+			}
+			w.Header().Set("RateLimit-Remaining", v)
+		}
+	}
+	if response.Headers.RateLimitReset != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "RateLimit-Reset", *response.Headers.RateLimitReset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header RateLimit-Reset: %w", err)
+			}
+			w.Header().Set("RateLimit-Reset", v)
+		}
+	}
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdsStatsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAdsStatsdefaultApplicationProblemPlusJSONResponse) VisitGetAdsStatsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -12779,6 +15100,33 @@ type StrictServerInterface interface {
 	// CreateConnectorVersion Save a draft connector version
 	// (POST /admin/connectors/{connector_id}/versions)
 	CreateConnectorVersion(ctx context.Context, request CreateConnectorVersionRequestObject) (CreateConnectorVersionResponseObject, error)
+	// ListAdvertisers Advertisers
+	// (GET /ads/advertisers)
+	ListAdvertisers(ctx context.Context, request ListAdvertisersRequestObject) (ListAdvertisersResponseObject, error)
+	// CreateAdvertiser Register an advertiser
+	// (POST /ads/advertisers)
+	CreateAdvertiser(ctx context.Context, request CreateAdvertiserRequestObject) (CreateAdvertiserResponseObject, error)
+	// GetAdvertiser One advertiser
+	// (GET /ads/advertisers/{advertiser_id})
+	GetAdvertiser(ctx context.Context, request GetAdvertiserRequestObject) (GetAdvertiserResponseObject, error)
+	// DecideAdvertiserKyb Record the business verification decision
+	// (POST /ads/advertisers/{advertiser_id}/kyb)
+	DecideAdvertiserKyb(ctx context.Context, request DecideAdvertiserKybRequestObject) (DecideAdvertiserKybResponseObject, error)
+	// ListCampaigns Campaigns
+	// (GET /ads/campaigns)
+	ListCampaigns(ctx context.Context, request ListCampaignsRequestObject) (ListCampaignsResponseObject, error)
+	// CreateCampaign Submit a campaign for review
+	// (POST /ads/campaigns)
+	CreateCampaign(ctx context.Context, request CreateCampaignRequestObject) (CreateCampaignResponseObject, error)
+	// GetCampaign One campaign
+	// (GET /ads/campaigns/{campaign_id})
+	GetCampaign(ctx context.Context, request GetCampaignRequestObject) (GetCampaignResponseObject, error)
+	// ReviewCampaign Approve, reject or pause a campaign
+	// (POST /ads/campaigns/{campaign_id}/review)
+	ReviewCampaign(ctx context.Context, request ReviewCampaignRequestObject) (ReviewCampaignResponseObject, error)
+	// GetAdsStats Ads ops overview figures
+	// (GET /ads/stats)
+	GetAdsStats(ctx context.Context, request GetAdsStatsRequestObject) (GetAdsStatsResponseObject, error)
 	// ListConversations The caller's conversations
 	// (GET /conversations)
 	ListConversations(ctx context.Context, request ListConversationsRequestObject) (ListConversationsResponseObject, error)
@@ -13091,6 +15439,268 @@ func (sh *strictHandler) CreateConnectorVersion(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateConnectorVersionResponseObject); ok {
 		if err := validResponse.VisitCreateConnectorVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdvertisers operation middleware
+func (sh *strictHandler) ListAdvertisers(w http.ResponseWriter, r *http.Request, params ListAdvertisersParams) {
+	var request ListAdvertisersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAdvertisers(ctx, request.(ListAdvertisersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdvertisers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdvertisersResponseObject); ok {
+		if err := validResponse.VisitListAdvertisersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAdvertiser operation middleware
+func (sh *strictHandler) CreateAdvertiser(w http.ResponseWriter, r *http.Request, params CreateAdvertiserParams) {
+	var request CreateAdvertiserRequestObject
+
+	request.Params = params
+
+	var body CreateAdvertiserJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAdvertiser(ctx, request.(CreateAdvertiserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAdvertiser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAdvertiserResponseObject); ok {
+		if err := validResponse.VisitCreateAdvertiserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdvertiser operation middleware
+func (sh *strictHandler) GetAdvertiser(w http.ResponseWriter, r *http.Request, advertiserId AdvertiserId) {
+	var request GetAdvertiserRequestObject
+
+	request.AdvertiserId = advertiserId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAdvertiser(ctx, request.(GetAdvertiserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdvertiser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdvertiserResponseObject); ok {
+		if err := validResponse.VisitGetAdvertiserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideAdvertiserKyb operation middleware
+func (sh *strictHandler) DecideAdvertiserKyb(w http.ResponseWriter, r *http.Request, advertiserId AdvertiserId, params DecideAdvertiserKybParams) {
+	var request DecideAdvertiserKybRequestObject
+
+	request.AdvertiserId = advertiserId
+	request.Params = params
+
+	var body DecideAdvertiserKybJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideAdvertiserKyb(ctx, request.(DecideAdvertiserKybRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideAdvertiserKyb")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideAdvertiserKybResponseObject); ok {
+		if err := validResponse.VisitDecideAdvertiserKybResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCampaigns operation middleware
+func (sh *strictHandler) ListCampaigns(w http.ResponseWriter, r *http.Request, params ListCampaignsParams) {
+	var request ListCampaignsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCampaigns(ctx, request.(ListCampaignsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCampaigns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCampaignsResponseObject); ok {
+		if err := validResponse.VisitListCampaignsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCampaign operation middleware
+func (sh *strictHandler) CreateCampaign(w http.ResponseWriter, r *http.Request, params CreateCampaignParams) {
+	var request CreateCampaignRequestObject
+
+	request.Params = params
+
+	var body CreateCampaignJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateCampaign(ctx, request.(CreateCampaignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCampaign")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCampaignResponseObject); ok {
+		if err := validResponse.VisitCreateCampaignResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCampaign operation middleware
+func (sh *strictHandler) GetCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId) {
+	var request GetCampaignRequestObject
+
+	request.CampaignId = campaignId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCampaign(ctx, request.(GetCampaignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCampaign")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCampaignResponseObject); ok {
+		if err := validResponse.VisitGetCampaignResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReviewCampaign operation middleware
+func (sh *strictHandler) ReviewCampaign(w http.ResponseWriter, r *http.Request, campaignId CampaignId, params ReviewCampaignParams) {
+	var request ReviewCampaignRequestObject
+
+	request.CampaignId = campaignId
+	request.Params = params
+
+	var body ReviewCampaignJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReviewCampaign(ctx, request.(ReviewCampaignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReviewCampaign")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReviewCampaignResponseObject); ok {
+		if err := validResponse.VisitReviewCampaignResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdsStats operation middleware
+func (sh *strictHandler) GetAdsStats(w http.ResponseWriter, r *http.Request) {
+	var request GetAdsStatsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAdsStats(ctx, request.(GetAdsStatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdsStats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdsStatsResponseObject); ok {
+		if err := validResponse.VisitGetAdsStatsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -14527,241 +17137,286 @@ func (sh *strictHandler) GetVideoStats(w http.ResponseWriter, r *http.Request, v
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

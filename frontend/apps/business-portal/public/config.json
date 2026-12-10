@@ -1,0 +1,5 @@
+{
+  "apiBaseUrl": "http://localhost:8080/v1",
+  "oidcAuthority": "http://localhost:8080/auth/realms/loop",
+  "oidcClientId": "business-portal"
+}

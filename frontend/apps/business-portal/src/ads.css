@@ -1,0 +1,59 @@
+/* Business portal additions to the ops theme (design O2 Ads ops). */
+.bp-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.op-grid > * { min-width: 0; }
+.bp-sr { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.bp-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--op-line); margin-bottom: 16px; overflow-x: auto; }
+.bp-tab { display: inline-flex; align-items: center; gap: 8px; padding: 10px 2px; color: var(--op-muted); font: 600 14.5px var(--lp-font-ui); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+.bp-tab[aria-current="page"] { color: var(--op-ink); border-bottom-color: var(--op-ink); }
+.bp-tab:focus-visible { outline: 2px solid var(--op-ink); outline-offset: 2px; }
+.op-pill[data-tone="bad"] { background: oklch(0.95 0.03 25); color: oklch(0.5 0.17 25); }
+.bp-count { font: 600 11px var(--lp-font-mono); padding: 1px 6px; border-radius: 9px; background: var(--op-line); color: var(--op-ink); }
+
+.bp-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.bp-card { overflow: hidden; display: flex; flex-direction: column; height: 100%; }
+.bp-creative { position: relative; }
+.bp-player { position: relative; aspect-ratio: 9 / 16; max-height: 360px; width: 100%; overflow: hidden; background: #1c1b19; }
+.bp-player video { width: 100%; height: 100%; object-fit: contain; background: #000; display: block; }
+.bp-player-note { position: absolute; left: 0; right: 0; bottom: 48px; margin: 0; padding: 8px; text-align: center; color: #f4f2ee; background: rgba(0,0,0,.6); font-size: 12.5px; }
+.bp-player-empty { display: grid; place-items: center; padding: 24px; text-align: center; color: #c9c5bc; font-size: 13px; }
+.bp-fmt { position: absolute; top: 10px; left: 10px; padding: 3px 8px; border-radius: 8px; background: var(--op-card); color: var(--op-ink); font: 600 12px var(--lp-font-ui); }
+.bp-card-body { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 14px; flex: 1; }
+.bp-adv { font-size: 15px; }
+.bp-line { font-size: 12.5px; }
+.bp-name { font-size: 13.5px; font-weight: 600; }
+.bp-url { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-caption { margin: 0; font-size: 13px; color: var(--op-muted); overflow-wrap: anywhere; }
+.bp-flags { gap: 6px; flex-wrap: wrap; }
+.bp-flags:empty { display: none; }
+.bp-actions { gap: 8px; margin-top: auto; padding-top: 6px; }
+.bp-actions .op-btn { flex: 1; }
+.bp-reject { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.bp-hint { font-size: 11.5px; color: var(--op-ink); }
+.bp-blank { min-height: 240px; display: grid; place-items: center; align-content: center; gap: 8px; }
+.bp-more { margin: 16px auto; display: flex; }
+
+.bp-head { padding: 12px 16px; flex-wrap: wrap; gap: 8px; }
+.bp-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.bp-scroll { overflow-x: auto; position: relative; }
+.bp-scroll:focus-visible { outline: 2px solid var(--op-ink); outline-offset: -2px; }
+.bp-id { font-size: 12px; }
+.bp-small { font-size: 12px; margin-top: 2px; }
+.bp-nowrap { white-space: nowrap; }
+.bp-ml { margin-left: 6px; }
+.bp-row-actions { text-align: right; white-space: nowrap; }
+.bp-row-actions .op-btn + .op-btn { margin-left: 6px; }
+.op-table tr.bp-subrow td { background: var(--op-head); }
+.bp-kyb { align-items: flex-end; flex-wrap: wrap; gap: 8px; }
+.bp-kyb .op-field { min-width: 240px; }
+
+.bp-form { display: flex; flex-direction: column; gap: 14px; margin-bottom: 16px; }
+.bp-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
+.bp-money { display: grid; grid-template-columns: minmax(0, 1fr) 80px; gap: 8px; }
+
+@media (max-width: 1100px) { .bp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .bp-kpis { grid-template-columns: minmax(0, 1fr); }
+  .bp-kyb .op-field { min-width: 0; width: 100%; }
+  .bp-cards { grid-template-columns: minmax(0, 1fr); }
+}

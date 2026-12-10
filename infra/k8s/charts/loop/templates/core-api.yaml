@@ -99,7 +99,7 @@ spec:
             - { name: LOOP_MEDIA_PUBLIC_URL, value: "https://{{ .Values.hosts.uploads }}/{{ .Values.platform.mediaBucket }}" }
             - { name: LOOP_RATE_LIMIT, value: {{ .Values.coreApi.rateLimit | quote }} }
             - { name: LOOP_STEPUP_MAX_AGE, value: {{ .Values.coreApi.stepUpMaxAge | quote }} }
-            - { name: LOOP_CORS_ORIGINS, value: "https://{{ .Values.hosts.app }},https://{{ .Values.hosts.admin }},https://{{ .Values.hosts.finance }},https://{{ .Values.hosts.helpdesk }}" }
+            - { name: LOOP_CORS_ORIGINS, value: "https://{{ .Values.hosts.app }},https://{{ .Values.hosts.admin }},https://{{ .Values.hosts.finance }},https://{{ .Values.hosts.helpdesk }},https://{{ .Values.hosts.business }}" }
             - { name: LOOP_METRICS_ADDR, value: ":9090" }
           livenessProbe:
             httpGet: { path: /healthz, port: http }
