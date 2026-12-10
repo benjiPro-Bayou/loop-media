@@ -14,14 +14,20 @@ target; reporting again returns the open one.
 
 ## Working the queue
 
-Until the help desk portal screen lands, use Swagger UI at `/docs`:
+Use the admin portal (http://localhost:3001 on the development stack;
+ADR 0016):
 
-1. `GET /v1/moderation/reports` lists open reports, oldest first. Use
-   `status=action_taken` or `status=no_violation` to review past decisions.
-2. Check the target (`GET /v1/videos/{id}` or `GET /v1/users/{id}`).
-3. `POST /v1/moderation/reports/{id}/decision` with
-   `{"status": "action_taken" | "no_violation", "note": "..."}`. The note is
-   kept with the report and in the audit log.
+1. **Overview** shows open reports, reports past the 4-hour review target,
+   the last 24 hours and open reports by reason.
+2. **Abuse reports** lists the queue, oldest first; filter by status to
+   review past decisions.
+3. **Case review** plays the reported video from the reported moment,
+   shows the account, every report on the same target and the history.
+   Choose **Take action** or **No violation**, add a note, and submit. The
+   note is kept with the report and in the audit log. Prev and Next walk
+   the open queue.
+
+The same calls are in Swagger UI at `/docs` (`/v1/moderation/...`).
 
 `action_taken` on a video removes it for everyone except its creator.
 For users and comments, take the action in Keycloak or the database by

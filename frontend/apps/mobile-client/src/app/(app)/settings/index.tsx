@@ -38,6 +38,7 @@ export default function Settings() {
             {
               h: "Support",
               rows: [
+                { i: "support-agent", n: "Contact support", go: go("/support") },
                 { i: "flag", n: "My reports", go: go("/reports") },
                 { i: "help", n: "Help center" },
               ],

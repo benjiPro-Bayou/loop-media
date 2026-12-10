@@ -53,6 +53,7 @@ jobs:
           npm run test:e2e -w @loop/mobile-client
           LOOP_PORTAL_URL=http://localhost:3001 npm run test:e2e -w @loop/admin-portal
           LOOP_PORTAL_URL=http://localhost:3002 npm run test:e2e -w @loop/finance-portal
+          LOOP_PORTAL_URL=http://localhost:3003 npm run test:e2e -w @loop/helpdesk-portal
       - name: Playwright reports
         if: failure()
         uses: actions/upload-artifact@v4

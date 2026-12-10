@@ -25,6 +25,7 @@ const (
 	SubjectMessageSent     = "message.sent"
 	SubjectUserCreated     = "user.created"
 	SubjectVideoPublished  = "video.published"
+	SubjectTicketReplied   = "ticket.replied"
 	SubjectVideoRemoved    = "video.removed"
 	SubjectVideoRejected   = "video.rejected"
 )
