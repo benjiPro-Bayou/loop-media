@@ -36,6 +36,27 @@ export function useLiveStreams(enabled = true): { items: LiveStream[]; loading: 
   return { items, loading };
 }
 
+/** The signed-in creator's own streams, newest first, including ended ones. */
+export function useLiveStreamsMine(): { items: LiveStream[]; loading: boolean } {
+  const { api, me } = useApi();
+  const [items, setItems] = useState<LiveStream[]>([]);
+  const [loading, setLoading] = useState(true);
+  usePoll(
+    async () => {
+      try {
+        setItems(unwrap(await api.GET("/live/streams/mine")).items);
+      } catch {
+        // Keep what is on screen; the next poll retries.
+      } finally {
+        setLoading(false);
+      }
+    },
+    STREAM_POLL_MS * 6,
+    !!me,
+  );
+  return { items, loading };
+}
+
 /**
  * One stream. While `watching`, each poll is a viewer heartbeat (counted
  * for 30 s); otherwise it is a plain read (the creator's own setup screen).

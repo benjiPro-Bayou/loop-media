@@ -12,6 +12,7 @@ const NAV = [
   { href: "/", icon: "home", label: "For You" },
   { href: "/live", icon: "sensors", label: "LIVE" },
   { href: "/upload", icon: "add_box", label: "Upload" },
+  { href: "/studio/analytics", icon: "insights", label: "Analytics" },
 ];
 
 export function AppShell({ children, studio = false }: { children: ReactNode; studio?: boolean }) {

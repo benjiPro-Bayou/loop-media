@@ -33,6 +33,7 @@ import (
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
+	"github.com/benjipro-bayou/loop-media/backend/internal/analytics"
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
@@ -196,6 +197,8 @@ func run(m *testing.M) int {
 	go func() { _ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool)) }()
 	finder := search.New(searchClient, people, videos)
 	go func() { _ = events.Consume(bg, js, "search-indexer", search.Subjects, finder.Handle) }()
+	stats := analytics.New(pool, videos, people)
+	go func() { _ = events.Consume(bg, js, "analytics", analytics.Subjects, stats.Handle) }()
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
@@ -212,6 +215,7 @@ func run(m *testing.M) int {
 			Helpdesk:      helpdesk.New(pool, stepUp),
 			Ads:           ads.New(pool, videos, people, stepUp),
 			Live:          liveSvc(stepUp),
+			Analytics:     stats,
 			Search:        finder,
 		},
 		Verifier:    verifier,
