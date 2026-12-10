@@ -1,34 +1,51 @@
 import type { CameraType } from "expo-camera";
+import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CameraStage } from "../../components/CameraStage";
 import { Chip, Group, IconButton, Row, Tile, goBack } from "../../components/kit";
 import { Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
+import { useApi } from "../../lib/api";
+import { createLive, endLive, useLiveStream, type LiveSetup } from "../../lib/live";
 import { usePref } from "../../lib/prefs";
 import { color, font, radius } from "../../lib/theme";
+import { compact } from "../../lib/videos";
 
-// Screen G1 Go LIVE setup. Streaming needs the live service (LIVE phase:
-// ingest, transcode, chat, gifts on the coins ledger). Until then the
-// setup is kept on this device and Go LIVE says the server can't stream
-// yet. "Pin products" belongs to Shop and is out of the first release.
-const WHO = ["Everyone", "Followers", "Friends"];
+// Screen G1 Go LIVE. Phase 1 (ADR 0020): the phone sets the stream up and
+// shows the RTMP server and one-time stream key for an encoder such as OBS;
+// publishing straight from the phone camera needs a native encoder module
+// and comes later. The stream goes LIVE when the encoder connects, and this
+// screen then shows viewers and End LIVE. Followers-only streams, LIVE
+// moderators and gifts (coins) are open questions, so they are not offered.
+// "Pin products" belongs to Shop and is out of the first release.
+const TOPICS = ["DIY", "Cooking", "Gaming", "Music", "Chat", "Fitness"];
 
 export default function GoLive() {
+  const { api } = useApi();
   const insets = useSafeAreaInsets();
   const [facing, setFacing] = useState<CameraType>("front");
   const [title, setTitle] = useState("");
   const [topic, setTopic] = usePref<string | null>("live.topic", null);
-  const [who, setWho] = usePref("live.who", "Everyone");
-  const [gifts, setGifts] = usePref("live.gifts", true);
-  const [tried, setTried] = useState(false);
+  const [setup, setSetup] = useState<LiveSetup | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const tools: { n: string; i: IconName; run?: () => void }[] = [
     { n: "Flip", i: "flip-camera-ios", run: () => setFacing((f) => (f === "front" ? "back" : "front")) },
     { n: "Enhance", i: "face-retouching-natural" },
     { n: "Effects", i: "auto-awesome" },
     { n: "Audio", i: "mic" },
   ];
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    const r = await createLive(api, title.trim(), topic ?? "");
+    setBusy(false);
+    if (typeof r === "string") setError(r);
+    else setSetup(r);
+  };
+  if (setup) return <OnAir setup={setup} onDone={() => goBack()} />;
   return (
     <Screen style={{ backgroundColor: "#000" }}>
       <CameraStage facing={facing} label="FRONT CAMERA PREVIEW">
@@ -51,21 +68,20 @@ export default function GoLive() {
             <Text style={styles.change}>Change</Text>
           </Tile>
           <View style={{ flex: 1, gap: 8 }}>
-            <TextInput style={styles.title} value={title} onChangeText={setTitle} placeholder="Add a title" placeholderTextColor={color.muted} accessibilityLabel="LIVE title" maxLength={80} />
+            <TextInput style={styles.title} value={title} onChangeText={setTitle} placeholder="Add a title" placeholderTextColor={color.muted} accessibilityLabel="LIVE title" maxLength={100} />
             <View style={{ flexDirection: "row", gap: 6 }}>
               {topic ? <Chip label={topic} onPress={() => setTopic(null)} /> : null}
-              <Chip label="Topic" icon="add" onPress={() => setTopic(["DIY", "Cooking", "Gaming", "Music", "Chat"][Math.floor(Math.random() * 5)]!)} />
+              <Chip label="Topic" icon="add" onPress={() => setTopic(TOPICS[(TOPICS.indexOf(topic ?? "") + 1) % TOPICS.length]!)} />
             </View>
           </View>
         </View>
         <Group>
-          <Row icon="public" label="Who can watch" value={who} onPress={() => setWho(WHO[(WHO.indexOf(who) + 1) % WHO.length]!)} />
-          <Row icon="admin-panel-settings" label="Moderators" value="None" />
-          <Row icon="filter-alt" label="Comment filter" onPress={() => router.push("/settings/content")} />
-          <Row icon="card-giftcard" label="Accept gifts" toggle={{ value: gifts, onChange: setGifts }} last />
+          <Row icon="public" label="Who can watch" value="Everyone" />
+          <Row icon="filter-alt" label="Comment filter" onPress={() => router.push("/settings/content")} last />
         </Group>
-        {tried ? <Notice title="LIVE isn’t available yet" detail="This server can’t stream yet. Your setup is saved for when it can." /> : null}
-        <Button label="Go LIVE" icon="sensors" onPress={() => setTried(true)} style={{ backgroundColor: color.live }} />
+        {error ? <Notice title="Couldn’t start LIVE" detail={error} /> : null}
+        <Button label="Go LIVE" icon="sensors" busy={busy} disabled={!title.trim()} onPress={() => void start()} style={{ backgroundColor: color.live }} />
+        <Text style={styles.hint}>You’ll get a server address and stream key for OBS or another RTMP encoder.</Text>
         <View style={[styles.modes, { paddingBottom: Math.max(insets.bottom, 6) }]}>
           <Pressable onPress={() => router.replace("/post")} accessibilityRole="button" accessibilityLabel="Post" hitSlop={8}>
             <Text style={styles.mode}>POST</Text>
@@ -80,6 +96,99 @@ export default function GoLive() {
   );
 }
 
+/** After Go LIVE: encoder settings until it connects, then the LIVE status and End LIVE. */
+function OnAir({ setup, onDone }: { setup: LiveSetup; onDone: () => void }) {
+  const { api } = useApi();
+  const insets = useSafeAreaInsets();
+  const { stream: polled, refresh } = useLiveStream(setup.stream.id, false, 3_000);
+  const stream = polled ?? setup.stream;
+  const [ending, setEnding] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const copy = async (what: string, value: string) => {
+    await Clipboard.setStringAsync(value);
+    setCopied(what);
+  };
+  const end = async () => {
+    setEnding(true);
+    await endLive(api, stream.id);
+    await refresh();
+    setEnding(false);
+  };
+  const over = stream.status === "ended" || stream.status === "stopped";
+  const onAirFor = stream.started_at ? Math.max(0, Math.floor((now - new Date(stream.started_at).getTime()) / 1000)) : 0;
+  const clock = `${Math.floor(onAirFor / 60)}:${String(onAirFor % 60).padStart(2, "0")}`;
+  return (
+    <Screen>
+      <ScrollView contentContainerStyle={[styles.onair, { paddingTop: insets.top + 12, paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <View style={styles.onairTop}>
+          <IconButton icon="close" label="Close" onPress={onDone} />
+        </View>
+        {stream.status === "live" ? (
+          <View style={styles.badgeRow} accessibilityLiveRegion="polite">
+            <View style={styles.liveBadge}>
+              <Text style={styles.liveBadgeText}>LIVE</Text>
+            </View>
+            <Text style={styles.stat}>{clock}</Text>
+            <View style={styles.viewers}>
+              <Icon name="visibility" size={16} />
+              <Text style={styles.stat}>{compact(stream.viewers)}</Text>
+            </View>
+          </View>
+        ) : null}
+        <Text style={styles.onairTitle} accessibilityRole="header">
+          {stream.title}
+        </Text>
+        {stream.status === "created" ? (
+          <>
+            <Text style={styles.onairText} accessibilityLiveRegion="polite">
+              Waiting for your encoder… Enter these in OBS (Settings, Stream, Custom) or any RTMP encoder, then start streaming.
+            </Text>
+            <Field label="Server" value={setup.ingest_url} onCopy={() => void copy("Server", setup.ingest_url)} />
+            <Field label="Stream key" value={setup.stream_key} secret onCopy={() => void copy("Stream key", setup.stream_key)} />
+            {copied ? <Text style={styles.copied}>{copied} copied</Text> : null}
+            <Text style={styles.hint}>The key works for this stream only. Keep it private: anyone with it can stream as you.</Text>
+          </>
+        ) : null}
+        {stream.status === "live" ? <Text style={styles.onairText}>You’re LIVE. Viewers see your encoder’s video with a few seconds’ delay.</Text> : null}
+        {over ? (
+          <Notice
+            tone={stream.status === "ended" ? "ok" : "error"}
+            title={stream.status === "ended" ? "LIVE ended" : "A moderator ended this LIVE"}
+            detail={stream.status === "stopped" ? stream.stop_reason : `Peak viewers: ${compact(stream.peak_viewers)}`}
+          />
+        ) : null}
+        <View style={{ flex: 1 }} />
+        {over ? (
+          <Button label="Done" onPress={onDone} />
+        ) : (
+          <Button label={stream.status === "live" ? "End LIVE" : "Cancel"} variant="secondary" busy={ending} onPress={() => void end()} />
+        )}
+      </ScrollView>
+    </Screen>
+  );
+}
+
+function Field({ label, value, secret, onCopy }: { label: string; value: string; secret?: boolean; onCopy: () => void }) {
+  const [shown, setShown] = useState(!secret);
+  return (
+    <View style={styles.field}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.fieldLabel}>{label}</Text>
+        <Text style={styles.fieldValue} selectable numberOfLines={2}>
+          {shown ? value : "•".repeat(24)}
+        </Text>
+      </View>
+      {secret ? <IconButton icon={shown ? "visibility-off" : "visibility"} label={shown ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`} onPress={() => setShown((s) => !s)} /> : null}
+      <IconButton icon="content-copy" label={`Copy ${label.toLowerCase()}`} onPress={onCopy} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 10 },
   tools: { position: "absolute", right: 10, gap: 12, alignItems: "center" },
@@ -90,6 +199,20 @@ const styles = StyleSheet.create({
   cover: { width: 64, height: 80, borderRadius: radius.sm },
   change: { fontFamily: font.uiBold, fontSize: 10, color: color.text, backgroundColor: "rgba(15,14,13,0.7)", textAlign: "center", paddingVertical: 3 },
   title: { fontFamily: font.uiBold, fontSize: 15, color: color.text, minHeight: 36 },
+  hint: { fontFamily: font.ui, fontSize: 12, color: color.muted, textAlign: "center" },
   modes: { flexDirection: "row", justifyContent: "center", gap: 22, paddingTop: 4 },
   mode: { fontFamily: font.uiBold, fontSize: 12, color: color.muted, letterSpacing: 0.5 },
+  onair: { flexGrow: 1, paddingHorizontal: 16, gap: 14 },
+  onairTop: { flexDirection: "row", justifyContent: "flex-end", marginRight: -6 },
+  badgeRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  liveBadge: { backgroundColor: color.live, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 3 },
+  liveBadgeText: { fontFamily: font.uiBold, fontSize: 12, color: color.onAccent, letterSpacing: 0.6 },
+  viewers: { flexDirection: "row", alignItems: "center", gap: 4 },
+  stat: { fontFamily: font.uiBold, fontSize: 14, color: color.text },
+  onairTitle: { fontFamily: font.display, fontSize: 24, color: color.text },
+  onairText: { fontFamily: font.ui, fontSize: 14, color: color.text2, lineHeight: 20 },
+  field: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: color.surface2, borderRadius: radius.md, paddingLeft: 14, paddingVertical: 8 },
+  fieldLabel: { fontFamily: font.uiBold, fontSize: 12, color: color.muted },
+  fieldValue: { fontFamily: font.uiMedium, fontSize: 14, color: color.text },
+  copied: { fontFamily: font.uiMedium, fontSize: 12, color: color.accent },
 });
