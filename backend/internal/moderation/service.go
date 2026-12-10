@@ -90,6 +90,25 @@ type Service interface {
 	ForTarget(ctx context.Context, target uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Report], error)
 	// Stats summarises the review queue. Moderators only.
 	Stats(ctx context.Context, now time.Time) (Stats, error)
+
+	// Account is an account's enforcement record. Moderators only.
+	Account(ctx context.Context, userID uuid.UUID) (Account, error)
+	// Act restricts, suspends, bans, reinstates or strikes an account.
+	// Moderators only; audited.
+	Act(ctx context.Context, userID uuid.UUID, in NewAccountAction) (Account, error)
+	// Accounts lists accounts in one standing, most recently changed first.
+	Accounts(ctx context.Context, status string, after *httpx.Cursor, limit int) (httpx.Page[StandingEntry], error)
+	// StandingCounts counts accounts in each standing.
+	StandingCounts(ctx context.Context) (map[string]int64, error)
+	// Standings returns the standing of each account that is not in good
+	// standing.
+	Standings(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]authz.Standing, error)
+	// ReportCounts counts reports on each target.
+	ReportCounts(ctx context.Context, targets []uuid.UUID) (map[uuid.UUID]int64, error)
+	// TakeDown and Restore remove or restore a video from the staff content
+	// list, with a reason; audited.
+	TakeDown(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error)
+	Restore(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error)
 }
 
 // SLA is the review target from report to decision (design: "actioned
@@ -119,8 +138,9 @@ type HourCount struct {
 }
 
 // New returns the PostgreSQL-backed service.
-func New(pool *pgxpool.Pool, videos content.Service, people users.Service, soc social.Service, stepUp authz.StepUpPolicy) Service {
-	return &service{pool: pool, q: store.New(pool), videos: videos, users: people, social: soc, stepUp: stepUp}
+// standing may be nil; Act then has no cache to clear.
+func New(pool *pgxpool.Pool, videos content.Service, people users.Service, soc social.Service, stepUp authz.StepUpPolicy, standing *StandingCache) Service {
+	return &service{pool: pool, q: store.New(pool), videos: videos, users: people, social: soc, stepUp: stepUp, standing: standing}
 }
 
 type service struct {
@@ -130,6 +150,8 @@ type service struct {
 	users  users.Service
 	social social.Service
 	stepUp authz.StepUpPolicy
+	// standing is the request-time cache that Act clears.
+	standing *StandingCache
 }
 
 func toReport(r store.ModerationReport) Report {

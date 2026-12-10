@@ -64,6 +64,13 @@ var staffOnly = map[string][]string{
 	"getAdsStats":            {authz.RoleAds},
 	"stopLiveStream":         {authz.RoleModerator},
 	"getLiveMonitor":         {authz.RoleModerator},
+	"listAdminUsers":         {authz.RoleModerator},
+	"getStandingCounts":      {authz.RoleModerator},
+	"getAdminUser":           {authz.RoleModerator},
+	"actOnAccount":           {authz.RoleModerator},
+	"listAdminVideos":        {authz.RoleModerator},
+	"removeVideo":            {authz.RoleModerator},
+	"restoreVideo":           {authz.RoleModerator},
 }
 
 var pathParam = regexp.MustCompile(`\{[a-z_]+\}`)
@@ -152,6 +159,9 @@ func TestStaffOperationsRejectUsersWithoutTheRole(t *testing.T) {
 		"createCampaign":         campaignBody(uuid.New(), uuid.New()),
 		"reviewCampaign":         map[string]any{"decision": "approve"},
 		"stopLiveStream":         map[string]any{"reason": "Dangerous activity"},
+		"actOnAccount":           map[string]any{"action": "strike", "reason": "Spam"},
+		"removeVideo":            map[string]any{"reason": "Spam"},
+		"restoreVideo":           map[string]any{"reason": "Appeal upheld"},
 	}
 	checked := 0
 	for _, op := range allOperations(t) {

@@ -579,6 +579,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * User directory
+         * @description Every account, newest first, with its standing. `q` matches a user ID exactly or part of a handle or display name. With `standing`, lists only accounts in that standing, most recently changed first (`q` is then ignored). Moderator role and step-up MFA required (ADR 0022).
+         */
+        get: operations["listAdminUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/standing-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Accounts in each standing
+         * @description Counts for the directory filters. Moderator role and step-up MFA required.
+         */
+        get: operations["getStandingCounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * User detail
+         * @description Profile, counts, standing, strikes in the last 90 days, reports on the account and its enforcement history. Moderator role and step-up MFA required.
+         */
+        get: operations["getAdminUser"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restrict, suspend, ban, reinstate or strike an account
+         * @description `restrict` turns posting off (uploads, comments, messages, LIVE); `suspend` refuses every request except reading the account and support tickets; `ban` is a suspension with no end. `days` ends a restriction or suspension on its own (0 = until reinstated). `reinstate` clears the standing; `strike` records a strike. Not allowed on your own account (422). Moderator role and step-up MFA required; recorded in the audit log.
+         */
+        post: operations["actOnAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Content list
+         * @description Videos in any state, newest first, with creator, views kept (last 90 days) and reports. `q` matches a video ID exactly or part of the caption. Moderator role and step-up MFA required.
+         */
+        get: operations["listAdminVideos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/videos/{video_id}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Take a video down
+         * @description Removes the video from feeds, profiles and search, with a reason. Repeating it changes nothing. Moderator role and step-up MFA required; recorded in the audit log.
+         */
+        put: operations["removeVideo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/videos/{video_id}/restoration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore a removed video
+         * @description Puts a removed video back if it was processed (409 otherwise). Repeating it changes nothing. Moderator role and step-up MFA required; recorded in the audit log.
+         */
+        post: operations["restoreVideo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -2331,6 +2483,103 @@ export interface components {
                 avg_watch_ms: number;
             }[];
         };
+        /** @enum {string} */
+        StandingStatus: "restricted" | "suspended" | "banned";
+        /** @description Enforcement in force on an account (ADR 0022). */
+        AccountStanding: {
+            status: components["schemas"]["StandingStatus"];
+            reason: string;
+            /**
+             * Format: date-time
+             * @description When it ends on its own; null until a moderator reinstates.
+             */
+            until: string | null;
+        };
+        /** @description An account; `standing` is absent in good standing. */
+        AdminUser: {
+            user: components["schemas"]["User"];
+            standing?: components["schemas"]["AccountStanding"];
+        };
+        AdminUserPage: {
+            items: components["schemas"]["AdminUser"][];
+            next_cursor: string | null;
+        };
+        StandingCounts: {
+            /** Format: int64 */
+            restricted: number;
+            /** Format: int64 */
+            suspended: number;
+            /** Format: int64 */
+            banned: number;
+        };
+        /** @enum {string} */
+        AccountActionKind: "restrict" | "suspend" | "ban" | "reinstate" | "strike";
+        AccountAction: {
+            /** Format: uuid */
+            id: string;
+            action: components["schemas"]["AccountActionKind"];
+            reason: string;
+            note: string;
+            /** Format: date-time */
+            until: string | null;
+            /** Format: uuid */
+            actor_id: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AccountActionRequest: {
+            action: components["schemas"]["AccountActionKind"];
+            reason: string;
+            note?: string;
+            /** @description For restrict and suspend; 0 or absent = until reinstated. */
+            days?: number;
+        };
+        /** @description An account's moderation record; `standing` is absent in good standing. */
+        AdminUserDetail: {
+            user: components["schemas"]["User"];
+            standing?: components["schemas"]["AccountStanding"];
+            /**
+             * Format: int64
+             * @description Strikes in the last 90 days.
+             */
+            strikes: number;
+            /**
+             * Format: int64
+             * @description Reports on the account itself.
+             */
+            reports_total: number;
+            /** Format: int64 */
+            reports_open: number;
+            /** Format: int64 */
+            followers: number;
+            /** Format: int64 */
+            following: number;
+            /** Format: int64 */
+            videos_total: number;
+            /** Format: int64 */
+            videos_published: number;
+            /** @description Newest 50 enforcement actions. */
+            actions: components["schemas"]["AccountAction"][];
+        };
+        AdminVideo: {
+            video: components["schemas"]["Video"];
+            /** @description Empty if the creator's profile is gone. */
+            creator_handle: string;
+            /**
+             * Format: int64
+             * @description Views kept (the last 90 days).
+             */
+            views: number;
+            /** Format: int64 */
+            reports: number;
+        };
+        AdminVideoPage: {
+            items: components["schemas"]["AdminVideo"][];
+            next_cursor: string | null;
+        };
+        VideoActionRequest: {
+            reason: string;
+        };
     };
     responses: {
         /** @description The request is malformed or fails validation. */
@@ -3528,6 +3777,235 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminUsers: {
+        parameters: {
+            query?: {
+                /** @description User ID, or part of a handle or display name. */
+                q?: string;
+                /** @description Only accounts in this standing. */
+                standing?: components["schemas"]["StandingStatus"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of accounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getStandingCounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandingCounts"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    actOnAccount: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The account after the action. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAdminVideos: {
+        parameters: {
+            query?: {
+                /** @description Video ID, or part of the caption. */
+                q?: string;
+                /** @description Only videos in this state. */
+                state?: components["schemas"]["VideoState"];
+                /** @description Only this creator's videos. */
+                creator_id?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of videos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVideoPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The video, removed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Video"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    restoreVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The video, published again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Video"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

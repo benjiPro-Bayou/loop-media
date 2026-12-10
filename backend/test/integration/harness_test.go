@@ -199,6 +199,8 @@ func run(m *testing.M) int {
 	go func() { _ = events.Consume(bg, js, "search-indexer", search.Subjects, finder.Handle) }()
 	stats := analytics.New(pool, videos, people)
 	go func() { _ = events.Consume(bg, js, "analytics", analytics.Subjects, stats.Handle) }()
+	// TTL 0: tests see standing changes at once.
+	standingCache := moderation.NewStandingCache(pool, 0)
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
@@ -206,7 +208,7 @@ func run(m *testing.M) int {
 			Content:       videos,
 			Feed:          feed.New(videos),
 			Social:        soc,
-			Moderation:    moderation.New(pool, videos, people, soc, stepUp),
+			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
 			Messages:      messages.New(pool, people, soc),
 			Payments:      payments.New(pool, stepUp),
@@ -219,6 +221,7 @@ func run(m *testing.M) int {
 			Search:        finder,
 		},
 		Verifier:    verifier,
+		Standing:    standingCache.Lookup,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
 		RateLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: rateLimit, Window: time.Minute, Prefix: "rl:test:"},
 		Docs:        apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: "mfa"},

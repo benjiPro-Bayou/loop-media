@@ -30,3 +30,44 @@ export function minutes(m: number | null | undefined) {
 }
 
 export const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+export type Standing = Schemas["AccountStanding"];
+export type AccountActionKind = Schemas["AccountActionKind"];
+
+export const STANDING_LABEL: Record<Standing["status"], string> = { restricted: "Restricted", suspended: "Suspended", banned: "Banned" };
+
+export const ACTION_LABEL: Record<AccountActionKind, string> = {
+  restrict: "Restricted",
+  suspend: "Suspended",
+  ban: "Banned",
+  reinstate: "Reinstated",
+  strike: "Strike",
+};
+
+/** Policy reasons for account and content actions (the report reasons). */
+export const POLICY_REASONS = [
+  "Violence or dangerous acts",
+  "Harassment or bullying",
+  "Hate speech",
+  "Nudity or sexual content",
+  "Minor safety",
+  "Self-harm or suicide",
+  "Misinformation",
+  "Spam or scams",
+  "Intellectual property",
+  "Something else",
+] as const;
+
+export function standingText(s: Standing | undefined) {
+  if (!s) return "Good standing";
+  return `${STANDING_LABEL[s.status]}${s.until ? ` until ${when(s.until)}` : ""} · ${s.reason}`;
+}
+
+export const VIDEO_STATE_LABEL: Record<Schemas["VideoState"], string> = {
+  awaiting_upload: "Awaiting upload",
+  uploaded: "Uploaded",
+  processing: "Processing",
+  published: "Published",
+  rejected: "Rejected",
+  removed: "Removed",
+};

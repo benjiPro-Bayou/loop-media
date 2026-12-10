@@ -11,6 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ModerationAccountAction struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Action    string
+	Reason    string
+	Note      string
+	Until     *time.Time
+	ActorID   uuid.UUID
+	CreatedAt time.Time
+}
+
+type ModerationAccountStanding struct {
+	UserID    uuid.UUID
+	Status    string
+	Reason    string
+	Until     *time.Time
+	ActionID  uuid.UUID
+	UpdatedAt time.Time
+}
+
 type ModerationReport struct {
 	ID           uuid.UUID
 	ReporterID   uuid.UUID

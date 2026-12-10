@@ -1318,6 +1318,337 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /admin/users:
+    get:
+      operationId: listAdminUsers
+      tags: [moderation]
+      summary: User directory
+      description: >-
+        Every account, newest first, with its standing. `q` matches a user ID
+        exactly or part of a handle or display name. With `standing`, lists
+        only accounts in that standing, most recently changed first (`q` is
+        then ignored). Moderator role and step-up MFA required (ADR 0022).
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: User ID, or part of a handle or display name.
+          schema:
+            type: string
+            maxLength: 100
+        - name: standing
+          in: query
+          required: false
+          description: Only accounts in this standing.
+          schema:
+            $ref: "#/components/schemas/StandingStatus"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of accounts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - user:
+                          id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                          handle: maya.moves
+                          display_name: Maya
+                          created_at: "2026-12-01T10:00:00Z"
+                        standing:
+                          status: restricted
+                          reason: Spam
+                          until: "2026-12-17T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/users/standing-counts:
+    get:
+      operationId: getStandingCounts
+      tags: [moderation]
+      summary: Accounts in each standing
+      description: Counts for the directory filters. Moderator role and step-up MFA required.
+      responses:
+        "200":
+          description: Counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandingCounts"
+              examples:
+                counts:
+                  value: { restricted: 3, suspended: 1, banned: 0 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/users/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: getAdminUser
+      tags: [moderation]
+      summary: User detail
+      description: >-
+        Profile, counts, standing, strikes in the last 90 days, reports on the
+        account and its enforcement history. Moderator role and step-up MFA
+        required.
+      responses:
+        "200":
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserDetail"
+              examples:
+                detail:
+                  $ref: "#/components/examples/AdminUserDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/users/{user_id}/actions:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      operationId: actOnAccount
+      tags: [moderation]
+      summary: Restrict, suspend, ban, reinstate or strike an account
+      description: >-
+        `restrict` turns posting off (uploads, comments, messages, LIVE);
+        `suspend` refuses every request except reading the account and
+        support tickets; `ban` is a suspension with no end. `days` ends a
+        restriction or suspension on its own (0 = until reinstated).
+        `reinstate` clears the standing; `strike` records a strike. Not
+        allowed on your own account (422). Moderator role and step-up MFA
+        required; recorded in the audit log.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountActionRequest"
+            examples:
+              suspend:
+                value: { action: suspend, reason: Spam, note: Mass DMs with a scam link, days: 7 }
+      responses:
+        "200":
+          description: The account after the action.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserDetail"
+              examples:
+                detail:
+                  $ref: "#/components/examples/AdminUserDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/videos:
+    get:
+      operationId: listAdminVideos
+      tags: [moderation]
+      summary: Content list
+      description: >-
+        Videos in any state, newest first, with creator, views kept (last 90
+        days) and reports. `q` matches a video ID exactly or part of the
+        caption. Moderator role and step-up MFA required.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Video ID, or part of the caption.
+          schema:
+            type: string
+            maxLength: 100
+        - name: state
+          in: query
+          required: false
+          description: Only videos in this state.
+          schema:
+            $ref: "#/components/schemas/VideoState"
+        - name: creator_id
+          in: query
+          required: false
+          description: Only this creator's videos.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of videos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminVideoPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - video:
+                          id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                          creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                          state: published
+                          caption: "Morning routine #loop"
+                          created_at: "2026-12-09T08:00:00Z"
+                          published_at: "2026-12-09T08:01:00Z"
+                        creator_handle: maya.moves
+                        views: 1280
+                        reports: 2
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/videos/{video_id}/removal:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    put:
+      operationId: removeVideo
+      tags: [moderation]
+      summary: Take a video down
+      description: >-
+        Removes the video from feeds, profiles and search, with a reason.
+        Repeating it changes nothing. Moderator role and step-up MFA
+        required; recorded in the audit log.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoActionRequest"
+            examples:
+              remove:
+                value: { reason: Dangerous acts }
+      responses:
+        "200":
+          description: The video, removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+              examples:
+                removed:
+                  value:
+                    id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    state: removed
+                    caption: "Morning routine #loop"
+                    created_at: "2026-12-09T08:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/videos/{video_id}/restoration:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    post:
+      operationId: restoreVideo
+      tags: [moderation]
+      summary: Restore a removed video
+      description: >-
+        Puts a removed video back if it was processed (409 otherwise).
+        Repeating it changes nothing. Moderator role and step-up MFA
+        required; recorded in the audit log.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoActionRequest"
+            examples:
+              restore:
+                value: { reason: Appeal upheld }
+      responses:
+        "200":
+          description: The video, published again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+              examples:
+                restored:
+                  value:
+                    id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    state: published
+                    caption: "Morning routine #loop"
+                    created_at: "2026-12-09T08:00:00Z"
+                    published_at: "2026-12-09T08:01:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /notifications:
     get:
       operationId: listNotifications
@@ -4814,7 +5145,208 @@ components:
                 type: integer
                 format: int64
 
+    StandingStatus:
+      type: string
+      enum: [restricted, suspended, banned]
+
+    AccountStanding:
+      description: Enforcement in force on an account (ADR 0022).
+      type: object
+      required: [status, reason, until]
+      properties:
+        status:
+          $ref: "#/components/schemas/StandingStatus"
+        reason:
+          type: string
+        until:
+          description: When it ends on its own; null until a moderator reinstates.
+          type: [string, "null"]
+          format: date-time
+
+    AdminUser:
+      type: object
+      description: An account; `standing` is absent in good standing.
+      required: [user]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        standing:
+          $ref: "#/components/schemas/AccountStanding"
+
+    AdminUserPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminUser"
+        next_cursor:
+          type: [string, "null"]
+
+    StandingCounts:
+      type: object
+      required: [restricted, suspended, banned]
+      properties:
+        restricted:
+          type: integer
+          format: int64
+        suspended:
+          type: integer
+          format: int64
+        banned:
+          type: integer
+          format: int64
+
+    AccountActionKind:
+      type: string
+      enum: [restrict, suspend, ban, reinstate, strike]
+
+    AccountAction:
+      type: object
+      required: [id, action, reason, note, until, actor_id, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          $ref: "#/components/schemas/AccountActionKind"
+        reason:
+          type: string
+        note:
+          type: string
+        until:
+          type: [string, "null"]
+          format: date-time
+        actor_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+
+    AccountActionRequest:
+      type: object
+      additionalProperties: false
+      required: [action, reason]
+      properties:
+        action:
+          $ref: "#/components/schemas/AccountActionKind"
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 80
+        note:
+          type: string
+          maxLength: 500
+        days:
+          description: For restrict and suspend; 0 or absent = until reinstated.
+          type: integer
+          minimum: 0
+          maximum: 365
+
+    AdminUserDetail:
+      type: object
+      description: An account's moderation record; `standing` is absent in good standing.
+      required: [user, strikes, reports_total, reports_open, followers, following, videos_total, videos_published, actions]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        standing:
+          $ref: "#/components/schemas/AccountStanding"
+        strikes:
+          description: Strikes in the last 90 days.
+          type: integer
+          format: int64
+        reports_total:
+          description: Reports on the account itself.
+          type: integer
+          format: int64
+        reports_open:
+          type: integer
+          format: int64
+        followers:
+          type: integer
+          format: int64
+        following:
+          type: integer
+          format: int64
+        videos_total:
+          type: integer
+          format: int64
+        videos_published:
+          type: integer
+          format: int64
+        actions:
+          description: Newest 50 enforcement actions.
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountAction"
+
+    AdminVideo:
+      type: object
+      required: [video, creator_handle, views, reports]
+      properties:
+        video:
+          $ref: "#/components/schemas/Video"
+        creator_handle:
+          description: Empty if the creator's profile is gone.
+          type: string
+        views:
+          description: Views kept (the last 90 days).
+          type: integer
+          format: int64
+        reports:
+          type: integer
+          format: int64
+
+    AdminVideoPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminVideo"
+        next_cursor:
+          type: [string, "null"]
+
+    VideoActionRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 80
   examples:
+    AdminUserDetail:
+      value:
+        user:
+          id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+          handle: maya.moves
+          display_name: Maya
+          created_at: "2026-12-01T10:00:00Z"
+        standing:
+          status: suspended
+          reason: Spam
+          until: "2026-12-17T10:00:00Z"
+        strikes: 1
+        reports_total: 4
+        reports_open: 1
+        followers: 1280
+        following: 12
+        videos_total: 31
+        videos_published: 29
+        actions:
+          - id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+            action: suspend
+            reason: Spam
+            note: Mass DMs with a scam link
+            until: "2026-12-17T10:00:00Z"
+            actor_id: 3c5e7a9b-1d2f-4a6b-8c0d-2e4f6a8b0c1d
+            created_at: "2026-12-10T10:00:00Z"
     PublishedVideo:
       value:
         id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6

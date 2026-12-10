@@ -25,3 +25,35 @@ test("Connectors fits phone, tablet and desktop", async ({ page }) => {
     await expectAccessible(page, `${"admin-portal"}-${s.name}`);
   }
 });
+
+test("Users, user detail and Content fit phone, tablet and desktop", async ({ page }) => {
+  resetOtp("staff");
+  await page.goto("/");
+  await staffSignIn(page, "staff");
+  const pages: [string, () => Promise<void>][] = [
+    ["users", async () => {
+      await page.getByRole("link", { name: "Users" }).click();
+      await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
+    }],
+    ["user", async () => {
+      await page.getByRole("table").getByRole("link").first().click();
+      await expect(page.getByRole("heading", { name: "Account" })).toBeVisible();
+    }],
+    ["content", async () => {
+      await page.getByRole("link", { name: "Content" }).click();
+      await expect(page.getByRole("heading", { name: "Content" })).toBeVisible();
+    }],
+  ];
+  for (const [name, open] of pages) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open();
+    for (const s of sizes) {
+      await page.setViewportSize({ width: s.width, height: s.height });
+      await page.waitForLoadState("networkidle");
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${name} scrolls sideways at ${s.name} width`).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `test-results/responsive/admin-${name}-${s.name}.png`, fullPage: true });
+      await expectAccessible(page, `admin-${name}-${s.name}`);
+    }
+  }
+});

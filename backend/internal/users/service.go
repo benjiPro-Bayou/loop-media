@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -34,6 +35,9 @@ type Service interface {
 	Me(ctx context.Context) (User, error)
 	// Get returns any user's public profile.
 	Get(ctx context.Context, id uuid.UUID) (User, error)
+	// Search is the staff directory, newest first: q matches an ID exactly
+	// or a handle or display name in part. Moderators only (ADR 0022).
+	Search(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[User], error)
 }
 
 // New returns the PostgreSQL-backed service.
@@ -137,4 +141,30 @@ func ReplayCreated(ctx context.Context, pool *pgxpool.Pool) (int, error) {
 		n += len(rows)
 		after = rows[len(rows)-1].ID
 	}
+}
+
+func (s *service) Search(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[User], error) {
+	if _, err := authz.RequireRole(ctx, authz.RoleModerator); err != nil {
+		return httpx.Page[User]{}, err
+	}
+	q = strings.TrimSpace(q)
+	if utf8.RuneCountInString(q) > 100 {
+		return httpx.Page[User]{}, httpx.Validation("", httpx.FieldError{Field: "q", Message: "must be at most 100 characters"})
+	}
+	// LIKE wildcards in q are matched literally.
+	q = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q)
+	arg := store.SearchUsersParams{Q: q, RowLimit: httpx.RowLimit(limit)}
+	if after != nil {
+		arg.AfterAt = &after.At
+		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.SearchUsers(ctx, arg)
+	if err != nil {
+		return httpx.Page[User]{}, err
+	}
+	us := make([]User, len(rows))
+	for i, u := range rows {
+		us[i] = User{ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}
+	}
+	return httpx.BuildPage(us, limit, func(u User) httpx.Cursor { return httpx.Cursor{At: u.CreatedAt, ID: u.ID} }), nil
 }

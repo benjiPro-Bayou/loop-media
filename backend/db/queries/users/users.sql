@@ -14,3 +14,16 @@ SELECT * FROM users.users WHERE id = sqlc.arg(id);
 -- name: ListUsersAfter :many
 -- Keyset walk over every profile, for "core-api search-reindex".
 SELECT * FROM users.users WHERE id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);
+
+-- name: SearchUsers :many
+-- Staff directory: newest first; q matches the ID exactly or the handle or
+-- display name as a substring (case-insensitive). Empty q lists everyone.
+SELECT * FROM users.users
+WHERE (sqlc.arg(q)::text = ''
+       OR id::text = sqlc.arg(q)::text
+       OR handle ILIKE '%' || sqlc.arg(q)::text || '%'
+       OR display_name ILIKE '%' || sqlc.arg(q)::text || '%')
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (created_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);

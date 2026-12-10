@@ -328,3 +328,35 @@ func (q *Queries) ViewSources(ctx context.Context, arg ViewSourcesParams) ([]Vie
 	}
 	return items, nil
 }
+
+const viewsByVideo = `-- name: ViewsByVideo :many
+SELECT video_id, count(*) AS views FROM analytics.video_views
+WHERE video_id = ANY($1::uuid[])
+GROUP BY video_id
+`
+
+type ViewsByVideoRow struct {
+	VideoID uuid.UUID
+	Views   int64
+}
+
+// Views kept (the last 90 days) for each video, for the staff content list.
+func (q *Queries) ViewsByVideo(ctx context.Context, videoIds []uuid.UUID) ([]ViewsByVideoRow, error) {
+	rows, err := q.db.Query(ctx, viewsByVideo, videoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ViewsByVideoRow
+	for rows.Next() {
+		var i ViewsByVideoRow
+		if err := rows.Scan(&i.VideoID, &i.Views); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
