@@ -57,6 +57,9 @@ once dev-users-approver finance_approver="$(gen)"
 # so existing stacks get them.
 once nats-media-worker  password="$(gen)"
 once minio-media-worker secret_key="$(gen)"
+# Live streaming (ADR 0020): OvenMediaEngine's admission webhook signing key
+# and its REST API token, shared with core-api.
+once live               webhook_secret="$(gen)" api_token="$(gen)"
 
 if ! vault auth list | grep -q '^approle/'; then
   vault auth enable approle >/dev/null
