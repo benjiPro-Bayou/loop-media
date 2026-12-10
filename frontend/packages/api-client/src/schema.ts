@@ -1176,6 +1176,189 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/live/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Streams that are LIVE now
+         * @description Most recently started first, with current viewer counts and playback URLs.
+         */
+        get: operations["listLiveStreams"];
+        put?: never;
+        /**
+         * Set up a LIVE stream
+         * @description Returns the ingest URL and a stream key for the caller's encoder (for example OBS). The key is shown only here; the stream goes LIVE when the encoder connects with it. Creating again retires an unused key. 409 while the caller is already LIVE; 422 when this server has no LIVE media server.
+         */
+        post: operations["createLiveStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/streams/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own streams
+         * @description Newest first, including ended ones.
+         */
+        get: operations["listMyLiveStreams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/streams/{stream_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * One stream
+         * @description Anyone signed in can see a stream once it has started; before that only its creator.
+         */
+        get: operations["getLiveStream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/streams/{stream_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End your stream
+         * @description The creator ends their own stream; the encoder is disconnected. Safe to repeat.
+         */
+        post: operations["endLiveStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/streams/{stream_id}/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Viewer heartbeat
+         * @description Players call this every 15 seconds while watching; a viewer counts for 30 seconds after their last call.
+         */
+        post: operations["watchLiveStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/streams/{stream_id}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * LIVE chat
+         * @description Without a cursor, the latest messages; with one, messages after it, oldest first. Poll with `next_cursor`, which stays set once a message has been seen.
+         */
+        get: operations["listLiveChat"];
+        put?: never;
+        /**
+         * Say something in the chat
+         * @description Only while the stream is LIVE (422 otherwise). At most 5 messages every 10 seconds per viewer (422).
+         */
+        post: operations["sendLiveChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * LIVE monitor summary
+         * @description Figures for the moderators' LIVE monitor: streams live now, streams stopped by moderators in the last hour, and the latest 20 stops of the last 24 hours (newest first). The streams themselves come from listLiveStreams. Moderator role and step-up MFA required.
+         */
+        get: operations["getLiveMonitor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/live/{stream_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a LIVE stream
+         * @description Ends the stream, disconnects the encoder and refuses reconnects with its key. Recorded in the audit log. Moderator role and step-up MFA required. 409 unless the stream is LIVE; safe to repeat.
+         */
+        post: operations["stopLiveStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1943,6 +2126,84 @@ export interface components {
              */
             running: number;
         };
+        /**
+         * @description created waits for the encoder; ended by the creator or a disconnect; stopped by a moderator.
+         * @enum {string}
+         */
+        LiveStreamStatus: "created" | "live" | "ended" | "stopped";
+        LiveStream: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            creator_id: string;
+            title: string;
+            topic: string;
+            status: components["schemas"]["LiveStreamStatus"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /** Format: date-time */
+            ended_at: string | null;
+            /** @description Why a moderator stopped it. */
+            stop_reason: string;
+            /**
+             * Format: int64
+             * @description Watching now (heartbeat in the last 30 seconds).
+             */
+            viewers: number;
+            /** Format: int64 */
+            peak_viewers: number;
+            /** @description Present while LIVE. */
+            playback?: components["schemas"]["LivePlayback"];
+        };
+        LivePlayback: {
+            /** @description Low-latency HLS playlist. */
+            hls_url: string;
+        };
+        LiveStreamPage: {
+            items: components["schemas"]["LiveStream"][];
+            next_cursor: string | null;
+        };
+        LiveStreamRequest: {
+            title: string;
+            topic?: string;
+        };
+        LiveStreamSetup: {
+            stream: components["schemas"]["LiveStream"];
+            /** @description RTMP server URL for the encoder. */
+            ingest_url: string;
+            /** @description Secret; shown once. Anyone with it can broadcast as you. */
+            stream_key: string;
+        };
+        LiveChatMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            stream_id: string;
+            /** Format: uuid */
+            author_id: string;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        LiveChatPage: {
+            items: components["schemas"]["LiveChatMessage"][];
+            next_cursor: string | null;
+        };
+        LiveChatRequest: {
+            body: string;
+        };
+        LiveStopRequest: {
+            reason: string;
+        };
+        LiveMonitor: {
+            /** Format: int64 */
+            live: number;
+            /** Format: int64 */
+            stopped_last_hour: number;
+            recent_stops: components["schemas"]["LiveStream"][];
+        };
     };
     responses: {
         /** @description The request is malformed or fails validation. */
@@ -2134,6 +2395,8 @@ export interface components {
         AdvertiserId: string;
         /** @description Campaign ID. */
         CampaignId: string;
+        /** @description LIVE stream ID. */
+        StreamId: string;
     };
     requestBodies: never;
     headers: {
@@ -4174,6 +4437,320 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listLiveStreams: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of LIVE streams. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStreamPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createLiveStream: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveStreamRequest"];
+            };
+        };
+        responses: {
+            /** @description The stream and how to publish to it. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStreamSetup"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listMyLiveStreams: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of streams. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStreamPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getLiveStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStream"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    endLiveStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ended stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStream"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    watchLiveStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stream with its current viewer count. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStream"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listLiveChat: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chat messages, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveChatPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    sendLiveChat: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveChatRequest"];
+            };
+        };
+        responses: {
+            /** @description The message. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveChatMessage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getLiveMonitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current LIVE figures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveMonitor"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    stopLiveStream: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveStopRequest"];
+            };
+        };
+        responses: {
+            /** @description The stopped stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStream"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

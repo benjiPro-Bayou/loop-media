@@ -1,6 +1,8 @@
 # ADR 0011: Live streaming server (OvenMediaEngine, pending evaluation)
 
-- Status: Open (decisions log D-03). Not decided and not built.
+- Status: Open (decisions log D-03). OvenMediaEngine is built in for
+  development and phase 1 (ADR 0020); items 1 and 2 below still have to
+  pass before production use.
 - Tracker: D-03; risk R-03 (scope growth in live)
 
 ## Context
@@ -24,6 +26,8 @@ under 5 seconds on LL-HLS. The architecture canvas names OvenMediaEngine
 
 ## Until then
 
-Nothing in the code depends on the choice. Recording, moderation and
+ADR 0020 uses OvenMediaEngine behind two narrow seams (an admission
+webhook and a disconnect call), so nothing else in the code depends on
+the choice. Recording, moderation and
 payments for live (gifts) go through the same modules and the ledger, so
 the server can be swapped.

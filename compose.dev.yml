@@ -87,6 +87,7 @@ services:
       - ./infra/compose/vault/agent.hcl:/etc/vault-agent/agent.hcl:ro
       - ./infra/compose/vault/agent-files.txt:/etc/vault-agent/agent-files.txt:ro
       - ./infra/compose/vault/agent-healthcheck.sh:/etc/vault-agent/healthcheck.sh:ro
+      - ./infra/compose/ome:/etc/vault-agent/ome:ro
     healthcheck:
       test: ["CMD", "/bin/sh", "/etc/vault-agent/healthcheck.sh"]
       interval: 2s
@@ -383,6 +384,13 @@ services:
       LOOP_RATE_LIMIT: "300"
       LOOP_CORS_ORIGINS: http://localhost:3000,http://localhost:8081,http://localhost:3001,http://localhost:3002,http://localhost:3003,http://localhost:3004
       LOOP_METRICS_ADDR: ":9090" # private network only; scraped by prometheus
+      # Live streaming (ADR 0020). OvenMediaEngine calls the admission
+      # webhook on the private metrics listener above.
+      LOOP_LIVE_INGEST_URL: rtmp://localhost:1935/app
+      LOOP_LIVE_PLAYBACK_URL: http://localhost:8080/live
+      LOOP_LIVE_WEBHOOK_SECRET_FILE: /run/secrets/live-webhook-secret
+      LOOP_LIVE_API_URL: http://ome:8081
+      LOOP_LIVE_API_TOKEN_FILE: /run/secrets/live-api-token
     volumes:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: core-api } }
     depends_on:
@@ -392,6 +400,25 @@ services:
       opensearch: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
       keycloak-init: { condition: service_completed_successfully }
+
+  # Live streaming media server (ADR 0020): RTMP in, LL-HLS out.
+  ome:
+    <<: *hardened
+    image: airensoft/ovenmediaengine:v0.21.3@sha256:9d42aa60b7ddf0095caf5d2cd53945d35dd4f087099351336e1e610765333fa5
+    user: "65534:65534"
+    read_only: true
+    tmpfs: [/tmp]
+    entrypoint: ["/opt/ovenmediaengine/bin/ome_launcher.sh", "-c", "/run/secrets"]
+    ports:
+      - "127.0.0.1:1935:1935" # RTMP ingest for encoders (OBS and similar)
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: ome } }
+    healthcheck:
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/3333"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      core-api: { condition: service_healthy }
 
   oauth2-proxy:
     <<: *hardened
@@ -451,6 +478,7 @@ services:
     depends_on:
       core-api: { condition: service_healthy }
       oauth2-proxy: { condition: service_started }
+      ome: { condition: service_healthy }
 
   # Development-only seeding tool, started by infra/compose/seed.sh
   # (profile "tools": "up" never starts it). Uses core-api's database login.

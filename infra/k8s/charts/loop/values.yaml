@@ -44,6 +44,13 @@ platform:
   uploadBucket: quarantine
   mediaBucket: media              # anonymous GET on videos/* objects only, no listing (ADR 0015)
   clamdAddr: clamav.media.svc:3310
+  # Live streaming (ADR 0020). OvenMediaEngine runs in the media namespace
+  # like ClamAV (platform team; reference configuration in
+  # infra/compose/ome). Leave liveIngestURL empty to turn LIVE off.
+  liveIngestURL: rtmp://live.loop.example.internal:1935/app # encoders publish here (TCP load balancer)
+  livePlaybackURL: https://live.loop.example.internal       # LL-HLS through the ingress; an origin (no path), it goes in the clients' CSP
+  liveAPIURL: http://ovenmediaengine.media.svc:8081         # REST API, used to stop streams
+  liveNamespace: media                                      # OvenMediaEngine calls core-api's admission webhook from here
   namespaces: [data, storage, identity, messaging, vault, monitoring, media]
   ingressNamespace: ingress-nginx
   monitoringNamespace: monitoring
@@ -60,6 +67,7 @@ vault:
   redisPath: kv/data/loop/core-api/redis # keys: password, ca_crt
   natsPath: kv/data/loop/core-api/nats # keys: password, ca_crt
   searchPath: kv/data/loop/core-api/search # keys: password, ca_crt
+  livePath: kv/data/loop/core-api/live # keys: webhook_secret, api_token (shared with OvenMediaEngine)
   mediaWorkerRole: loop-media-worker
   mediaWorkerS3Path: kv/data/loop/media-worker/s3     # keys: access_key, secret_key
   mediaWorkerNatsPath: kv/data/loop/media-worker/nats # keys: password, ca_crt

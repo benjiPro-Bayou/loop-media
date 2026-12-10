@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- OvenMediaEngine logging: stdout only (the root filesystem is read-only). -->
+<Logger version="2">
+	<Path>/tmp</Path>
+	<File enabled="false"/>
+	<Tag name="SRT" level="critical" />
+	<Tag name="HTTP.Server" level="warn" />
+	<Tag name=".*\.Stat" level="warn" />
+	<Tag name=".*" level="info" />
+</Logger>

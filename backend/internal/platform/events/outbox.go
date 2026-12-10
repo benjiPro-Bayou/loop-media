@@ -28,6 +28,8 @@ const (
 	SubjectTicketReplied   = "ticket.replied"
 	SubjectVideoRemoved    = "video.removed"
 	SubjectVideoRejected   = "video.rejected"
+	SubjectLiveStarted     = "live.started"
+	SubjectLiveEnded       = "live.ended"
 )
 
 // Subjects published by media-worker straight to JetStream (it has no

@@ -57,6 +57,14 @@ spec:
         vault.hashicorp.com/agent-inject-secret-search-ca.crt: {{ .Values.vault.searchPath | quote }}
         vault.hashicorp.com/agent-inject-template-search-ca.crt: |
           {{`{{- with secret "`}}{{ .Values.vault.searchPath }}{{`" }}{{ .Data.data.ca_crt }}{{ end }}`}}
+        {{- if .Values.platform.liveIngestURL }}
+        vault.hashicorp.com/agent-inject-secret-live-webhook-secret: {{ .Values.vault.livePath | quote }}
+        vault.hashicorp.com/agent-inject-template-live-webhook-secret: |
+          {{`{{- with secret "`}}{{ .Values.vault.livePath }}{{`" }}{{ .Data.data.webhook_secret }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-live-api-token: {{ .Values.vault.livePath | quote }}
+        vault.hashicorp.com/agent-inject-template-live-api-token: |
+          {{`{{- with secret "`}}{{ .Values.vault.livePath }}{{`" }}{{ .Data.data.api_token }}{{ end }}`}}
+        {{- end }}
     spec:
       serviceAccountName: core-api
       {{- include "loop.podSecurity" . | nindent 6 }}
@@ -101,6 +109,13 @@ spec:
             - { name: LOOP_STEPUP_MAX_AGE, value: {{ .Values.coreApi.stepUpMaxAge | quote }} }
             - { name: LOOP_CORS_ORIGINS, value: "https://{{ .Values.hosts.app }},https://{{ .Values.hosts.admin }},https://{{ .Values.hosts.finance }},https://{{ .Values.hosts.helpdesk }},https://{{ .Values.hosts.business }}" }
             - { name: LOOP_METRICS_ADDR, value: ":9090" }
+            {{- if .Values.platform.liveIngestURL }}
+            - { name: LOOP_LIVE_INGEST_URL, value: {{ .Values.platform.liveIngestURL | quote }} }
+            - { name: LOOP_LIVE_PLAYBACK_URL, value: {{ .Values.platform.livePlaybackURL | quote }} }
+            - { name: LOOP_LIVE_API_URL, value: {{ .Values.platform.liveAPIURL | quote }} }
+            - { name: LOOP_LIVE_WEBHOOK_SECRET_FILE, value: /vault/secrets/live-webhook-secret }
+            - { name: LOOP_LIVE_API_TOKEN_FILE, value: /vault/secrets/live-api-token }
+            {{- end }}
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10
