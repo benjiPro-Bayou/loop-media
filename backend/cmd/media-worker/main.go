@@ -27,10 +27,11 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/telemetry"
 )
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	slog.SetDefault(slog.New(telemetry.TraceLogHandler{Handler: slog.NewJSONHandler(os.Stdout, nil)}))
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck())
 	}
@@ -47,6 +48,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	stopTracing, err := telemetry.SetupTracing(ctx, "media-worker")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = stopTracing(sctx)
+	}()
 	ak, err := secrets.ReadFile(cfg.S3AccessKeyFile)
 	if err != nil {
 		return err
