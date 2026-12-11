@@ -47,6 +47,9 @@ commented) and direct messages.
 
 - OQ-N1: Push notifications (FCM/APNs) need provider accounts and keys,
   which the brief does not cover. Which providers, and who owns them?
-- OQ-N2: Retention for direct messages and notifications.
+- OQ-N2: Retention for direct messages and notifications. Applied default
+  (2026-12-11): notifications are deleted after 90 days by core-api's
+  hourly retention job (`notifications.Purge`); direct messages are kept
+  until the account is deleted.
 - OQ-N3: Can users message anyone, or only people who follow them back
   (message requests)? Default here: anyone not blocked.

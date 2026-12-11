@@ -203,7 +203,7 @@ func run(m *testing.M) int {
 	notes := notifications.New(pool)
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
-	go func() { _ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool)) }()
+	go func() { _ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, testHold)) }()
 	finder := search.New(searchClient, people, videos)
 	go func() { _ = events.Consume(bg, js, "search-indexer", search.Subjects, finder.Handle) }()
 	stats := analytics.New(pool, videos, people)
