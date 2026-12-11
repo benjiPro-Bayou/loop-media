@@ -219,7 +219,7 @@ func run(m *testing.M) int {
 		Services: api.Services{
 			Users:         people,
 			Content:       videos,
-			Feed:          feed.New(videos),
+			Feed:          feed.New(videos, feed.Deps{Ads: ads.NewServer(pool), Reports: standingCache}),
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,

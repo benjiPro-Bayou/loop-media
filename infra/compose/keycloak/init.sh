@@ -77,17 +77,21 @@ cid=$("$KC" get clients "${CFG[@]}" -r loop -q clientId=core-api-directory --fie
 sid=$("$KC" get client-scopes "${CFG[@]}" -r loop --fields id,name --format csv --noquotes | grep ',kc-admin-api$' | cut -d, -f1)
 "$KC" update "clients/$cid/default-client-scopes/$sid" "${CFG[@]}" -r loop
 
-# Date of birth (OIDC claim "birthdate") for LIVE eligibility (ADR 0020,
-# OQ-L4): an optional user-profile attribute, asked at sign-up and editable
-# in the account console, sent to core-api in the apps' access tokens.
+# Date of birth (OIDC claim "birthdate", LIVE eligibility, ADR 0020) and
+# country (claim "country", ad targeting, ADR 0019): optional user-profile
+# attributes, asked at sign-up and editable in the account console, sent to
+# core-api in the apps' access tokens.
 "$KC" update users/profile "${CFG[@]}" -r loop -f /etc/keycloak-init/user-profile.json
 for client in web-client mobile-client loop-dev-cli; do
   cid=$("$KC" get clients "${CFG[@]}" -r loop -q "clientId=$client" --fields id --format csv --noquotes)
-  if ! "$KC" get "clients/$cid/protocol-mappers/models" "${CFG[@]}" -r loop --fields name --format csv --noquotes | grep -qx birthdate; then
-    "$KC" create "clients/$cid/protocol-mappers/models" "${CFG[@]}" -r loop -s name=birthdate -s protocol=openid-connect \
-      -s protocolMapper=oidc-usermodel-attribute-mapper \
-      -s 'config={"user.attribute":"birthdate","claim.name":"birthdate","jsonType.label":"String","access.token.claim":"true","id.token.claim":"false","userinfo.token.claim":"true"}' >/dev/null
-  fi
+  have=$("$KC" get "clients/$cid/protocol-mappers/models" "${CFG[@]}" -r loop --fields name --format csv --noquotes)
+  for attr in birthdate country; do
+    if ! grep -qx "$attr" <<<"$have"; then
+      "$KC" create "clients/$cid/protocol-mappers/models" "${CFG[@]}" -r loop -s "name=$attr" -s protocol=openid-connect \
+        -s protocolMapper=oidc-usermodel-attribute-mapper \
+        -s "config={\"user.attribute\":\"$attr\",\"claim.name\":\"$attr\",\"jsonType.label\":\"String\",\"access.token.claim\":\"true\",\"id.token.claim\":\"false\",\"userinfo.token.claim\":\"true\"}" >/dev/null
+    fi
+  done
 done
 
 user() { # name password-file roles...
@@ -104,7 +108,7 @@ user() { # name password-file roles...
   fi
   "$KC" set-password "${CFG[@]}" -r loop --userid "$id" --new-password "$(cat "$S/$pwfile")"
   # An adult date of birth, so development users can go LIVE.
-  "$KC" update "users/$id" "${CFG[@]}" -r loop -s 'attributes.birthdate=["1990-01-01"]'
+  "$KC" update "users/$id" "${CFG[@]}" -r loop -s 'attributes.birthdate=["1990-01-01"]' -s 'attributes.country=["US"]'
   for role in "$@"; do
     "$KC" add-roles "${CFG[@]}" -r loop --uid "$id" --rolename "$role"
   done
