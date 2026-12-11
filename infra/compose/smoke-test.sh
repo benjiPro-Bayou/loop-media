@@ -236,4 +236,18 @@ curl -sf --noproxy '*' "http://127.0.0.1:4004/messages?token=$push_token" | jq -
 curl -sf -o /dev/null -X DELETE "${auth[@]}" "$BASE/v1/push/devices/$device" || fail "unregister the push device"
 pass "push: a registered device gets activity through FCM (service-account login); sign-out removes it"
 
+# 14. Live events (ADR 0032): an open stream through the gateway starts with
+#     ready and receives a new notification at once (no proxy buffering).
+events_out=$(mktemp)
+curl -sN --max-time 15 "${auth[@]}" "$BASE/v1/events" >"$events_out" &
+events_pid=$!
+for i in $(seq 1 20); do grep -q '^event: ready' "$events_out" && break; [ "$i" -lt 20 ] || fail "no ready event on /v1/events"; sleep 0.5; done
+"${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -q -c "INSERT INTO platform.outbox (id, subject, payload, created_at)
+  VALUES (gen_random_uuid(), 'user.followed', jsonb_build_object('follower_id', gen_random_uuid(), 'followee_id', '$creator_id'::uuid), now())"
+for i in $(seq 1 20); do grep -q '^event: notification' "$events_out" && break; [ "$i" -lt 20 ] || fail "no live notification on /v1/events"; sleep 0.5; done
+grep -A1 '^event: notification' "$events_out" | grep -q '"kind":"follow"' || fail "unexpected live event: $(cat "$events_out")"
+kill "$events_pid" 2>/dev/null || true
+rm -f "$events_out"
+pass "live events: the stream passes the gateway unbuffered and delivers a new notification"
+
 echo "smoke test passed"

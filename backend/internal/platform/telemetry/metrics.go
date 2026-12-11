@@ -64,6 +64,10 @@ func (w *statusWriter) Write(b []byte) (int, error) {
 	return w.ResponseWriter.Write(b)
 }
 
+// Unwrap lets http.ResponseController flush streamed responses (the
+// event stream) through this writer.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // Middleware records every request. The route label is chi's route
 // pattern (for example /v1/videos/{video_id}), never the raw path, so
 // IDs do not create new series; unmatched paths are "unmatched".

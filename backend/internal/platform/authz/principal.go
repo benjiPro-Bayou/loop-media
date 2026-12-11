@@ -41,6 +41,10 @@ type Principal struct {
 	BirthDate *time.Time
 	// Country is the ISO 3166-1 alpha-2 country the user chose, if any.
 	Country string
+	// ExpiresAt is when the access token stops being valid. Long-lived
+	// responses (the event stream) end there, so a revoked session cannot
+	// keep listening.
+	ExpiresAt time.Time
 }
 
 // Age is the caller's age in whole years at t; ok is false when no birth

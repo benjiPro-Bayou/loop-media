@@ -151,3 +151,20 @@ export function seedDeadLetter(): string {
     VALUES (gen_random_uuid(), 'notifications', '${subject}', gen_random_uuid(), '{"e2e": true}', 'e2e: simulated outage', 20, now(), now())`);
   return subject;
 }
+
+/** Dev only: a user's id by handle, or null. */
+export function userIdByHandle(handle: string): string | null {
+  if (!/^[a-z0-9_.-]{1,40}$/.test(handle)) throw new Error(`not a handle: ${handle}`);
+  return psql(`SELECT id FROM users.users WHERE handle = '${handle}'`) || null;
+}
+
+/**
+ * Dev only: writes a user.followed event from a made-up follower to the
+ * outbox, as social would, so the followee gets a follow notification.
+ * Returns the event id, which is also the notification's id.
+ */
+export function seedFollow(followeeId: string): string {
+  if (!/^[0-9a-f-]{36}$/.test(followeeId)) throw new Error(`not a user id: ${followeeId}`);
+  return psql(`INSERT INTO platform.outbox (id, subject, payload, created_at)
+    VALUES (gen_random_uuid(), 'user.followed', jsonb_build_object('follower_id', gen_random_uuid(), 'followee_id', '${followeeId}'::uuid), now()) RETURNING id`);
+}

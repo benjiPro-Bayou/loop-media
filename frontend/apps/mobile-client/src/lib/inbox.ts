@@ -1,28 +1,43 @@
-import { unwrap, type Schemas } from "@loop/api-client";
+import { unwrap, type LoopEvent, type Schemas } from "@loop/api-client";
 import * as Crypto from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApi } from "./api";
+import { useLiveEvents, useRealtime } from "./realtime";
 
-// Activity and direct messages (ADR 0013). There is no realtime channel
-// yet, so open screens poll: lists every 20 seconds, an open conversation
-// every 5.
+// Activity and direct messages (ADR 0013). Screens re-read when a live event
+// says something changed (ADR 0032), and poll as a fallback: lists every 20
+// seconds and an open conversation every 5 while the live stream is down,
+// every minute while it is up.
 const LIST_POLL_MS = 20_000;
 const THREAD_POLL_MS = 5_000;
+const LIVE_POLL_MS = 60_000;
+
+const isActivity = (e: LoopEvent) => e.type === "ready" || e.type === "notification";
+const isMessage = (e: LoopEvent) => e.type === "ready" || e.type === "message";
 
 export type Notification = Schemas["Notification"];
 export type Conversation = Schemas["Conversation"];
 export type Message = Schemas["Message"];
 
-/** Runs load now and every ms while mounted; returns a manual refresh. */
-export function usePoll(load: () => Promise<void>, ms: number, enabled = true): () => Promise<void> {
+/**
+ * Runs load now and every ms while mounted; returns a manual refresh. With
+ * `on`, a matching live event runs it at once, and while the live stream is
+ * up the poll slows to once a minute.
+ */
+export function usePoll(load: () => Promise<void>, ms: number, enabled = true, on?: (e: LoopEvent) => boolean): () => Promise<void> {
   const ref = useRef(load);
   ref.current = load;
+  const { connected } = useRealtime();
+  const every = on && connected ? Math.max(ms, LIVE_POLL_MS) : ms;
   useEffect(() => {
     if (!enabled) return;
     void ref.current();
-    const t = setInterval(() => void ref.current(), ms);
+    const t = setInterval(() => void ref.current(), every);
     return () => clearInterval(t);
-  }, [ms, enabled]);
+  }, [every, enabled]);
+  useLiveEvents((e) => {
+    if (on?.(e)) void ref.current();
+  }, enabled && !!on);
   return useCallback(() => ref.current(), []);
 }
 
@@ -49,6 +64,7 @@ export function useNotifications(): { items: Notification[]; loading: boolean } 
     },
     LIST_POLL_MS,
     !!me,
+    isActivity,
   );
   return { items, loading };
 }
@@ -67,6 +83,7 @@ export function useUnreadCount(): number {
     },
     LIST_POLL_MS,
     !!me,
+    isActivity,
   );
   return n;
 }
@@ -92,6 +109,7 @@ export function useConversations(requests = false): { items: Conversation[]; loa
     },
     LIST_POLL_MS,
     !!me,
+    isMessage,
   );
   return { items, loading };
 }
@@ -111,7 +129,7 @@ export type ThreadState = {
   accept: () => Promise<boolean>;
 };
 
-/** One conversation: polls for new messages, sends, and marks read. */
+/** One conversation: re-reads on live events (else polls), sends, and marks read. */
 export function useThread(id: string | undefined): ThreadState {
   const { api, me } = useApi();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -141,6 +159,7 @@ export function useThread(id: string | undefined): ThreadState {
     },
     THREAD_POLL_MS,
     valid && !!me,
+    (e) => e.type === "ready" || (e.type === "message" && e.data.conversation_id === id),
   );
 
   useEffect(() => {

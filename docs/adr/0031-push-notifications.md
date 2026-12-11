@@ -1,6 +1,6 @@
 # ADR 0031: Push notifications through Firebase Cloud Messaging
 
-- Status: Accepted 2026-12-11 (build team, applying decision 7 of the open
+- Status: Accepted 2026-12-11, off by default since ADR 0032 (build team, applying decision 7 of the open
   decisions doc: "Firebase Cloud Messaging for Android, which can also
   carry iOS later. Use company-owned Google and Apple developer accounts,
   with the server key in Vault." Sol asked for test credentials until the

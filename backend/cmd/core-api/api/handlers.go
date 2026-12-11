@@ -20,6 +20,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 	"github.com/benjipro-bayou/loop-media/backend/internal/search"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
@@ -48,6 +49,8 @@ type Services struct {
 	Logs          admin.Logs
 	DeadLetters   admin.DeadLetters
 	Roles         identity.Service
+	// Events holds the open event streams (ADR 0032); nil disables them.
+	Events *realtime.Hub
 }
 
 // AuditTrail reads the audit log (audit.Trail).

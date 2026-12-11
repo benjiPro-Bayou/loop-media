@@ -54,6 +54,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/migrate"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 	"github.com/benjipro-bayou/loop-media/backend/internal/search"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
@@ -88,6 +89,8 @@ var (
 	loki = &fakeLoki{}
 	// directory is a fake Keycloak admin API behind deps.Services.Roles.
 	directory = newFakeDirectory()
+	// liveHub holds the event streams (ADR 0032).
+	liveHub *realtime.Hub
 )
 
 func TestMain(m *testing.M) {
@@ -200,7 +203,14 @@ func run(m *testing.M) int {
 	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
 	people := users.New(pool)
 	soc := social.New(pool, videos, people, filter)
-	notes := notifications.New(pool)
+	// Short streams, so contract runs and tests never wait long on one.
+	liveHub = realtime.NewHub()
+	liveHub.MaxAge = 5 * time.Second
+	if _, err := liveHub.Subscribe(conn); err != nil {
+		panic(err)
+	}
+	notifier := realtime.NATSNotifier{Conn: conn}
+	notes := notifications.New(pool, notifications.WithNotifier(notifier))
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
 	go func() { _ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, testHold)) }()
@@ -223,7 +233,8 @@ func run(m *testing.M) int {
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
-			Messages:      messages.New(pool, people, soc, filter),
+			Messages:      messages.New(pool, people, soc, filter, messages.WithNotifier(notifier)),
+			Events:        liveHub,
 			Rules:         rules.NewAdmin(filter, stepUp),
 			DeadLetters:   deadLetters,
 			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),

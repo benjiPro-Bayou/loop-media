@@ -2824,6 +2824,40 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Error"
+  /events:
+    get:
+      operationId: streamEvents
+      tags: [notifications]
+      summary: Live event stream for the open app
+      description: |
+        A Server-Sent Events stream (text/event-stream) that tells the caller's open app about new notifications and direct messages, so it does not have to poll (ADR 0032).
+
+        Events carry IDs only; the app re-reads the item through the REST API. Event types: `ready` (sent first: re-read the inbox now), `notification` (data `{id, kind}`), `message` (data `{conversation_id, message_id}`). A comment line is sent every 25 seconds to keep the connection open.
+
+        The stream ends when the access token expires (at most after one hour); the app reconnects with a fresh token. Events sent while no stream is open are not replayed: the `ready` event on the next stream is the signal to re-read. Each user may hold 5 streams at once.
+      responses:
+        "200":
+          description: The event stream. It stays open until the token expires or the client disconnects.
+          content:
+            text/event-stream:
+              # Describes one event of the stream (as Schemathesis and
+              # OpenAPI 3.2 itemSchema read it): its type and JSON data.
+              schema:
+                $ref: "#/components/schemas/LiveEvent"
+              examples:
+                notification:
+                  value:
+                    event: notification
+                    data: '{"id":"7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d","kind":"like"}'
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /notifications:
     get:
       operationId: listNotifications
@@ -5304,6 +5338,18 @@ components:
         read: { type: boolean }
         created_at: { type: string, format: date-time }
 
+    LiveEvent:
+      type: object
+      description: One event of the live event stream (GET /events). `data` is a JSON object holding IDs only.
+      required: [event, data]
+      properties:
+        event:
+          type: string
+          enum: [ready, notification, message]
+        data:
+          type: string
+          maxLength: 4096
+          description: "ready: {}; notification: {id, kind}; message: {conversation_id, message_id}."
     NotificationPage:
       type: object
       required: [items, next_cursor]

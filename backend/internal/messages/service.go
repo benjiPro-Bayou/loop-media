@@ -22,6 +22,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -68,11 +69,28 @@ type Service interface {
 
 // New returns the PostgreSQL-backed service.
 // filter screens message text (ADR 0024); nil means no screening.
-func New(pool *pgxpool.Pool, people users.Service, soc social.Service, filter rules.Filter) Service {
+func New(pool *pgxpool.Pool, people users.Service, soc social.Service, filter rules.Filter, opts ...Option) Service {
 	if filter == nil {
 		filter = rules.None{}
 	}
-	return &service{pool: pool, q: store.New(pool), users: people, social: soc, filter: filter}
+	s := &service{pool: pool, q: store.New(pool), users: people, social: soc, filter: filter, live: realtime.Nop{}}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
+}
+
+// Option configures the service.
+type Option func(*service)
+
+// WithNotifier tells both members' open apps about each new message
+// (ADR 0032).
+func WithNotifier(n realtime.Notifier) Option {
+	return func(s *service) {
+		if n != nil {
+			s.live = n
+		}
+	}
 }
 
 type service struct {
@@ -81,6 +99,7 @@ type service struct {
 	users  users.Service
 	social social.Service
 	filter rules.Filter
+	live   realtime.Notifier
 }
 
 func pair(a, b uuid.UUID) (uuid.UUID, uuid.UUID) {
@@ -255,6 +274,12 @@ func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message,
 		}})
 		return err
 	})
+	if err == nil {
+		// After commit, so an app that re-reads at once finds the message.
+		f := realtime.Frame{Type: realtime.TypeMessage, Data: map[string]string{"conversation_id": id.String(), "message_id": out.ID.String()}}
+		s.live.Notify(ctx, to, f)
+		s.live.Notify(ctx, p.UserID, f) // the sender's other devices
+	}
 	return out, err
 }
 

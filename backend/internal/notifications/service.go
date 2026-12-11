@@ -16,6 +16,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 )
 
 // Kinds of notification.
@@ -71,13 +72,31 @@ type Service interface {
 }
 
 // New returns the PostgreSQL-backed service.
-func New(pool *pgxpool.Pool) Service {
-	return &service{pool: pool, q: store.New(pool)}
+func New(pool *pgxpool.Pool, opts ...Option) Service {
+	s := &service{pool: pool, q: store.New(pool), live: realtime.Nop{}}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
+}
+
+// Option configures the service.
+type Option func(*service)
+
+// WithNotifier tells the owner's open apps about each new notification
+// (ADR 0032).
+func WithNotifier(n realtime.Notifier) Option {
+	return func(s *service) {
+		if n != nil {
+			s.live = n
+		}
+	}
 }
 
 type service struct {
 	pool *pgxpool.Pool
 	q    *store.Queries
+	live realtime.Notifier
 }
 
 type payload struct {
@@ -132,7 +151,11 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 	if n.UserID == uuid.Nil || (n.ActorID.Valid && n.ActorID.UUID == n.UserID) {
 		return nil
 	}
-	return s.q.InsertNotification(ctx, n)
+	if err := s.q.InsertNotification(ctx, n); err != nil {
+		return err
+	}
+	s.live.Notify(ctx, n.UserID, realtime.Frame{Type: realtime.TypeNotification, Data: map[string]string{"id": id.String(), "kind": n.Kind}})
+	return nil
 }
 
 func ptr(n uuid.NullUUID) *uuid.UUID {

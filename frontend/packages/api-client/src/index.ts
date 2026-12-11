@@ -4,6 +4,7 @@ import createClient, { type Middleware } from "openapi-fetch";
 import type { components, paths } from "./schema";
 
 export type { components, paths };
+export { EventParser, openEventStream, type EventStreamOptions, type LoopEvent } from "./events";
 export type Schemas = components["schemas"];
 export type Video = Schemas["Video"];
 export type Comment = Schemas["Comment"];
