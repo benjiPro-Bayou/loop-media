@@ -21,6 +21,7 @@ sample() { # username first last
     id=$(idof "$1")
   fi
   "$KC" set-password "${CFG[@]}" -r loop --userid "$id" --new-password "$(cat "$S/creator-password")"
+  "$KC" update "users/$id" "${CFG[@]}" -r loop -s 'attributes.birthdate=["1992-03-14"]'
   echo "$1 $id"
 }
 sample maya.okafor Maya Okafor
