@@ -5,11 +5,10 @@ import { Empty, Header, IconButton, PreviewTag, SectionLabel } from "../../compo
 import { TabBar } from "../../components/TabBar";
 import { Avatar, Icon, Screen } from "../../components/ui";
 import { useApi } from "../../lib/api";
-import { timeAgo } from "../../lib/format";
-import { useConversations, useUnreadCount, type Conversation } from "../../lib/inbox";
+import { ConversationRow } from "../../components/ConversationRow";
+import { useConversations, useUnreadCount } from "../../lib/inbox";
 import { activitySummary, chats, friends, preview } from "../../lib/preview";
 import { color, font, radius } from "../../lib/theme";
-import { useProfile } from "../../lib/videos";
 
 // Screen 13 Inbox: notes, activity and direct messages. Activity and
 // conversations come from /notifications and /conversations (polled);
@@ -19,6 +18,7 @@ export default function Inbox() {
   const insets = useSafeAreaInsets();
   const unread = useUnreadCount();
   const conversations = useConversations();
+  const requests = useConversations(true);
   return (
     <Screen>
       <Header
@@ -108,43 +108,30 @@ export default function Inbox() {
             <View style={{ paddingHorizontal: 14 }}>
               <SectionLabel>Messages</SectionLabel>
             </View>
+            {requests.items.length ? (
+              <Pressable style={styles.row} onPress={() => router.push("/requests")} accessibilityRole="button">
+                <View style={[styles.circle, { backgroundColor: color.surface3 }]}>
+                  <Icon name="mark-email-unread" tint={color.text} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name}>Message requests</Text>
+                  <Text style={styles.sub}>
+                    {requests.items.length === 1 ? "1 person wants" : `${requests.items.length >= 50 ? "50+" : requests.items.length} people want`} to message you
+                  </Text>
+                </View>
+                <Icon name="chevron-right" tint={color.muted2} />
+              </Pressable>
+            ) : null}
             {conversations.items.length ? (
               conversations.items.map((c) => <ConversationRow key={c.id} c={c} mine={c.last_message?.sender_id === me?.id} />)
             ) : conversations.loading ? null : (
-              <Empty icon="chat-bubble-outline" title={`No messages yet${me ? `, ${me.display_name}` : ""}`} detail="Open someone’s profile and tap Message to start a conversation." />
+              requests.items.length ? null : <Empty icon="chat-bubble-outline" title={`No messages yet${me ? `, ${me.display_name}` : ""}`} detail="Open someone’s profile and tap Message to start a conversation." />
             )}
           </>
         )}
       </ScrollView>
       <TabBar />
     </Screen>
-  );
-}
-
-function ConversationRow({ c, mine }: { c: Conversation; mine: boolean }) {
-  const { profile } = useProfile(c.other_user_id, { fresh: false });
-  const name = profile?.display_name ?? "Loop user";
-  const last = c.last_message ? (mine ? `You: ${c.last_message.body}` : c.last_message.body) : "";
-  return (
-    <Pressable
-      style={styles.row}
-      onPress={() => router.push({ pathname: "/dm/[id]", params: { id: c.id } })}
-      accessibilityRole="button"
-    >
-      <Avatar name={name} size={52} />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.name} numberOfLines={1}>
-          {name}
-        </Text>
-        <Text style={[styles.sub, { color: c.unread ? color.text : color.muted }]} numberOfLines={1}>
-          {last}
-        </Text>
-      </View>
-      <View style={{ alignItems: "flex-end", gap: 6 }}>
-        <Text style={styles.sub}>{timeAgo(c.updated_at)}</Text>
-        {c.unread ? <View style={styles.dot} accessibilityRole="image" accessibilityLabel="Unread" /> : null}
-      </View>
-    </Pressable>
   );
 }
 

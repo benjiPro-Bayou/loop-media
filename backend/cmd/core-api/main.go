@@ -196,7 +196,7 @@ func run() error {
 	if err := search.EnsureIndexes(ctx, searchClient); err != nil {
 		return fmt.Errorf("search indexes: %w", err)
 	}
-	finder := search.New(searchClient, people, videos)
+	finder := search.New(searchClient, people, videos, soc)
 	go (&events.Relay{Pool: pool, JS: js}).Run(ctx)
 	go func() {
 		if err := events.Consume(ctx, js, "search-indexer", search.Subjects, finder.Handle); err != nil && !errors.Is(err, events.ErrStopped) {

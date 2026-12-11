@@ -2905,8 +2905,18 @@ paths:
       operationId: listConversations
       tags: [messages]
       summary: The caller's conversations
-      description: Conversations with at least one message, most recent first.
+      description: >-
+        Conversations with at least one message, most recent first. By
+        default the inbox: conversations the caller started, wrote in or
+        accepted, or where they follow the other user. With requests=true,
+        message requests: the rest.
       parameters:
+        - name: requests
+          in: query
+          description: List message requests instead of the inbox.
+          schema:
+            type: boolean
+            default: false
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -2929,6 +2939,7 @@ paths:
                           body: see you at 7?
                           created_at: "2026-12-09T10:00:00Z"
                         unread: true
+                        request: false
                         updated_at: "2026-12-09T10:00:00Z"
                     next_cursor: null
         "400":
@@ -2964,6 +2975,7 @@ paths:
                     id: 9c8b7a6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
                     other_user_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
                     unread: false
+                    request: false
                     updated_at: "2026-12-09T10:00:00Z"
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -3062,6 +3074,28 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /conversations/{conversation_id}/acceptance:
+    parameters:
+      - $ref: "#/components/parameters/ConversationId"
+    put:
+      operationId: acceptConversation
+      tags: [messages]
+      summary: Accept a message request
+      description: Moves the conversation from the caller's requests to the inbox. Members only; refused when either user has blocked the other. Safe to repeat.
+      responses:
+        "204":
+          description: Accepted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -5216,10 +5250,13 @@ components:
     Conversation:
       type: object
       additionalProperties: false
-      required: [id, other_user_id, unread, updated_at]
+      required: [id, other_user_id, unread, request, updated_at]
       properties:
         id: { type: string, format: uuid }
         other_user_id: { type: string, format: uuid }
+        request:
+          description: The caller has not accepted this conversation yet (it is in their message requests).
+          type: boolean
         last_message:
           description: Absent until the first message.
           $ref: "#/components/schemas/Message"

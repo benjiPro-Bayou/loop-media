@@ -174,3 +174,7 @@ func (s *service) CommentExists(ctx context.Context, id uuid.UUID) error {
 func (s *service) Blocked(ctx context.Context, a, b uuid.UUID) (bool, error) {
 	return s.q.IsBlockedEitherWay(ctx, store.IsBlockedEitherWayParams{A: a, B: b})
 }
+
+func (s *service) Follows(ctx context.Context, follower, followee uuid.UUID) (bool, error) {
+	return s.q.IsFollowing(ctx, store.IsFollowingParams{FollowerID: follower, FolloweeID: followee})
+}
