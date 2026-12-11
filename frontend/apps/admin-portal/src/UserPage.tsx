@@ -16,6 +16,7 @@ import {
   type ModReport,
 } from "./format";
 import { AdminShell } from "./Shell";
+import { onTabListKeyDown } from "@loop/ui";
 
 // Admin 08 User detail: who the account is, its standing, counts, and the
 // enforcement history; Restrict / Suspend / Ban / Strike / Reinstate with a
@@ -137,9 +138,9 @@ export function UserPage({ id }: { id: string }) {
               </div>
             </dl>
           </section>
-          <div className="op-row ad-tabs" role="tablist" aria-label="User sections">
+          <div className="op-row ad-tabs" role="tablist" onKeyDown={onTabListKeyDown} aria-label="User sections">
             {TABS.map((t) => (
-              <button key={t} type="button" role="tab" aria-selected={t === tab} className="ad-tab" onClick={() => setTab(t)}>
+              <button key={t} type="button" role="tab" aria-selected={t === tab} tabIndex={t === tab ? 0 : -1} className="ad-tab" onClick={() => setTab(t)}>
                 {t}
                 {t === "Content" ? <span className="ad-count">{d.videos_total}</span> : null}
                 {t === "Reports" ? <span className="ad-count">{d.reports_total}</span> : null}

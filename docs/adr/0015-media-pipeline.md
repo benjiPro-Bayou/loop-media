@@ -66,6 +66,9 @@ video.transcoded, core-api applies the moderation gate and publishes.
   clip (`backend/internal/media/testdata/clip.mp4`) and wait for the
   pipeline; `dev-publish.sh` remains only for a stack run without the
   worker.
+- The smoke test (and so the CI stack job) also uploads the EICAR test
+  file through the real ClamAV container and checks that the video is
+  rejected as `infected` and that the original is in `restricted` only.
 - Transcoding is CPU only; GPU (R-02) can replace the encoder flags later
   without changing the contract.
 - A transcode that fails is treated as unreadable (not retried forever);

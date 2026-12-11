@@ -67,6 +67,8 @@ button { font: inherit; color: inherit; }
 .lp-field label, .lp-label { display: block; font-size: 12px; color: var(--lp-muted); margin-bottom: 4px; }
 .lp-section-label { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--lp-muted); margin: 0 0 8px; }
 .lp-input { width: 100%; background: transparent; border: 0; color: var(--lp-text); font: inherit; font-size: 15px; outline: none; resize: none; }
+/* The field has no border, so keyboard focus needs its own ring (WCAG 2.4.7). */
+.lp-input:focus-visible { outline: 2px solid var(--lp-accent); outline-offset: 4px; border-radius: 4px; }
 
 .lp-video-placeholder { background: repeating-linear-gradient(135deg, #1c1b19 0 14px, #22211f 14px 28px); display: grid; place-items: center;
   color: var(--lp-muted-2); font-family: var(--lp-font-mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }

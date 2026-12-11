@@ -1,5 +1,5 @@
 import { unwrap, type Schemas } from "@loop/api-client";
-import { Icon } from "@loop/ui";
+import { Icon, onTabListKeyDown } from "@loop/ui";
 import { age, navigate, OpsLink, OpsNotice, useLocation } from "@loop/ui/ops";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "./api";
@@ -94,9 +94,9 @@ export function ReportsPage() {
           </div>
         </div>
       ) : null}
-      <div className="op-row" role="tablist" aria-label="Report status">
+      <div className="op-row" role="tablist" onKeyDown={onTabListKeyDown} aria-label="Report status">
         {TABS.map((t) => (
-          <OpsLink key={t} to={t === "open" ? "/reports" : `/reports?status=${t}`} role="tab" aria-selected={t === status} className="ad-tab">
+          <OpsLink key={t} to={t === "open" ? "/reports" : `/reports?status=${t}`} role="tab" aria-selected={t === status} tabIndex={t === status ? 0 : -1} className="ad-tab">
             {STATUS_LABEL[t]}
           </OpsLink>
         ))}
