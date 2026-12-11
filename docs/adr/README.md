@@ -31,6 +31,7 @@ lists the same decisions by D-number; this table links the two.
 | [0024](0024-rules-and-filters.md) | Automated rules and filters | Accepted | |
 | [0025](0025-logs.md) | Log search for administrators | Accepted | |
 | [0026](0026-roles-and-access.md) | Staff roles and access for administrators | Accepted | |
+| [0027](0027-dead-letters.md) | Dead letters and replay | Accepted | |
 
 ## How to add one
 

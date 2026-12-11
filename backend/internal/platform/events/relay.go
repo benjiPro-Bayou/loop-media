@@ -135,31 +135,57 @@ type Handler func(ctx context.Context, id uuid.UUID, subject string, payload []b
 
 // Consume runs a durable consumer on the LOOP stream for the given event
 // subjects until ctx ends. Handlers must be idempotent: delivery is at
-// least once.
+// least once, and an administrator can replay a dead letter.
+//
+// A message whose handler still fails on its MaxDeliver-th delivery is
+// published as a dead letter (DeadLetterPrefix + durable) and terminated,
+// so the admin portal can show it and replay it to this consumer alone
+// (ReplayPrefix + durable + "." + subject, ADR 0027).
 func Consume(ctx context.Context, js jetstream.JetStream, durable string, subjects []string, h Handler) error {
-	filters := make([]string, len(subjects))
-	for i, s := range subjects {
-		filters[i] = SubjectPrefix + s
+	return ConsumeWith(ctx, js, durable, subjects, h, Options{})
+}
+
+// Options tune a consumer; zero values mean MaxDeliver and RetryDelay.
+// Only tests change them.
+type Options struct {
+	MaxDeliver int
+	RetryDelay time.Duration
+}
+
+// ConsumeWith is Consume with options.
+func ConsumeWith(ctx context.Context, js jetstream.JetStream, durable string, subjects []string, h Handler, o Options) error {
+	if o.MaxDeliver <= 0 {
+		o.MaxDeliver = MaxDeliver
+	}
+	if o.RetryDelay <= 0 {
+		o.RetryDelay = RetryDelay
+	}
+	filters := make([]string, 0, len(subjects)+1)
+	for _, s := range subjects {
+		filters = append(filters, SubjectPrefix+s)
+	}
+	replay := ReplayPrefix + durable + "."
+	if durable != DeadLetterConsumer {
+		filters = append(filters, replay+">")
 	}
 	c, err := js.CreateOrUpdateConsumer(ctx, Stream, jetstream.ConsumerConfig{
 		Durable:        durable,
 		FilterSubjects: filters,
 		AckPolicy:      jetstream.AckExplicitPolicy,
 		AckWait:        30 * time.Second,
-		MaxDeliver:     20,
+		MaxDeliver:     o.MaxDeliver,
 		BackOff:        nil,
 	})
 	if err != nil {
 		return err
 	}
 	cc, err := c.Consume(func(m jetstream.Msg) {
-		id, err := uuid.Parse(m.Headers().Get(jetstream.MsgIDHeader))
-		if err != nil {
-			slog.Error("event without a valid Nats-Msg-Id; dropped", "subject", m.Subject())
+		subject, id, ok := parseDelivery(m.Subject(), m.Headers(), replay)
+		if !ok {
+			slog.Error("event without a valid event id; dropped", "subject", m.Subject())
 			_ = m.Term()
 			return
 		}
-		subject := m.Subject()[len(SubjectPrefix):]
 		// Long handlers (transcoding) keep the message theirs by telling
 		// JetStream they are still working, well inside AckWait.
 		done := make(chan struct{})
@@ -175,14 +201,30 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, subjec
 				}
 			}
 		}()
-		err = h(ctx, id, subject, m.Data())
+		err := h(ctx, id, subject, m.Data())
 		close(done)
-		if err != nil {
-			slog.Error("event handler", "consumer", durable, "subject", subject, "id", id, "err", err)
-			_ = m.NakWithDelay(5 * time.Second)
+		if err == nil {
+			_ = m.Ack()
 			return
 		}
-		_ = m.Ack()
+		var deliveries uint64 = 1
+		if md, mdErr := m.Metadata(); mdErr == nil {
+			deliveries = md.NumDelivered
+		}
+		slog.Error("event handler", "consumer", durable, "subject", subject, "id", id, "delivery", deliveries, "err", err)
+		if deliveries < uint64(o.MaxDeliver) || durable == DeadLetterConsumer { // #nosec G115 -- MaxDeliver > 0
+			_ = m.NakWithDelay(o.RetryDelay)
+			return
+		}
+		dl := DeadLetter{Consumer: durable, Subject: subject, EventID: id, Payload: m.Data(), Error: clipError(err.Error()), Deliveries: int(deliveries), FailedAt: time.Now().UTC()}
+		if pubErr := PublishDeadLetter(ctx, js, dl); pubErr != nil {
+			// Keep the message: JetStream stops at MaxDeliver, and the
+			// failure is in the logs. Nothing is lost from the stream.
+			slog.Error("dead letter not published", "consumer", durable, "id", id, "err", pubErr)
+			_ = m.NakWithDelay(o.RetryDelay)
+			return
+		}
+		_ = m.Term()
 	})
 	if err != nil {
 		return err
