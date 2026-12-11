@@ -107,7 +107,7 @@ design has three screens for this:
 
 ## Open questions
 
-- OQ-U1: Should users be told about an action by notification or email,
+- OQ-U1 (answered: in-app notices, ADR 0023, and email, ADR 0030): Should users be told about an action by notification or email,
   with the policy and an appeal link? For now they see only the 403
   message. Appeals are the next admin screen (04).
 - OQ-U2: Strike policy. Default applied (2026-12-11, open decisions doc):

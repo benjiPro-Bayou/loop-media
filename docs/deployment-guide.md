@@ -104,6 +104,10 @@ Vault agent renders.
 | `LOOP_RATE_LIMIT`, `LOOP_RATE_WINDOW` | | `300`, `1m` | Requests per user per window |
 | `LOOP_CORS_ORIGINS` | | | Comma-separated allowed origins |
 | `LOOP_STEPUP_ACR`, `LOOP_STEPUP_MAX_AGE` | | `mfa`, `5m` | MFA level and age required for payouts |
+| `LOOP_SMTP_ADDR` | | | SMTP relay `host:port` for email notices (ADR 0030); STARTTLS required; empty turns email off |
+| `LOOP_SMTP_USER`, `LOOP_SMTP_PASSWORD_FILE` | with a login | | Relay login; the password from Vault |
+| `LOOP_SMTP_FROM` | with SMTP | | Sender, e.g. `Loop <no-reply@loop.example>` |
+| `LOOP_SMTP_CA_FILE` | | | PEM CA for the relay (development); empty uses the system roots |
 | `LOOP_LIVE_INGEST_URL` | | | RTMPS server shown to creators (e.g. `rtmps://live.example:443/app`; TLS ends at the TCP load balancer, which forwards to OME :1935); empty turns LIVE off |
 | `LOOP_LIVE_PLAYBACK_URL` | | | Base URL of LL-HLS playback (`<url>/app/<stream id>/llhls.m3u8`) |
 | `LOOP_LIVE_WEBHOOK_SECRET_FILE` | with LIVE | | Key OvenMediaEngine signs admission webhooks with (also in its config) |
@@ -156,7 +160,7 @@ installed from their own charts or operators:
   of OQ-F1), Keycloak in production mode with its own database.
 - Prometheus with the rules in `infra/observability/prometheus/alerts.yml`
   and Alertmanager routing (ADR 0029): render
-  `infra/observability/alertmanager/alertmanager.prod.yml.tmpl` with
+  `infra/observability/alertmanager/alertmanager.yml.ctmpl` with
   vault-agent from `secret/loop/alerting`.
 - Grafana Tempo in the monitoring namespace for traces (ADR 0028); set
   `platform.otlpEndpoint` (empty turns tracing off) and the sampler.

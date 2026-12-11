@@ -76,7 +76,7 @@ Uphold / Escalate.
   and permissions?
 - OQ-AP3: Should an overturn also remove a strike given for the same
   violation, and should "age-restrict instead" be an outcome?
-- OQ-AP4: Should creators also be told by email (for banned accounts that
+- OQ-AP4 (answered 2026-12-11 by ADR 0030: yes, through the company SMTP relay): Should creators also be told by email (for banned accounts that
   can no longer open the app)? Which email provider?
 - OQ-AP5: Review targets for appeals (for example 24 hours) and an
   overdue indicator, as the reports queue has.

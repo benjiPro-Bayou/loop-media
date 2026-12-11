@@ -10,6 +10,12 @@ import (
 	"github.com/google/uuid"
 )
 
+type NotificationsDelivery struct {
+	EventID uuid.UUID
+	Channel string
+	SentAt  time.Time
+}
+
 type NotificationsNotification struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID

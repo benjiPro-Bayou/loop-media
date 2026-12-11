@@ -49,6 +49,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/mail"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/telemetry"
@@ -251,6 +252,9 @@ func run() error {
 			return fmt.Errorf("directory secret: %w", err)
 		}
 		directory = identity.NewKeycloak(identity.KeycloakConfig{URL: cfg.DirectoryURL, Realm: cfg.DirectoryRealm, ClientID: cfg.DirectoryClientID, ClientSecret: secret})
+	}
+	if err := startEmailNotices(ctx, cfg, pool, js, directory); err != nil {
+		return err
 	}
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
@@ -531,4 +535,53 @@ func searchReindex() int {
 	}
 	slog.Info("search-reindex queued", "users", people, "videos", videos)
 	return 0
+}
+
+// startEmailNotices runs the "email-notices" consumer when an SMTP relay and
+// the directory (for addresses) are configured (ADR 0030).
+func startEmailNotices(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Pool, js jetstream.JetStream, directory identity.Directory) error {
+	if cfg.SMTPAddr == "" {
+		return nil
+	}
+	if directory == nil {
+		slog.Warn("email notices off: LOOP_SMTP_ADDR is set but the directory (LOOP_KEYCLOAK_ADMIN_URL) is not")
+		return nil
+	}
+	mc := mail.Config{Addr: cfg.SMTPAddr, User: cfg.SMTPUser, From: cfg.SMTPFrom, CAFile: cfg.SMTPCAFile}
+	if cfg.SMTPUser != "" {
+		pw, err := secrets.ReadFile(cfg.SMTPPasswordFile)
+		if err != nil {
+			return fmt.Errorf("smtp password: %w", err)
+		}
+		mc.Password = pw
+	}
+	sender, err := mail.New(mc)
+	if err != nil {
+		return err
+	}
+	emailer := notifications.NewEmailer(pool, directoryAddresses{directory}, sender)
+	go func() {
+		if err := events.ConsumeWith(ctx, js, "email-notices", notifications.EmailSubjects, emailer.Handle, events.Options{NewOnly: true}); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("email notices consumer stopped", "err", err)
+		}
+	}()
+	return nil
+}
+
+// directoryAddresses reads email addresses from Keycloak.
+type directoryAddresses struct{ d identity.Directory }
+
+func (a directoryAddresses) Email(ctx context.Context, id uuid.UUID) (string, error) {
+	u, err := a.d.User(ctx, id)
+	var p *httpx.Problem
+	if errors.As(err, &p) && p.Status == http.StatusNotFound {
+		return "", notifications.ErrNoAddress
+	}
+	if err != nil {
+		return "", err
+	}
+	if u.Email == "" {
+		return "", notifications.ErrNoAddress
+	}
+	return u.Email, nil
 }

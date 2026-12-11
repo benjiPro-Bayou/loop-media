@@ -21,9 +21,10 @@ on-call address before any pager or chat integration.
 - **Development**: the Compose stack runs Alertmanager (distroless,
   read-only, non-root) and Mailpit, a local mail catcher with a web UI on
   127.0.0.1:8025. Alerts go to `oncall@loop.test`; no mail leaves the
-  machine. Mailpit will also catch the platform's own mail once the SMTP
-  decision (open decision 8) is built.
-- **Production**: `infra/observability/alertmanager/alertmanager.prod.yml.tmpl`
+  machine. Since ADR 0030 Mailpit also catches the platform's email
+  notices, and requires STARTTLS and a login like a real relay.
+- **Production** (and, since ADR 0030, development too):
+  `infra/observability/alertmanager/alertmanager.yml.ctmpl`
   is rendered by vault-agent from `secret/loop/alerting` (`smtp_host`,
   `smtp_user`, `smtp_password`, `from`, `oncall_email`), with STARTTLS
   required. The relay and the on-call address are not known yet: they

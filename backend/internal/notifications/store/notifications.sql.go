@@ -12,6 +12,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimDelivery = `-- name: ClaimDelivery :execrows
+INSERT INTO notifications.deliveries (event_id, channel) VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type ClaimDeliveryParams struct {
+	EventID uuid.UUID
+	Channel string
+}
+
+func (q *Queries) ClaimDelivery(ctx context.Context, arg ClaimDeliveryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimDelivery, arg.EventID, arg.Channel)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countUnread = `-- name: CountUnread :one
 SELECT count(*) FROM notifications.notifications WHERE user_id = $1 AND read_at IS NULL
 `
@@ -128,6 +146,18 @@ func (q *Queries) MarkAllRead(ctx context.Context, userID uuid.UUID) (int64, err
 	return result.RowsAffected(), nil
 }
 
+const purgeDeliveriesBefore = `-- name: PurgeDeliveriesBefore :execrows
+DELETE FROM notifications.deliveries WHERE sent_at < $1
+`
+
+func (q *Queries) PurgeDeliveriesBefore(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeDeliveriesBefore, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const purgeNotificationsBefore = `-- name: PurgeNotificationsBefore :execrows
 DELETE FROM notifications.notifications WHERE created_at < $1
 `
@@ -138,4 +168,18 @@ func (q *Queries) PurgeNotificationsBefore(ctx context.Context, before time.Time
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const releaseDelivery = `-- name: ReleaseDelivery :exec
+DELETE FROM notifications.deliveries WHERE event_id = $1 AND channel = $2
+`
+
+type ReleaseDeliveryParams struct {
+	EventID uuid.UUID
+	Channel string
+}
+
+func (q *Queries) ReleaseDelivery(ctx context.Context, arg ReleaseDeliveryParams) error {
+	_, err := q.db.Exec(ctx, releaseDelivery, arg.EventID, arg.Channel)
+	return err
 }

@@ -34,6 +34,7 @@ lists the same decisions by D-number; this table links the two.
 | [0027](0027-dead-letters.md) | Dead letters and replay | Accepted | |
 | [0028](0028-tracing.md) | Distributed tracing | Accepted | |
 | [0029](0029-alert-routing.md) | Alert routing to the on-call email | Accepted | |
+| [0030](0030-email-notices.md) | Email notices through an SMTP relay | Accepted | |
 
 ## How to add one
 

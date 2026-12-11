@@ -197,4 +197,24 @@ done
 "${ENCODER[@]}" try "$key" && fail "a used stream key was accepted again"
 pass "live: RTMPS publish with a stream key, LL-HLS through the gateway, end disconnects, keys single-use"
 
+# 12. Email notices (ADR 0030): an enforcement event reaches the user's
+#     address through the relay (Mailpit) over STARTTLS with a login, once.
+#     The event goes into the outbox directly, as moderation would write it.
+mail_api=http://127.0.0.1:8025/api/v1
+creator_id=$("${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -qtA -c "SELECT id FROM users.users WHERE handle = 'creator'")
+tag="smoke-$(cat /proc/sys/kernel/random/uuid)"
+"${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -q -c "INSERT INTO platform.outbox (id, subject, payload, created_at)
+  VALUES (gen_random_uuid(), 'content.removed', jsonb_build_object('video_id', gen_random_uuid(), 'creator_id', '$creator_id'::uuid, 'reason', '$tag'), now())"
+for i in $(seq 1 30); do
+  msg=$(curl -sf --noproxy '*' "$mail_api/search?query=$tag" | jq -r '.messages[0].ID // empty')
+  [ -n "$msg" ] && break
+  [ "$i" -lt 30 ] || fail "no email notice reached the relay"
+  sleep 1
+done
+curl -sf --noproxy '*' "$mail_api/message/$msg" | jq -e '.To[0].Address == "creator@loop.test" and .Subject == "Your video was removed from Loop"' >/dev/null ||
+  fail "unexpected email notice"
+curl -sf --noproxy '*' "$mail_api/message/$msg/headers" | jq -e '.Received[0] | contains("ESMTPSA")' >/dev/null ||
+  fail "the email notice was not sent over STARTTLS with a login"
+pass "email: enforcement notice sent through the relay with STARTTLS and a login"
+
 echo "smoke test passed"
