@@ -1336,7 +1336,7 @@ export interface paths {
         };
         /**
          * The caller's conversations
-         * @description Conversations with at least one message, most recent first.
+         * @description Conversations with at least one message, most recent first. By default the inbox: conversations the caller started, wrote in or accepted, or where they follow the other user. With requests=true, message requests: the rest.
          */
         get: operations["listConversations"];
         put?: never;
@@ -1372,6 +1372,29 @@ export interface paths {
          * @description Members only. Refused when either user has blocked the other. Emits `message.sent` (without the text) through the outbox.
          */
         post: operations["sendMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/acceptance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Conversation ID. */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Accept a message request
+         * @description Moves the conversation from the caller's requests to the inbox. Members only; refused when either user has blocked the other. Safe to repeat.
+         */
+        put: operations["acceptConversation"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2360,6 +2383,8 @@ export interface components {
             id: string;
             /** Format: uuid */
             other_user_id: string;
+            /** @description The caller has not accepted this conversation yet (it is in their message requests). */
+            request: boolean;
             /** @description Absent until the first message. */
             last_message?: components["schemas"]["Message"];
             /** @description The last message is from the other user and the caller has not read it. */
@@ -5938,6 +5963,8 @@ export interface operations {
     listConversations: {
         parameters: {
             query?: {
+                /** @description List message requests instead of the inbox. */
+                requests?: boolean;
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["Cursor"];
                 /** @description Page size. */
@@ -6067,6 +6094,32 @@ export interface operations {
             409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    acceptConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Conversation ID. */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
