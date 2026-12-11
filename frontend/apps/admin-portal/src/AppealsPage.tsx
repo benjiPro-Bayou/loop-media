@@ -5,6 +5,7 @@ import { useApi } from "./api";
 import { Player } from "./Player";
 import { minutes, shortId, standingText, when } from "./format";
 import { AdminShell } from "./Shell";
+import { onTabListKeyDown } from "@loop/ui";
 
 // Admin 04 Appeals (ADR 0023): the queue on the left (pending, escalated,
 // decided, the caller's own decisions), the selected appeal on the right
@@ -74,9 +75,9 @@ export function AppealsPage() {
       {error ? <OpsNotice>Could not load appeals: {error}</OpsNotice> : null}
       <div className="op-grid ad-appeals">
         <section className="op-card ad-aqueue" aria-label="Appeals queue">
-          <div className="op-row ad-tabs ad-aqueue-tabs" role="tablist" aria-label="Appeal status">
+          <div className="op-row ad-tabs ad-aqueue-tabs" role="tablist" onKeyDown={onTabListKeyDown} aria-label="Appeal status">
             {TABS.map((t) => (
-              <OpsLink key={t.key} to={t.key === "pending" ? "/appeals" : `/appeals?tab=${t.key}`} role="tab" aria-selected={t.key === tab} className="ad-tab">
+              <OpsLink key={t.key} to={t.key === "pending" ? "/appeals" : `/appeals?tab=${t.key}`} role="tab" aria-selected={t.key === tab} tabIndex={t.key === tab ? 0 : -1} className="ad-tab">
                 {t.label}
                 {t.key === "pending" && stats ? <span className="ad-count">{stats.pending}</span> : null}
                 {t.key === "escalated" && stats ? <span className="ad-count">{stats.escalated}</span> : null}

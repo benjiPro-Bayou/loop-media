@@ -1,6 +1,6 @@
 "use client";
 import { unwrap, type Schemas } from "@loop/api-client";
-import { Icon, ProblemNotice } from "@loop/ui";
+import { Icon, onTabListKeyDown, ProblemNotice } from "@loop/ui";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -61,9 +61,9 @@ export default function StudioAnalyticsPage() {
             <Icon name="expand_more" size={18} />
           </label>
         </div>
-        <div className="an-tabs" role="tablist" aria-label="Analytics sections">
+        <div className="an-tabs" role="tablist" onKeyDown={onTabListKeyDown} aria-label="Analytics sections">
           {TABS.map((t) => (
-            <button key={t} type="button" role="tab" aria-selected={t === tab} className="an-tab" onClick={() => setTab(t)}>
+            <button key={t} type="button" role="tab" aria-selected={t === tab} tabIndex={t === tab ? 0 : -1} className="an-tab" onClick={() => setTab(t)}>
               {t}
             </button>
           ))}

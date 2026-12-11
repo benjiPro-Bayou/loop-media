@@ -82,6 +82,21 @@ junk=$(mktemp); head -c 4096 /dev/urandom >"$junk"
 video=$(wait_state "$(upload "$junk")" rejected)
 [ "$(jq -r .reject_reason <<<"$video")" = unreadable ] || fail "junk upload rejected for the wrong reason"
 pass "upload: a file that is not a video is rejected"
+# The real ClamAV container (not the unit tests' fake clamd) must catch the
+# EICAR test file; the original goes to the restricted bucket only.
+eicar=$(mktemp)
+printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' >"$eicar"
+vid=$(upload "$eicar")
+video=$(wait_state "$vid" rejected)
+[ "$(jq -r .reject_reason <<<"$video")" = infected ] || fail "EICAR upload rejected as $(jq -r .reject_reason <<<"$video"), wanted infected"
+key=$("${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -qtA -c "SELECT object_key FROM content.videos WHERE id = '$vid'")
+[[ $key =~ ^[0-9a-zA-Z/._-]+$ ]] || fail "object key for $vid: '$key'"
+"${COMPOSE[@]}" run --rm --no-deps -T --entrypoint sh minio-init -c '
+  export MC_CONFIG_DIR=/tmp/mc
+  mc alias set loop http://minio:9000 "$(cat /run/secrets/root-user)" "$(cat /run/secrets/root-password)" >/dev/null &&
+  mc stat "loop/restricted/$1" >/dev/null && ! mc stat "loop/quarantine/$1" >/dev/null 2>&1 &&
+  ! mc stat "loop/originals/$1" >/dev/null 2>&1' sh "$key" || fail "EICAR original is not only in the restricted bucket"
+pass "upload: ClamAV catches the EICAR test file; the original is kept in restricted storage only"
 
 # 5. Docs are behind sign-in at the gateway.
 loc=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/docs/")

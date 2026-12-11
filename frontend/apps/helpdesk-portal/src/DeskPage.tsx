@@ -1,6 +1,6 @@
 import { idempotencyKey, ProblemError, unwrap, type Schemas } from "@loop/api-client";
 import { useAuth } from "@loop/auth";
-import { Icon } from "@loop/ui";
+import { Icon, onTabListKeyDown } from "@loop/ui";
 import { age, navigate, OpsAvatar, OpsLink, OpsNotice, OpsShell } from "@loop/ui/ops";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useApi } from "./api";
@@ -80,9 +80,9 @@ export function DeskPage({ ticketId }: { ticketId: string | null }) {
       {error ? <OpsNotice>Could not load the queue: {error}</OpsNotice> : null}
       <div className="hd-desk" data-open={ticketId ? "ticket" : undefined}>
         <section className="op-card hd-queue" aria-label="Ticket queue">
-          <div className="hd-tabs" role="tablist" aria-label="Queue">
+          <div className="hd-tabs" role="tablist" onKeyDown={onTabListKeyDown} aria-label="Queue">
             {VIEWS.map((v) => (
-              <button key={v.id} type="button" role="tab" aria-selected={view === v.id} className="hd-tab" onClick={() => setView(v.id)}>
+              <button key={v.id} type="button" role="tab" aria-selected={view === v.id} tabIndex={view === v.id ? 0 : -1} className="hd-tab" onClick={() => setView(v.id)}>
                 {v.label}
                 {count(v.id) != null ? <span className="hd-count">{count(v.id)!.toLocaleString()}</span> : null}
               </button>

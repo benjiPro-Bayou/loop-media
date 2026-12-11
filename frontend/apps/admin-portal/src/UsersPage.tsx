@@ -1,5 +1,5 @@
 import { unwrap, type Schemas } from "@loop/api-client";
-import { Icon } from "@loop/ui";
+import { Icon, onTabListKeyDown } from "@loop/ui";
 import { navigate, OpsAvatar, OpsLink, OpsNotice, useLocation } from "@loop/ui/ops";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./api";
@@ -72,9 +72,9 @@ export function UsersPage() {
         </form>
       }
     >
-      <div className="op-row ad-tabs" role="tablist" aria-label="Account standing">
+      <div className="op-row ad-tabs" role="tablist" onKeyDown={onTabListKeyDown} aria-label="Account standing">
         {FILTERS.map((f) => (
-          <OpsLink key={f} to={link(f)} role="tab" aria-selected={f === standing} className="ad-tab">
+          <OpsLink key={f} to={link(f)} role="tab" aria-selected={f === standing} tabIndex={f === standing ? 0 : -1} className="ad-tab">
             {f === "all" ? "All" : STANDING_LABEL[f]}
             {f !== "all" && counts ? <span className="ad-count">{counts[f].toLocaleString()}</span> : null}
           </OpsLink>
