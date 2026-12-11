@@ -482,6 +482,12 @@ func NewStandingCache(pool *pgxpool.Pool, ttl time.Duration) *StandingCache {
 	return &StandingCache{q: store.New(pool), ttl: ttl, m: map[uuid.UUID]cachedStanding{}}
 }
 
+// ActiveStrikes counts userID's strikes that still count (StrikeWindow,
+// not voided); LIVE eligibility uses it.
+func (c *StandingCache) ActiveStrikes(ctx context.Context, userID uuid.UUID) (int64, error) {
+	return c.q.CountStrikesSince(ctx, store.CountStrikesSinceParams{UserID: userID, Since: time.Now().Add(-StrikeWindow)})
+}
+
 // Lookup implements authz.StandingLookup.
 func (c *StandingCache) Lookup(ctx context.Context, userID uuid.UUID) (authz.Standing, error) {
 	now := time.Now()
