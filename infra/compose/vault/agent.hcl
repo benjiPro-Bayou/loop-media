@@ -113,6 +113,31 @@ template {
   contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=localhost\" \"alt_names=live-tls\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/live-tls/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/live-tls/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/live-tls/ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
 }
 
+# Development mail relay (ADR 0030): Mailpit with STARTTLS and a login.
+template {
+  destination = "/secrets/.pki/mailpit.issued"
+  perms       = "0400"
+  contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=mailpit\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/mailpit/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/mailpit/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/core-api/smtp-ca.crt\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/alertmanager/ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/mailpit/auth"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/smtp\" }}{{ .Data.data.user }}:{{ .Data.data.password }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/core-api/smtp-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/smtp\" }}{{ .Data.data.password }}{{ end }}"
+}
+
+template {
+  source      = "/etc/vault-agent/alertmanager/alertmanager.yml.ctmpl"
+  destination = "/secrets/alertmanager/alertmanager.yml"
+  perms       = "0444"
+}
+
 template {
   destination = "/secrets/redis/users.acl"
   perms       = "0444"

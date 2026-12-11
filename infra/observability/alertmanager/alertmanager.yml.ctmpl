@@ -1,7 +1,10 @@
-{{- /* Production Alertmanager config, rendered by vault-agent (ADR 0029).
-  Secrets live in Vault at secret/loop/alerting: smtp_host (host:port of the
-  company SMTP relay, STARTTLS), smtp_user, smtp_password, from and
-  oncall_email. Critical alerts repeat hourly, warnings every 4 hours. */ -}}
+{{- /* Alertmanager config, rendered by vault-agent (ADR 0029, ADR 0030).
+  The same template serves the development stack and production. Secrets
+  live in Vault at secret/loop/alerting: smtp_host (host:port of the SMTP
+  relay, STARTTLS), smtp_user, smtp_password, from, oncall_email and,
+  optionally, ca_file (path of a PEM CA for the relay; development uses the
+  stack's own CA, production the system roots). Critical alerts repeat
+  hourly, warnings every 4 hours. */ -}}
 {{- with secret "secret/data/loop/alerting" -}}
 global:
   smtp_smarthost: {{ .Data.data.smtp_host }}
@@ -24,4 +27,8 @@ receivers:
     email_configs:
       - to: {{ .Data.data.oncall_email }}
         send_resolved: true
+{{- with .Data.data.ca_file }}
+        tls_config:
+          ca_file: {{ . }}
+{{- end }}
 {{- end }}

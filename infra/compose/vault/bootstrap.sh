@@ -36,7 +36,7 @@ fi
 # Written on every start, so existing stacks pick up new names. live-tls and
 # localhost: the development RTMPS endpoint (ADR 0020), which encoders on the
 # host reach as localhost.
-vault write pki/roles/internal allowed_domains="redis,nats,minio,live-tls,localhost" \
+vault write pki/roles/internal allowed_domains="redis,nats,minio,live-tls,localhost,mailpit" \
   allow_bare_domains=true allow_subdomains=false allow_localhost=true max_ttl=720h >/dev/null
 
 # 32 random letters and digits.
@@ -65,6 +65,13 @@ once minio-media-worker secret_key="$(gen)"
 once live               webhook_secret="$(gen)" api_token="$(gen)"
 # Roles & access (ADR 0026): core-api's Keycloak admin service account.
 once keycloak-directory client_secret="$(gen)"
+# Email (ADR 0030): a test login on the development mail relay (Mailpit,
+# which delivers nothing). Production replaces these with the company relay.
+once smtp host="mailpit:1025" user="loop-mail" password="$(gen)" from="Loop <no-reply@loop.test>"
+# Alerts (ADR 0029) reuse the same relay login.
+vault kv get secret/loop/alerting >/dev/null 2>&1 || vault kv put secret/loop/alerting \
+  smtp_host="mailpit:1025" smtp_user="loop-mail" smtp_password="$(vault kv get -field=password secret/loop/smtp)" \
+  from="Loop alerts <alerts@loop.test>" oncall_email="oncall@loop.test" ca_file="/run/secrets/ca.crt" >/dev/null
 
 if ! vault auth list | grep -q '^approle/'; then
   vault auth enable approle >/dev/null

@@ -67,6 +67,14 @@ type CoreAPI struct {
 	// LiveMinAccountAge: how old an account must be to go LIVE (default 30
 	// days; 0 in the development stack so the seeded creator can stream).
 	LiveMinAccountAge time.Duration
+	// Email notices (ADR 0030): SMTP relay with STARTTLS. An empty SMTPAddr
+	// turns email off; email also needs the directory (DirectoryURL) to
+	// find addresses.
+	SMTPAddr         string // host:port, e.g. smtp.example.internal:587
+	SMTPUser         string
+	SMTPPasswordFile string
+	SMTPFrom         string // e.g. Loop <no-reply@loop.example>
+	SMTPCAFile       string // PEM CA for the relay; empty = system roots
 }
 
 // LoadCoreAPI reads LOOP_* variables. Required values without a safe
@@ -123,6 +131,14 @@ func LoadCoreAPI() (CoreAPI, error) {
 		DirectoryRealm:        envOr("LOOP_KEYCLOAK_REALM", "loop"),
 		DirectoryClientID:     envOr("LOOP_DIRECTORY_CLIENT_ID", "core-api-directory"),
 		DirectorySecretFile:   os.Getenv("LOOP_DIRECTORY_SECRET_FILE"),
+		SMTPAddr:              os.Getenv("LOOP_SMTP_ADDR"),
+		SMTPUser:              os.Getenv("LOOP_SMTP_USER"),
+		SMTPPasswordFile:      os.Getenv("LOOP_SMTP_PASSWORD_FILE"),
+		SMTPFrom:              os.Getenv("LOOP_SMTP_FROM"),
+		SMTPCAFile:            os.Getenv("LOOP_SMTP_CA_FILE"),
+	}
+	if c.SMTPAddr != "" && (c.SMTPFrom == "" || (c.SMTPUser != "" && c.SMTPPasswordFile == "")) {
+		errs = append(errs, "LOOP_SMTP_FROM and LOOP_SMTP_PASSWORD_FILE (with LOOP_SMTP_ADDR)")
 	}
 	if c.RateLimit, err = strconv.Atoi(envOr("LOOP_RATE_LIMIT", "300")); err != nil || c.RateLimit < 1 {
 		errs = append(errs, "LOOP_RATE_LIMIT")

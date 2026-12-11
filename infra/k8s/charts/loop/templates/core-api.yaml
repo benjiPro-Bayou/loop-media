@@ -70,6 +70,11 @@ spec:
         vault.hashicorp.com/agent-inject-template-keycloak-directory-secret: |
           {{`{{- with secret "`}}{{ .Values.vault.directoryPath }}{{`" }}{{ .Data.data.client_secret }}{{ end }}`}}
         {{- end }}
+        {{- if .Values.platform.smtpAddr }}
+        vault.hashicorp.com/agent-inject-secret-smtp-password: {{ .Values.vault.smtpPath | quote }}
+        vault.hashicorp.com/agent-inject-template-smtp-password: |
+          {{`{{- with secret "`}}{{ .Values.vault.smtpPath }}{{`" }}{{ .Data.data.password }}{{ end }}`}}
+        {{- end }}
     spec:
       serviceAccountName: core-api
       {{- include "loop.podSecurity" . | nindent 6 }}
@@ -124,6 +129,12 @@ spec:
             {{- if .Values.platform.rolesScreen }}
             - { name: LOOP_KEYCLOAK_ADMIN_URL, value: {{ .Values.platform.keycloakInternalURL | quote }} }
             - { name: LOOP_DIRECTORY_SECRET_FILE, value: /vault/secrets/keycloak-directory-secret }
+            {{- end }}
+            {{- if .Values.platform.smtpAddr }}
+            - { name: LOOP_SMTP_ADDR, value: {{ .Values.platform.smtpAddr | quote }} }
+            - { name: LOOP_SMTP_USER, value: {{ .Values.platform.smtpUser | quote }} }
+            - { name: LOOP_SMTP_PASSWORD_FILE, value: /vault/secrets/smtp-password }
+            - { name: LOOP_SMTP_FROM, value: {{ .Values.platform.smtpFrom | quote }} }
             {{- end }}
             - { name: LOOP_MEDIA_PUBLIC_URL, value: "https://{{ .Values.hosts.uploads }}/{{ .Values.platform.mediaBucket }}" }
             - { name: LOOP_RATE_LIMIT, value: {{ .Values.coreApi.rateLimit | quote }} }

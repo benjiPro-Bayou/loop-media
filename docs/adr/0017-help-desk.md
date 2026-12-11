@@ -61,5 +61,5 @@ was no way for a customer to reach support, and no ticket store.
   may see financial data.
 - OQ-D3: Assignment between agents and teams (skills, round robin) and
   agent availability: which rules apply?
-- OQ-D4: Email and web-form channels: is support by email in scope, and
+- OQ-D4 (decision 8: support by email in phase 2; the relay exists since ADR 0030): Email and web-form channels: is support by email in scope, and
   from which address?

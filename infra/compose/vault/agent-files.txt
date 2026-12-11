@@ -41,3 +41,10 @@ ome/Logger.xml
 live-tls/tls.crt
 live-tls/tls.key
 live-tls/ca.crt
+mailpit/tls.crt
+mailpit/tls.key
+mailpit/auth
+core-api/smtp-password
+core-api/smtp-ca.crt
+alertmanager/alertmanager.yml
+alertmanager/ca.crt

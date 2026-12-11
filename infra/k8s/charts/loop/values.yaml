@@ -67,6 +67,14 @@ platform:
   # through Keycloak's admin API (keycloakInternalURL) with the
   # core-api-directory service account. false turns the screen off.
   rolesScreen: true
+  # Email notices (ADR 0030): the company SMTP relay, STARTTLS required.
+  # Login in Vault (vault.smtpPath). Needs rolesScreen (the directory finds
+  # addresses). Leave smtpAddr empty to turn email off. smtpCIDR is the
+  # relay's address range, for the egress network policy.
+  smtpAddr: smtp.loop.example.internal:587
+  smtpUser: loop-mail
+  smtpFrom: "Loop <no-reply@loop.example>"
+  smtpCIDR: 10.0.0.25/32
   namespaces: [data, storage, identity, messaging, vault, monitoring, media]
   ingressNamespace: ingress-nginx
   monitoringNamespace: monitoring
@@ -85,6 +93,7 @@ vault:
   searchPath: kv/data/loop/core-api/search # keys: password, ca_crt
   livePath: kv/data/loop/core-api/live # keys: webhook_secret, api_token (shared with OvenMediaEngine)
   directoryPath: kv/data/loop/core-api/keycloak-directory # key: client_secret of Keycloak client core-api-directory (ADR 0026)
+  smtpPath: kv/data/loop/core-api/smtp # key: password of platform.smtpUser on the relay (ADR 0030)
   mediaWorkerRole: loop-media-worker
   mediaWorkerS3Path: kv/data/loop/media-worker/s3     # keys: access_key, secret_key
   mediaWorkerNatsPath: kv/data/loop/media-worker/nats # keys: password, ca_crt

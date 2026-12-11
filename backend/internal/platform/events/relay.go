@@ -154,6 +154,10 @@ func Consume(ctx context.Context, js jetstream.JetStream, durable string, subjec
 type Options struct {
 	MaxDeliver int
 	RetryDelay time.Duration
+	// NewOnly starts a new consumer at the next event instead of the start
+	// of the stream, for consumers whose effects reach people (email, push):
+	// adding one must not send notices for old events.
+	NewOnly bool
 }
 
 // ConsumeWith is Consume with options.
@@ -172,8 +176,13 @@ func ConsumeWith(ctx context.Context, js jetstream.JetStream, durable string, su
 	if durable != DeadLetterConsumer {
 		filters = append(filters, replay+">")
 	}
+	deliver := jetstream.DeliverAllPolicy
+	if o.NewOnly {
+		deliver = jetstream.DeliverNewPolicy
+	}
 	c, err := js.CreateOrUpdateConsumer(ctx, Stream, jetstream.ConsumerConfig{
 		Durable:        durable,
+		DeliverPolicy:  deliver,
 		FilterSubjects: filters,
 		AckPolicy:      jetstream.AckExplicitPolicy,
 		AckWait:        30 * time.Second,

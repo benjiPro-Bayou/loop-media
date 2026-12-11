@@ -190,5 +190,11 @@ const Retention = 90 * 24 * time.Hour
 // It is for the hourly retention job, never for a request handler.
 func Purge(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int64, error) {
 	before := now.Add(-Retention)
-	return store.New(pool).PurgeNotificationsBefore(ctx, before)
+	q := store.New(pool)
+	n, err := q.PurgeNotificationsBefore(ctx, before)
+	if err != nil {
+		return n, err
+	}
+	d, err := q.PurgeDeliveriesBefore(ctx, before)
+	return n + d, err
 }
