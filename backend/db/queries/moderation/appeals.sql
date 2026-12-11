@@ -3,6 +3,10 @@ INSERT INTO moderation.video_removals (video_id, creator_id, reason, actor_id)
 VALUES (sqlc.arg(video_id), sqlc.arg(creator_id), sqlc.arg(reason), sqlc.arg(actor_id))
 ON CONFLICT (video_id) DO NOTHING;
 
+-- name: SetRemovalStrike :exec
+UPDATE moderation.video_removals SET strike_action_id = sqlc.arg(strike_action_id)
+WHERE video_id = sqlc.arg(video_id);
+
 -- name: DeleteVideoRemoval :exec
 DELETE FROM moderation.video_removals WHERE video_id = sqlc.arg(video_id);
 

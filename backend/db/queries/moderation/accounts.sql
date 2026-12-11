@@ -26,7 +26,12 @@ LIMIT sqlc.arg(row_limit);
 
 -- name: CountStrikesSince :one
 SELECT count(*) FROM moderation.account_actions
-WHERE user_id = sqlc.arg(user_id) AND action = 'strike' AND created_at > sqlc.arg(since)::timestamptz;
+WHERE user_id = sqlc.arg(user_id) AND action = 'strike' AND voided_at IS NULL
+  AND created_at > sqlc.arg(since)::timestamptz;
+
+-- name: VoidAccountAction :exec
+UPDATE moderation.account_actions SET voided_at = now()
+WHERE id = sqlc.arg(id) AND voided_at IS NULL;
 
 -- name: ListStandingByStatus :many
 SELECT * FROM moderation.account_standing
