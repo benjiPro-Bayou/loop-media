@@ -156,7 +156,7 @@ for i in $(seq 1 30); do
 done
 pass "prometheus scrapes core-api; audit chain and ledger metrics healthy"
 
-# 11. Live (ADR 0020): a stream key publishes over RTMP, the stream goes live
+# 11. Live (ADR 0020): a stream key publishes over RTMPS, the stream goes live
 #     with LL-HLS playback through the gateway, unknown or used keys are
 #     refused, and ending the stream disconnects the encoder (test encoder:
 #     infra/compose/dev-encoder.sh).
@@ -168,6 +168,9 @@ setup=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(cat /proc/sys/kernel/random
   -d '{"title":"Smoke test live","topic":"test"}' "$BASE/v1/live/streams") || fail "create a live stream"
 stream=$(jq -r .stream.id <<<"$setup")
 key=$(jq -r .stream_key <<<"$setup")
+[ "$(jq -r .ingest_url <<<"$setup")" = rtmps://localhost:1936/app ] || fail "the ingest URL is not RTMPS"
+echo | openssl s_client -connect 127.0.0.1:1936 -servername localhost -verify_return_error \
+  -CAfile <(secret live-tls/ca.crt) >/dev/null 2>&1 || fail "the RTMPS certificate does not verify"
 "${ENCODER[@]}" try lk_unknown && fail "an unknown stream key was accepted"
 "${ENCODER[@]}" start "$key" loop-smoke-encoder || fail "start the test encoder"
 trap '"${ENCODER[@]}" stop loop-smoke-encoder' EXIT
@@ -192,6 +195,6 @@ for i in $(seq 1 15); do
   sleep 1
 done
 "${ENCODER[@]}" try "$key" && fail "a used stream key was accepted again"
-pass "live: RTMP publish with a stream key, LL-HLS through the gateway, end disconnects, keys single-use"
+pass "live: RTMPS publish with a stream key, LL-HLS through the gateway, end disconnects, keys single-use"
 
 echo "smoke test passed"

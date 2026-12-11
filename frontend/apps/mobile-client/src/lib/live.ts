@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useApi } from "./api";
 import { usePoll } from "./inbox";
 
-// LIVE (ADR 0020). Creators publish from an RTMP encoder (OBS or similar)
+// LIVE (ADR 0020). Creators publish from an RTMPS encoder (OBS or similar)
 // with a one-time stream key; viewers play LL-HLS. There is no realtime
 // channel yet, so open screens poll: the stream and the viewer heartbeat
 // every 15 seconds, chat every 3.

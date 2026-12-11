@@ -32,9 +32,12 @@ if ! vault secrets list | grep -q '^pki/'; then
   vault secrets tune -max-lease-ttl=87600h pki >/dev/null
   vault write -field=certificate pki/root/generate/internal \
     common_name="Loop development internal CA" ttl=87600h >/dev/null
-  vault write pki/roles/internal allowed_domains="redis,nats,minio" \
-    allow_bare_domains=true allow_subdomains=false max_ttl=720h >/dev/null
 fi
+# Written on every start, so existing stacks pick up new names. live-tls and
+# localhost: the development RTMPS endpoint (ADR 0020), which encoders on the
+# host reach as localhost.
+vault write pki/roles/internal allowed_domains="redis,nats,minio,live-tls,localhost" \
+  allow_bare_domains=true allow_subdomains=false allow_localhost=true max_ttl=720h >/dev/null
 
 # 32 random letters and digits.
 gen() { head -c 1024 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 32; }

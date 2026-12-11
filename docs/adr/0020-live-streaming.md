@@ -104,7 +104,7 @@ Watch / Warn / End, alert feed).
 
 - OQ-L1: OME licence (AGPL-3.0) and the load test on target hardware
   (ADR 0011 items 1 and 2) are still open before production use.
-- OQ-L2: Production ingest: RTMPS (TLS at a TCP load balancer or OME's own
+- OQ-L2 (answered 2026-12-11, see "RTMPS ingest" below): Production ingest: RTMPS (TLS at a TCP load balancer or OME's own
   TLS port) or SRT with a passphrase? Which hostname and certificate?
 - OQ-L3: Publishing from the phone: which encoder (WebRTC/WHIP to OME, or
   an RTMP library), and on which devices?
@@ -143,3 +143,28 @@ Watch / Warn / End, alert feed).
   streams and refuses a followers-only stream without a valid ticket, so a
   guessed playlist URL does not play. A ticket only opens a session; it is
   not re-checked while the session lasts.
+
+## RTMPS ingest (2026-12-11)
+
+OQ-L2 default from the open-decisions doc: RTMPS, with TLS ended at the TCP
+load balancer, on host `live.<domain>`.
+
+- **Production:** the TCP load balancer listens on 443 with the
+  `live.<domain>` certificate and forwards plain RTMP to OME's 1935 on the
+  private network. `platform.liveIngestURL` (Helm) is
+  `rtmps://live.<domain>:443/app`. OME's RTMP port is never exposed
+  directly. The certificate and its key belong to the load balancer, not to
+  any Loop image; until Sol's real domain and certificate exist, the chart
+  value is a placeholder.
+- **Development stack:** a `live-tls` service (unprivileged NGINX, `stream`
+  module) plays the load balancer: it listens on `127.0.0.1:1936` and
+  forwards to `ome:1935`. Its certificate (CN `localhost`, SAN `live-tls`)
+  comes from the development Vault PKI through vault-agent, like the Redis
+  and NATS certificates; the CA is `secrets/live-tls/ca.crt`. Host port 1935
+  is no longer published. `LOOP_LIVE_INGEST_URL` is
+  `rtmps://localhost:1936/app`, and the test encoder publishes over RTMPS.
+- **OBS on the development stack:** OBS checks the certificate, so import
+  the development CA into the operating system's trust store, or use the
+  `ffmpeg` test encoder (`infra/compose/dev-encoder.sh`).
+- The smoke test checks the RTMPS URL, verifies the certificate against the
+  development CA, and publishes through it.

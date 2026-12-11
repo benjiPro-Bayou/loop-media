@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Development only: a test LIVE encoder. Publishes a test pattern and tone
-# over RTMP to OvenMediaEngine with a stream key, from the media-worker
+# over RTMPS (live-tls, then OvenMediaEngine) with a stream key, from the media-worker
 # image's ffmpeg on the stack's private network (ADR 0020). Never part of a
 # deployment.
 #   bash infra/compose/dev-encoder.sh start <stream-key> [name]   # detached, up to 10 minutes
@@ -15,7 +15,7 @@ encoder() { # [compose run options...] seconds stream-key
   local key=${!n} secs=${*: -2:1}
   "${COMPOSE[@]}" run "${@:1:n-2}" --rm --no-deps --entrypoint ffmpeg media-worker -nostdin -loglevel error -re \
     -f lavfi -i testsrc2=size=360x640:rate=25 -f lavfi -i sine=frequency=440 \
-    -c:v libx264 -preset veryfast -tune zerolatency -g 25 -c:a aac -t "$secs" -f flv "rtmp://ome:1935/app/$key"
+    -c:v libx264 -preset veryfast -tune zerolatency -g 25 -c:a aac -t "$secs" -f flv "rtmps://live-tls:1936/app/$key"
 }
 check_key() { [[ ${1:-} =~ ^[A-Za-z0-9_-]{1,64}$ ]] || { echo "not a stream key" >&2; exit 2; }; }
 case $cmd in

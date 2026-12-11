@@ -43,8 +43,9 @@ Web: select **Upload a video**, then **Select file**. Mobile: **Post**, then
 
 Phone: **Create**, then **LIVE**. Add a title (and a topic if you like) and
 select **Go LIVE**. Loop shows a **Server** address and a **Stream key**.
-Enter both in OBS (Settings, Stream, Service: Custom) or any RTMP encoder
-and start streaming; within a few seconds the screen shows **LIVE**, your
+Enter both in OBS (Settings, Stream, Service: Custom) or any encoder that
+supports RTMPS (the server address starts with `rtmps://`, so the stream
+and its key travel encrypted) and start streaming; within a few seconds the screen shows **LIVE**, your
 time on air and how many people are watching. Select **End LIVE** to stop.
 
 - The key works for this one stream. Keep it private: anyone with it can

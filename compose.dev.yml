@@ -396,7 +396,7 @@ services:
       LOOP_METRICS_ADDR: ":9090" # private network only; scraped by prometheus
       # Live streaming (ADR 0020). OvenMediaEngine calls the admission
       # webhook on the private metrics listener above.
-      LOOP_LIVE_INGEST_URL: rtmp://localhost:1935/app
+      LOOP_LIVE_INGEST_URL: rtmps://localhost:1936/app
       LOOP_LIVE_PLAYBACK_URL: http://localhost:8080/live
       LOOP_LIVE_WEBHOOK_SECRET_FILE: /run/secrets/live-webhook-secret
       LOOP_LIVE_API_URL: http://ome:8081
@@ -421,8 +421,6 @@ services:
     read_only: true
     tmpfs: [/tmp]
     entrypoint: ["/opt/ovenmediaengine/bin/ome_launcher.sh", "-c", "/run/secrets"]
-    ports:
-      - "127.0.0.1:1935:1935" # RTMP ingest for encoders (OBS and similar)
     volumes:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: ome } }
     healthcheck:
@@ -473,6 +471,28 @@ services:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: oauth2-proxy } }
     depends_on:
       keycloak-init: { condition: service_completed_successfully }
+
+  # RTMPS ingest for encoders (OBS and similar): TLS in front of OME's RTMP
+  # port, with a certificate from the development Vault PKI (ADR 0020).
+  # Plain RTMP stays on the private network.
+  live-tls:
+    <<: *hardened
+    image: nginxinc/nginx-unprivileged:1.31.7-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
+    read_only: true
+    tmpfs: [/tmp]
+    command: ["nginx", "-c", "/etc/nginx/live-tls.conf", "-g", "daemon off;"]
+    ports:
+      - "127.0.0.1:1936:1936"
+    volumes:
+      - ./infra/compose/live-tls/nginx.conf:/etc/nginx/live-tls.conf:ro
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: live-tls } }
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "1936"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      vault-agent: { condition: service_healthy }
+      ome: { condition: service_healthy }
 
   gateway:
     <<: *hardened
