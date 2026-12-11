@@ -103,8 +103,7 @@ func (s *SMTP) Send(ctx context.Context, m Message) error {
 	}
 	c, err := smtp.NewClient(conn, s.tls.ServerName)
 	if err != nil {
-		conn.Close()
-		return err
+		return errors.Join(err, conn.Close())
 	}
 	defer c.Close()
 	if ok, _ := c.Extension("STARTTLS"); !ok {
