@@ -22,9 +22,12 @@ func campaignOut(c ads.Campaign) Campaign {
 	out := Campaign{Id: c.ID, AdvertiserId: c.AdvertiserID, Name: c.Name, Format: CampaignFormat(c.Format), VideoId: c.VideoID,
 		LandingUrl: c.LandingURL, Countries: c.Countries, MinAge: c.MinAge, Budget: Money{Currency: c.Currency, MinorUnits: c.BudgetMinor},
 		StartsOn: openapi_types.Date{Time: c.StartsOn}, EndsOn: openapi_types.Date{Time: c.EndsOn}, Status: CampaignStatus(c.Status),
-		ReviewNote: c.ReviewNote, ReviewedAt: c.ReviewedAt, CreatedAt: c.CreatedAt}
+		ReviewNote: c.ReviewNote, ReviewedAt: c.ReviewedAt, CreatedAt: c.CreatedAt, ExcludedTags: c.ExcludedTags}
 	if out.Countries == nil {
 		out.Countries = []string{}
+	}
+	if out.ExcludedTags == nil {
+		out.ExcludedTags = []string{}
 	}
 	if c.ReviewReason != "" {
 		r := c.ReviewReason
@@ -108,6 +111,9 @@ func (h *Handlers) CreateCampaign(ctx context.Context, req CreateCampaignRequest
 		Countries: b.Countries, Currency: b.Budget.Currency, BudgetMinor: b.Budget.MinorUnits, StartsOn: b.StartsOn.Time, EndsOn: b.EndsOn.Time}
 	if b.MinAge != nil {
 		in.MinAge = *b.MinAge
+	}
+	if b.ExcludedTags != nil {
+		in.ExcludedTags = *b.ExcludedTags
 	}
 	c, err := h.S.Ads.CreateCampaign(ctx, in)
 	if err != nil {
