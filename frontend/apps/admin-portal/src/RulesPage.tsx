@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./api";
 import { when } from "./format";
 import { AdminShell } from "./Shell";
+import { onTabListKeyDown } from "@loop/ui";
 
 // Admin 05 Rules & filters (ADR 0024): automated rules that screen
 // captions, comments and direct messages, the keyword lists they match,
@@ -74,9 +75,9 @@ export function RulesPage() {
       }
     >
       {error ? <OpsNotice>Could not load rules: {error}</OpsNotice> : null}
-      <div className="op-row ad-tabs ad-rtabs" role="tablist" aria-label="Rules and filters">
+      <div className="op-row ad-tabs ad-rtabs" role="tablist" onKeyDown={onTabListKeyDown} aria-label="Rules and filters">
         {tabs.map((t) => (
-          <OpsLink key={t.key} to={t.key === "rules" ? "/rules" : `/rules?tab=${t.key}`} role="tab" aria-selected={t.key === tab} className="ad-tab">
+          <OpsLink key={t.key} to={t.key === "rules" ? "/rules" : `/rules?tab=${t.key}`} role="tab" aria-selected={t.key === tab} tabIndex={t.key === tab ? 0 : -1} className="ad-tab">
             {t.label}
             {t.count !== undefined ? <span className="ad-count">{t.count.toLocaleString()}</span> : null}
           </OpsLink>

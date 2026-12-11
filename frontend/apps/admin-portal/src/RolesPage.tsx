@@ -5,6 +5,7 @@ import { useApi } from "./api";
 import { when } from "./format";
 import { AdminShell } from "./Shell";
 import { setWellness, wellnessOn } from "./wellness";
+import { onTabListKeyDown } from "@loop/ui";
 
 // Admin 13 Roles & access (ADR 0026): what each staff role can do, who
 // holds which role, access requests for sensitive roles (admin, finance)
@@ -75,9 +76,9 @@ export function RolesPage() {
       }
     >
       {error ? <OpsNotice>Could not load roles: {error}</OpsNotice> : null}
-      <div className="op-row ad-tabs" role="tablist" aria-label="Roles and access">
+      <div className="op-row ad-tabs" role="tablist" onKeyDown={onTabListKeyDown} aria-label="Roles and access">
         {tabs.map((t) => (
-          <OpsLink key={t.key} to={t.key === "matrix" ? "/roles" : `/roles?tab=${t.key}`} role="tab" aria-selected={t.key === tab} className="ad-tab">
+          <OpsLink key={t.key} to={t.key === "matrix" ? "/roles" : `/roles?tab=${t.key}`} role="tab" aria-selected={t.key === tab} tabIndex={t.key === tab ? 0 : -1} className="ad-tab">
             {t.label}
             {t.count != null ? <span className="ad-count">{t.count.toLocaleString()}</span> : null}
           </OpsLink>

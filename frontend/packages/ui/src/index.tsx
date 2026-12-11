@@ -70,3 +70,21 @@ export function timeAgo(iso: string, now = Date.now()): string {
   if (s < 7 * 86400) return `${Math.floor(s / 86400)}d ago`;
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+
+/**
+ * Keyboard support for a role="tablist" (WAI-ARIA tabs pattern): arrow
+ * keys, Home and End move to another tab and select it. Put it on the
+ * tablist, and give only the selected tab tabIndex 0 (the others -1), so
+ * Tab enters the list once and leaves it.
+ */
+export function onTabListKeyDown(e: import("react").KeyboardEvent<HTMLElement>) {
+  const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]'));
+  const i = tabs.indexOf(document.activeElement as HTMLElement);
+  if (i < 0 || tabs.length < 2) return;
+  const n = tabs.length;
+  const j = { ArrowRight: (i + 1) % n, ArrowDown: (i + 1) % n, ArrowLeft: (i - 1 + n) % n, ArrowUp: (i - 1 + n) % n, Home: 0, End: n - 1 }[e.key];
+  if (j === undefined) return;
+  e.preventDefault();
+  tabs[j]!.focus();
+  tabs[j]!.click();
+}
