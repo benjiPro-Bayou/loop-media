@@ -30,9 +30,11 @@ Web: select **Upload a video**, then **Select file**. Mobile: **Post**, then
   development stack (set by the operator).
 - Add a **Description** (caption), then upload. A progress bar shows the
   upload; the file goes straight to Loop's storage.
-- When it finishes, the video is **uploaded** but not yet public. Today an
-  operator publishes it (the review and processing step is not built yet).
-  Once published it appears in the feed.
+- When it finishes, the video is **processing**. Loop scans the file for
+  viruses and converts it for streaming (720p and 360p, with a thumbnail);
+  then it is published and appears in
+  the feed. A file that fails the scan, or is not a supported video, is
+  rejected and you get a notice in Activity.
 
 ## Go LIVE
 
@@ -44,8 +46,8 @@ time on air and how many people are watching. Select **End LIVE** to stop.
 
 - The key works for this one stream. Keep it private: anyone with it can
   stream as you until the stream ends.
-- Streaming straight from the phone camera, gifts and followers-only
-  streams are not available yet.
+- Streaming straight from the phone camera and followers-only streams are
+  not available yet. Gifts come in a later release.
 
 ## Watch LIVE
 
@@ -65,7 +67,8 @@ lists your streams with their peak viewers.
 
 - A view counts once per person per video every 30 minutes. Your own views,
   likes and comments are not counted. Days are in UTC.
-- Audience age, locations and earnings are not available yet.
+- Audience age and locations are not available yet. Earnings are in the
+  finance pages, not in analytics.
 
 ## Account status and appeals
 

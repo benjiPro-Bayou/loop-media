@@ -8,7 +8,7 @@
 #   docker build --target migrate  -t loop/migrate  backend
 #   docker build --target media-worker -t loop/media-worker backend
 
-ARG GO_IMAGE=golang:1.26.11-alpine@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab
+ARG GO_IMAGE=golang:1.26.12-alpine@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674
 ARG RUNTIME_IMAGE=gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 # Statically linked ffmpeg and ffprobe (no shared libraries), so they run
 # on distroless static. Built with libx264 (GPL): see ADR 0015.

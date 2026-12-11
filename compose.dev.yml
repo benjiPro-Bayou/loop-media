@@ -198,8 +198,8 @@ services:
         # Security fixes the pinned MinIO source has not taken (Trivy). x/net
         # also raises x/crypto and x/text; gRPC raises the OpenTelemetry SDK.
         UPGRADE: >-
-          golang.org/x/net@v0.62.0
-          google.golang.org/grpc@v1.83.2 github.com/klauspost/compress@v1.18.7
+          golang.org/x/net@v0.64.0
+          google.golang.org/grpc@v1.83.2 github.com/klauspost/compress@v1.20.5
           github.com/prometheus/prometheus@v0.311.3
           github.com/rabbitmq/amqp091-go@v1.13.0 github.com/apache/thrift@v0.24.0
           github.com/buger/jsonparser@v1.1.2 github.com/go-jose/go-jose/v4@v4.1.6
@@ -231,8 +231,8 @@ services:
         VERSION: v0.0.0-20251106162529-77f82e18b540
         BIN: mc
         UPGRADE: >-
-          golang.org/x/net@v0.62.0
-          google.golang.org/grpc@v1.83.2 github.com/klauspost/compress@v1.18.7
+          golang.org/x/net@v0.64.0
+          google.golang.org/grpc@v1.83.2 github.com/klauspost/compress@v1.20.5
           github.com/prometheus/prometheus@v0.311.3
     read_only: true
     tmpfs: [/tmp]

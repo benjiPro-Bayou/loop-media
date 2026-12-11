@@ -160,7 +160,7 @@ T-011).
 | Secret | Vault (`secret/loop/*`), rendered files | Database passwords, client secrets, S3 keys, Redis TLS key | Never in code, images or environment; each service sees only its own folder; smoke test checks container configs |
 | Financial | `payments` schema | Accounts, journal entries, postings, payouts | Append-only ledger enforced by triggers; balanced-entry check; maker-checker; audit rows |
 | Personal | Keycloak; `users.users` | Email, password hash, OTP secret (Keycloak); handle, display name (Loop) | Loop stores no email or password; IDs elsewhere are Keycloak subjects |
-| User content | MinIO `quarantine`; `content`, `social` | Video files, captions, comments | Uploads land in quarantine; scanning not built yet |
+| User content | MinIO `quarantine`; `content`, `social` | Video files, captions, comments | Uploads land in quarantine; media-worker scans them with ClamAV and only clean, transcoded files reach `media` (ADR 0015) |
 | Audit | `audit.events` | Actor, action, subject, amounts | Append-only, hash-chained, `loop_app` may only read and append |
 | Operational | `platform` schema, logs | Outbox, idempotency keys, JSON logs | Unhandled errors are logged with the request ID; the client gets a problem+json body without internals. Container logs go to Loki (Alloy in the development stack) and administrators search them in the admin portal (ADR 0025); there is no tracing pipeline yet |
 
