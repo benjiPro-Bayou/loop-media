@@ -12,6 +12,12 @@ reason, an optional sub-reason, a note of up to 300 characters and, for a
 video, the moment it starts. A user can have only one open report per
 target; reporting again returns the open one.
 
+Loop also files reports itself: **Automated rule** (a caption, comment or
+message matched a review rule) and **New account review** (one of the
+first 3 videos of an account under a day old, held before publishing).
+For a held video, **No violation** publishes it and **Action taken**
+removes it; until then only you and the creator can see it.
+
 ## Working the queue
 
 Use the admin portal (http://localhost:3001 on the development stack;

@@ -5021,8 +5021,12 @@ components:
           format: date-time
 
     VideoState:
+      description: >-
+        in_review is the new-account hold: one of the first 3 videos of an
+        account under 24 hours old waits for a moderator, visible only to
+        its creator and moderators.
       type: string
-      enum: [awaiting_upload, uploaded, processing, published, rejected, removed]
+      enum: [awaiting_upload, uploaded, processing, in_review, published, rejected, removed]
 
     Video:
       type: object

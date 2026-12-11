@@ -19,6 +19,7 @@ const (
 	ContentVideoStateAwaitingUpload ContentVideoState = "awaiting_upload"
 	ContentVideoStateUploaded       ContentVideoState = "uploaded"
 	ContentVideoStateProcessing     ContentVideoState = "processing"
+	ContentVideoStateInReview       ContentVideoState = "in_review"
 	ContentVideoStatePublished      ContentVideoState = "published"
 	ContentVideoStateRejected       ContentVideoState = "rejected"
 	ContentVideoStateRemoved        ContentVideoState = "removed"

@@ -27,24 +27,27 @@ type CoreAPI struct {
 	UploadBucket    string
 	UploadMaxBytes  int64
 	UploadURLTTL    time.Duration
-	StepUpACR       string
-	StepUpMaxAge    time.Duration
-	RedisAddr       string
-	RedisUser       string
-	RedisPassFile   string
-	RedisCAFile     string // PEM CA for Redis TLS; empty = system roots
-	NATSURL         string // e.g. tls://nats:4222
-	NATSUser        string
-	NATSPassFile    string
-	NATSCAFile      string // PEM CA for NATS TLS; empty = system roots
-	SearchURL       string // OpenSearch, e.g. https://opensearch:9200
-	SearchUser      string // empty = no authentication (development only)
-	SearchPassFile  string
-	SearchCAFile    string
-	MediaBaseURL    string // public URL of the media bucket (ADR 0015); empty = no playback URLs
-	RateLimit       int
-	RateWindow      time.Duration
-	CORSOrigins     []string
+	// NewAccountHold is how young an account must be for its first
+	// videos to wait for review (0 turns the hold off).
+	NewAccountHold time.Duration
+	StepUpACR      string
+	StepUpMaxAge   time.Duration
+	RedisAddr      string
+	RedisUser      string
+	RedisPassFile  string
+	RedisCAFile    string // PEM CA for Redis TLS; empty = system roots
+	NATSURL        string // e.g. tls://nats:4222
+	NATSUser       string
+	NATSPassFile   string
+	NATSCAFile     string // PEM CA for NATS TLS; empty = system roots
+	SearchURL      string // OpenSearch, e.g. https://opensearch:9200
+	SearchUser     string // empty = no authentication (development only)
+	SearchPassFile string
+	SearchCAFile   string
+	MediaBaseURL   string // public URL of the media bucket (ADR 0015); empty = no playback URLs
+	RateLimit      int
+	RateWindow     time.Duration
+	CORSOrigins    []string
 	// LIVE (ADR 0020). Without LiveIngestURL and LiveWebhookSecretFile,
 	// creating a stream is refused and the admission webhook refuses all.
 	LiveIngestURL   string // shown to encoders, e.g. rtmp://live.loop.example:1935/app
@@ -136,6 +139,9 @@ func LoadCoreAPI() (CoreAPI, error) {
 	}
 	if c.UploadURLTTL, err = time.ParseDuration(envOr("LOOP_UPLOAD_URL_TTL", "15m")); err != nil {
 		errs = append(errs, "LOOP_UPLOAD_URL_TTL")
+	}
+	if c.NewAccountHold, err = time.ParseDuration(envOr("LOOP_NEW_ACCOUNT_HOLD", "24h")); err != nil || c.NewAccountHold < 0 {
+		errs = append(errs, "LOOP_NEW_ACCOUNT_HOLD")
 	}
 	if c.StepUpMaxAge, err = time.ParseDuration(envOr("LOOP_STEPUP_MAX_AGE", "5m")); err != nil {
 		errs = append(errs, "LOOP_STEPUP_MAX_AGE")

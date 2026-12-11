@@ -127,3 +127,15 @@ func (q *Queries) MarkAllRead(ctx context.Context, userID uuid.UUID) (int64, err
 	}
 	return result.RowsAffected(), nil
 }
+
+const purgeNotificationsBefore = `-- name: PurgeNotificationsBefore :execrows
+DELETE FROM notifications.notifications WHERE created_at < $1
+`
+
+func (q *Queries) PurgeNotificationsBefore(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeNotificationsBefore, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
