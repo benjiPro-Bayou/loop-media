@@ -40,6 +40,17 @@ COPY --from=build-dev-seed /out/dev-seed /dev-seed
 USER 65532:65532
 ENTRYPOINT ["/dev-seed"]
 
+# Development-only stand-in for Firebase Cloud Messaging (ADR 0031).
+FROM build AS build-dev-fcm
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go build -ldflags="-s -w" -o /out/dev-fcm ./cmd/dev-fcm
+
+FROM ${RUNTIME_IMAGE} AS dev-fcm
+COPY --from=build-dev-fcm /out/dev-fcm /dev-fcm
+USER 65532:65532
+EXPOSE 4004
+ENTRYPOINT ["/dev-fcm"]
+
 FROM ${RUNTIME_IMAGE} AS migrate
 COPY --from=build /out/migrate /migrate
 USER 65532:65532

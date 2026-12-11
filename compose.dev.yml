@@ -407,6 +407,8 @@ services:
       LOOP_SMTP_PASSWORD_FILE: /run/secrets/smtp-password
       LOOP_SMTP_FROM: Loop <no-reply@loop.test>
       LOOP_SMTP_CA_FILE: /run/secrets/smtp-ca.crt
+      LOOP_FCM_CREDENTIALS_FILE: /run/secrets/fcm-credentials.json
+      LOOP_FCM_URL: http://dev-fcm:4004
       # Development users are minutes old; production keeps the 30-day minimum.
       LOOP_LIVE_MIN_ACCOUNT_AGE: 0s
     volumes:
@@ -692,6 +694,22 @@ services:
     depends_on:
       vault-agent: { condition: service_healthy }
       mailpit: { condition: service_healthy }
+
+  # Development stand-in for Firebase Cloud Messaging (ADR 0031): checks
+  # core-api's signed token request with the test service account from
+  # Vault and keeps sent pushes in memory (GET /messages); delivers nothing.
+  dev-fcm:
+    <<: *hardened
+    image: loop/dev-fcm:dev
+    build: { context: backend, target: dev-fcm }
+    read_only: true
+    environment:
+      LOOP_FCM_FAKE_CERT_FILE: /run/secrets/cert.pem
+    ports: ["127.0.0.1:4004:4004"]
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: dev-fcm } }
+    depends_on:
+      vault-agent: { condition: service_healthy }
 
   # Development mail relay: every mail the stack sends (alerts and email
   # notices) lands here; nothing is delivered. It plays the company relay:
