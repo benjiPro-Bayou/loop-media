@@ -2949,11 +2949,8 @@ export interface components {
         LiveStreamRequest: {
             title: string;
             topic?: string;
-            /**
-             * @description Only the creator's followers can watch.
-             * @default false
-             */
-            followers_only: boolean;
+            /** @description Only the creator's followers can watch. Omitted means false. */
+            followers_only?: boolean;
         };
         LiveEligibility: {
             eligible: boolean;
