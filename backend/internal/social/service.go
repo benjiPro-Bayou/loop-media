@@ -49,6 +49,9 @@ type Service interface {
 	// Blocked reports whether either user has blocked the other. For other
 	// modules' own checks; it reveals nothing to a caller by itself.
 	Blocked(ctx context.Context, a, b uuid.UUID) (bool, error)
+	// Follows reports whether follower follows followee. For other
+	// modules' own checks.
+	Follows(ctx context.Context, follower, followee uuid.UUID) (bool, error)
 }
 
 // New returns the PostgreSQL-backed service.

@@ -40,13 +40,21 @@ function Room({ id }: { id: string }) {
   const insets = useSafeAreaInsets();
   const { me } = useApi();
   const eng = useEngagement();
-  const { stream, missing } = useLiveStream(id, true);
+  const { stream, missing, followersOnly } = useLiveStream(id, true);
   const live = stream?.status === "live";
   const { items: chat, send } = useLiveChat(id, live);
   const { profile } = useProfile(stream?.creator_id);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  if (followersOnly && !stream) {
+    return (
+      <Screen>
+        <Header title="LIVE" />
+        <Empty icon="group" title="For followers only" detail="Follow this creator to watch their LIVE." />
+      </Screen>
+    );
+  }
   if (missing) {
     return (
       <Screen>

@@ -87,8 +87,8 @@ Watch / Warn / End, alert feed).
     WebRTC encoder module in the app; the design's camera preview stays as
     the setup backdrop);
   - gifts and coin balances (coins purchase is open, Gate A Q4);
-  - followers-only or friends-only streams, LIVE moderators assigned by the
-    creator, comment keyword filters;
+  - friends-only streams, LIVE moderators assigned by the creator, comment
+    keyword filters;
   - the monitor's risk score, flags, Warn action and region filter (no
     classifier or warning workflow exists); reports on a live stream;
   - follower notifications when someone goes LIVE (the `live.started`
@@ -109,8 +109,37 @@ Watch / Warn / End, alert feed).
 - OQ-L3: Publishing from the phone: which encoder (WebRTC/WHIP to OME, or
   an RTMP library), and on which devices?
 - OQ-L4: Who can go LIVE: everyone, or only accounts over an age or
-  follower threshold, as many platforms require?
+  follower threshold, as many platforms require? Default applied
+  (2026-12-11, open decisions doc), see "Eligibility and followers-only
+  streams" below.
 - OQ-L5: Gifts during LIVE: coin packs, prices, the creator's share and
   how they post to the ledger (depends on Gate A Q4).
 - OQ-L6: Recording: keep LIVE streams as replays, for how long, and do
   moderators need recordings as evidence?
+
+## Eligibility and followers-only streams (2026-12-11)
+
+- **Who can go LIVE (OQ-L4 default):** 18 or older, an account at least
+  30 days old, and no strike that still counts (90 days, not voided).
+  `GET /live/eligibility` returns the reasons (`age_unknown`, `under_age`,
+  `account_too_new`, `active_strike`); `POST /live/streams` refuses with
+  422 `live-not-eligible`. No follower minimum.
+- **Date of birth:** a new optional Keycloak user-profile attribute
+  `birthdate` (YYYY-MM-DD), asked at sign-up and editable in the account
+  console, sent as the OIDC `birthdate` claim in web, mobile and CLI access
+  tokens (protocol mapper added by keycloak-init). core-api reads it into
+  `authz.Principal.BirthDate`; it is not stored by core-api. Without it,
+  the reason is `age_unknown`.
+- **Account age** uses `users.users.created_at`; `LOOP_LIVE_MIN_ACCOUNT_AGE`
+  (default 720h) is 0 in the development stack, where users are new.
+- **Followers-only streams:** `followers_only` on create. The stream is
+  still listed (without a playlist URL); reading, watching and chat are 403
+  for anyone but the creator, their followers and moderators.
+- **Playback tickets:** for a followers-only stream, the playlist URL in a
+  single-stream response carries `u`, `e` and `t` query parameters: an
+  HMAC-SHA256 over stream, viewer and expiry (10 minutes) with a key derived
+  from the webhook secret. OME's admission webhook now also covers LL-HLS
+  playback (`<Publishers>llhls</Publishers>`); core-api admits public
+  streams and refuses a followers-only stream without a valid ticket, so a
+  guessed playlist URL does not play. A ticket only opens a session; it is
+  not re-checked while the session lasts.

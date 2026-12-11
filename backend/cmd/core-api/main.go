@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -176,12 +178,13 @@ func run() error {
 	filter := rules.NewEngine(pool, rules.TTL)
 	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL, Filter: filter})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
-	streams, liveSecret, err := liveService(pool, cfg, stepUp)
+	people := users.New(pool)
+	soc := social.New(pool, videos, people, filter)
+	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
+	streams, liveSecret, err := liveService(pool, cfg, stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
 	if err != nil {
 		return err
 	}
-	people := users.New(pool)
-	soc := social.New(pool, videos, people, filter)
 	notes := notifications.New(pool)
 	searchCfg := search.ClientConfig{URL: cfg.SearchURL, User: cfg.SearchUser, CAFile: cfg.SearchCAFile}
 	if cfg.SearchUser != "" {
@@ -226,7 +229,6 @@ func run() error {
 			slog.Error("dead-letters consumer stopped", "err", err)
 		}
 	}()
-	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
 	logs, err := admin.NewLogs(admin.LokiConfig{URL: cfg.LokiURL, CAFile: cfg.LokiCAFile, Tenant: cfg.LokiTenant}, stepUp)
 	if err != nil {
 		return err
@@ -339,7 +341,7 @@ func purgeAnalytics(ctx context.Context, stats analytics.Service, filter *rules.
 
 // liveService wires the live module. LIVE is optional: without an ingest
 // URL and webhook secret, creating streams is refused.
-func liveService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy) (live.Service, []byte, error) {
+func liveService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy, deps live.Deps) (live.Service, []byte, error) {
 	var secret []byte
 	if cfg.LiveWebhookSecretFile != "" {
 		s, err := secrets.ReadFile(cfg.LiveWebhookSecretFile)
@@ -360,7 +362,17 @@ func liveService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPoli
 	if len(secret) == 0 {
 		ingestURL = "" // nothing could ever be admitted
 	}
-	return live.New(pool, live.Config{IngestURL: ingestURL, PlaybackURL: cfg.LivePlaybackURL}, ingest, stepUp), secret, nil
+	// Playback tickets are signed with a key derived from the webhook
+	// secret, which only core-api and the media server hold.
+	var ticketKey []byte
+	if len(secret) > 0 {
+		m := hmac.New(sha256.New, secret)
+		m.Write([]byte("loop live playback tickets v1"))
+		ticketKey = m.Sum(nil)
+	}
+	lc := live.Config{IngestURL: ingestURL, PlaybackURL: cfg.LivePlaybackURL, MinAge: live.DefaultMinAge,
+		MinAccountAge: cfg.LiveMinAccountAge, TicketKey: ticketKey}
+	return live.New(pool, lc, ingest, stepUp, deps), secret, nil
 }
 
 // healthcheck asks the local server for /readyz. Exit 0 when ready.

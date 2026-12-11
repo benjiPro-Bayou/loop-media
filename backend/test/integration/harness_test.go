@@ -232,7 +232,7 @@ func run(m *testing.M) int {
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
 			Ads:           ads.New(pool, videos, people, stepUp),
-			Live:          liveSvc(stepUp),
+			Live:          liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc}),
 			Analytics:     stats,
 			Roles:         identity.New(pool, directory, stepUp),
 			Search:        finder,
@@ -302,7 +302,7 @@ func newUser(t *testing.T, opts ...userOpt) user {
 	c := jwt.MapClaims{
 		"iss": issuer, "aud": "core-api", "sub": id.String(),
 		"exp": time.Now().Add(10 * time.Minute).Unix(), "preferred_username": "u" + id.String()[:8], "name": "Test User",
-		"acr": "password", "auth_time": time.Now().Add(-time.Hour).Unix(),
+		"acr": "password", "auth_time": time.Now().Add(-time.Hour).Unix(), "birthdate": "1990-05-17",
 	}
 	for _, o := range opts {
 		o(c)
@@ -403,8 +403,11 @@ func outboxCount(t *testing.T, subject, key, value string) int {
 
 // liveSvc is the live module as the API tests see it: an ingest URL is
 // configured, no media server API (stops only refuse reconnects).
-func liveSvc(stepUp authz.StepUpPolicy) live.Service {
-	return live.New(pool, live.Config{IngestURL: "rtmp://ingest.test:1935/app", PlaybackURL: "http://live.test"}, nil, stepUp)
+// LIVE eligibility applies with the production age rules, except the
+// account age (test accounts are minutes old; see TestLiveEligibility).
+func liveSvc(stepUp authz.StepUpPolicy, deps live.Deps) live.Service {
+	return live.New(pool, live.Config{IngestURL: "rtmp://ingest.test:1935/app", PlaybackURL: "http://live.test", MinAge: live.DefaultMinAge,
+		TicketKey: []byte("integration-ticket-key")}, nil, stepUp, deps)
 }
 
 func mustLogs(l admin.Logs, err error) admin.Logs {
