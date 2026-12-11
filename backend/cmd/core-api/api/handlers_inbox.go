@@ -120,3 +120,19 @@ func (h *Handlers) AcceptConversation(ctx context.Context, req AcceptConversatio
 	}
 	return AcceptConversation204Response{}, nil
 }
+
+// RegisterPushDevice stores this install's FCM token (ADR 0031).
+func (h *Handlers) RegisterPushDevice(ctx context.Context, req RegisterPushDeviceRequestObject) (RegisterPushDeviceResponseObject, error) {
+	if err := h.S.Notifications.RegisterDevice(ctx, req.DeviceId, req.Body.Token, string(req.Body.Platform)); err != nil {
+		return nil, err
+	}
+	return RegisterPushDevice204Response{}, nil
+}
+
+// UnregisterPushDevice stops push on this install, for sign-out.
+func (h *Handlers) UnregisterPushDevice(ctx context.Context, req UnregisterPushDeviceRequestObject) (UnregisterPushDeviceResponseObject, error) {
+	if err := h.S.Notifications.UnregisterDevice(ctx, req.DeviceId); err != nil {
+		return nil, err
+	}
+	return UnregisterPushDevice204Response{}, nil
+}

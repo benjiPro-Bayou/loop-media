@@ -2906,6 +2906,56 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /push/devices/{device_id}:
+    parameters:
+      - $ref: "#/components/parameters/DeviceId"
+    put:
+      operationId: registerPushDevice
+      tags: [notifications]
+      summary: Register this device for push notifications
+      description: >-
+        Stores the device's Firebase Cloud Messaging token for the caller, so
+        their activity also arrives as push notifications (ADR 0031).
+        `device_id` is an ID the app generates once per install. Registering
+        the same device again replaces its token and owner (a different user
+        signed in); a token moves to the newest device that registers it.
+        A user keeps at most 10 devices; the least recently registered goes
+        first. Safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushDeviceRequest"
+            examples:
+              android:
+                value: { token: "fcm-registration-token-from-the-device", platform: android }
+      responses:
+        "204":
+          description: Registered.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unregisterPushDevice
+      tags: [notifications]
+      summary: Stop push notifications on this device
+      description: For sign-out. Only the device's current owner can remove it; anything else, or a device that is not registered, changes nothing. Safe to repeat.
+      responses:
+        "204":
+          description: Removed, or nothing to remove.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /conversations:
     get:
       operationId: listConversations
@@ -4827,6 +4877,14 @@ components:
       schema:
         type: string
         format: uuid
+    DeviceId:
+      name: device_id
+      in: path
+      required: true
+      description: Install ID the app generates once and keeps.
+      schema:
+        type: string
+        format: uuid
     ConversationId:
       name: conversation_id
       in: path
@@ -6657,6 +6715,20 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+    PushDeviceRequest:
+      type: object
+      additionalProperties: false
+      required: [token, platform]
+      properties:
+        token:
+          description: The FCM registration token.
+          type: string
+          minLength: 1
+          maxLength: 4096
+          pattern: "^[A-Za-z0-9_:.-]+$"
+        platform:
+          type: string
+          enum: [android, ios]
     VideoRemovalRequest:
       type: object
       additionalProperties: false

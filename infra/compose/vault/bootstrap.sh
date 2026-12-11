@@ -68,6 +68,19 @@ once keycloak-directory client_secret="$(gen)"
 # Email (ADR 0030): a test login on the development mail relay (Mailpit,
 # which delivers nothing). Production replaces these with the company relay.
 once smtp host="mailpit:1025" user="loop-mail" password="$(gen)" from="Loop <no-reply@loop.test>"
+# Push (ADR 0031): a test Google service account for the development FCM
+# stand-in (dev-fcm). Its RSA key and certificate come from the PKI engine,
+# stored as issued; vault-agent renders the service-account JSON for
+# core-api and the certificate for dev-fcm. Production stores the real
+# service-account JSON from Firebase instead.
+vault write pki/roles/fcm-dev allowed_domains="loop-push-dev" allow_bare_domains=true \
+  key_type=rsa key_bits=2048 max_ttl=43800h >/dev/null
+if ! vault kv get secret/loop/fcm-dev >/dev/null 2>&1; then
+  vault write -format=json pki/issue/fcm-dev common_name=loop-push-dev ttl=43800h \
+    private_key_format=pkcs8 >/tmp/fcm-dev.json
+  vault kv put secret/loop/fcm-dev @/tmp/fcm-dev.json >/dev/null
+  rm -f /tmp/fcm-dev.json
+fi
 # Alerts (ADR 0029) reuse the same relay login.
 vault kv get secret/loop/alerting >/dev/null 2>&1 || vault kv put secret/loop/alerting \
   smtp_host="mailpit:1025" smtp_user="loop-mail" smtp_password="$(vault kv get -field=password secret/loop/smtp)" \

@@ -75,6 +75,10 @@ type CoreAPI struct {
 	SMTPPasswordFile string
 	SMTPFrom         string // e.g. Loop <no-reply@loop.example>
 	SMTPCAFile       string // PEM CA for the relay; empty = system roots
+	// Push (ADR 0031): Firebase Cloud Messaging HTTP v1 with a Google
+	// service-account file from Vault. An empty file turns push off.
+	FCMCredentialsFile string
+	FCMURL             string // default https://fcm.googleapis.com
 }
 
 // LoadCoreAPI reads LOOP_* variables. Required values without a safe
@@ -136,6 +140,8 @@ func LoadCoreAPI() (CoreAPI, error) {
 		SMTPPasswordFile:      os.Getenv("LOOP_SMTP_PASSWORD_FILE"),
 		SMTPFrom:              os.Getenv("LOOP_SMTP_FROM"),
 		SMTPCAFile:            os.Getenv("LOOP_SMTP_CA_FILE"),
+		FCMCredentialsFile:    os.Getenv("LOOP_FCM_CREDENTIALS_FILE"),
+		FCMURL:                os.Getenv("LOOP_FCM_URL"),
 	}
 	if c.SMTPAddr != "" && (c.SMTPFrom == "" || (c.SMTPUser != "" && c.SMTPPasswordFile == "")) {
 		errs = append(errs, "LOOP_SMTP_FROM and LOOP_SMTP_PASSWORD_FILE (with LOOP_SMTP_ADDR)")

@@ -48,3 +48,5 @@ core-api/smtp-password
 core-api/smtp-ca.crt
 alertmanager/alertmanager.yml
 alertmanager/ca.crt
+core-api/fcm-credentials.json
+dev-fcm/cert.pem

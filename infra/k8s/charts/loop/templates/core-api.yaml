@@ -75,6 +75,11 @@ spec:
         vault.hashicorp.com/agent-inject-template-smtp-password: |
           {{`{{- with secret "`}}{{ .Values.vault.smtpPath }}{{`" }}{{ .Data.data.password }}{{ end }}`}}
         {{- end }}
+        {{- if .Values.platform.push }}
+        vault.hashicorp.com/agent-inject-secret-fcm-credentials.json: {{ .Values.vault.fcmPath | quote }}
+        vault.hashicorp.com/agent-inject-template-fcm-credentials.json: |
+          {{`{{- with secret "`}}{{ .Values.vault.fcmPath }}{{`" }}{{ .Data.data.service_account }}{{ end }}`}}
+        {{- end }}
     spec:
       serviceAccountName: core-api
       {{- include "loop.podSecurity" . | nindent 6 }}
@@ -135,6 +140,9 @@ spec:
             - { name: LOOP_SMTP_USER, value: {{ .Values.platform.smtpUser | quote }} }
             - { name: LOOP_SMTP_PASSWORD_FILE, value: /vault/secrets/smtp-password }
             - { name: LOOP_SMTP_FROM, value: {{ .Values.platform.smtpFrom | quote }} }
+            {{- end }}
+            {{- if .Values.platform.push }}
+            - { name: LOOP_FCM_CREDENTIALS_FILE, value: /vault/secrets/fcm-credentials.json }
             {{- end }}
             - { name: LOOP_MEDIA_PUBLIC_URL, value: "https://{{ .Values.hosts.uploads }}/{{ .Values.platform.mediaBucket }}" }
             - { name: LOOP_RATE_LIMIT, value: {{ .Values.coreApi.rateLimit | quote }} }

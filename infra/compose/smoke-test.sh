@@ -217,4 +217,23 @@ curl -sf --noproxy '*' "$mail_api/message/$msg/headers" | jq -e '.Received[0] | 
   fail "the email notice was not sent over STARTTLS with a login"
 pass "email: enforcement notice sent through the relay with STARTTLS and a login"
 
+# 13. Push (ADR 0031): a registered device gets activity through FCM, here
+#     the dev-fcm stand-in, which checks core-api's signed token request
+#     against the test service account in Vault.
+device=$(cat /proc/sys/kernel/random/uuid)
+push_token="smoke-$(cat /proc/sys/kernel/random/uuid)"
+curl -sf -o /dev/null -X PUT "${auth[@]}" -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$push_token\",\"platform\":\"android\"}" "$BASE/v1/push/devices/$device" || fail "register a push device"
+"${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -q -c "INSERT INTO platform.outbox (id, subject, payload, created_at)
+  VALUES (gen_random_uuid(), 'user.followed', jsonb_build_object('follower_id', gen_random_uuid(), 'followee_id', '$creator_id'::uuid), now())"
+for i in $(seq 1 30); do
+  [ "$(curl -sf --noproxy '*' "http://127.0.0.1:4004/messages?token=$push_token" | jq 'length')" = 1 ] && break
+  [ "$i" -lt 30 ] || fail "no push reached FCM"
+  sleep 1
+done
+curl -sf --noproxy '*' "http://127.0.0.1:4004/messages?token=$push_token" | jq -e '.[0].title == "New follower" and .[0].data.kind == "follow"' >/dev/null ||
+  fail "unexpected push"
+curl -sf -o /dev/null -X DELETE "${auth[@]}" "$BASE/v1/push/devices/$device" || fail "unregister the push device"
+pass "push: a registered device gets activity through FCM (service-account login); sign-out removes it"
+
 echo "smoke test passed"

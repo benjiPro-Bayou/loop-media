@@ -112,6 +112,29 @@ spec:
       ports:
         - { port: {{ (splitList ":" .Values.platform.smtpAddr | last) | int }}, protocol: TCP }
 {{- end }}
+{{- if .Values.platform.push }}
+---
+# core-api to Firebase Cloud Messaging and Google's token endpoint over
+# HTTPS (push, ADR 0031). Private ranges stay closed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: core-api-egress-fcm
+  labels: {{- include "loop.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: { app.kubernetes.io/name: core-api }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.platform.pushEgressCIDR | quote }}
+            {{- if eq .Values.platform.pushEgressCIDR "0.0.0.0/0" }}
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16]
+            {{- end }}
+      ports:
+        - { port: 443, protocol: TCP }
+{{- end }}
 {{- if .Values.linkerd.inject }}
 ---
 # Mesh sidecars talk to the Linkerd control plane (identity, destination).

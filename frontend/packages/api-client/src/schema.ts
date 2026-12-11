@@ -1327,6 +1327,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/push/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Install ID the app generates once and keeps. */
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Register this device for push notifications
+         * @description Stores the device's Firebase Cloud Messaging token for the caller, so their activity also arrives as push notifications (ADR 0031). `device_id` is an ID the app generates once per install. Registering the same device again replaces its token and owner (a different user signed in); a token moves to the newest device that registers it. A user keeps at most 10 devices; the least recently registered goes first. Safe to repeat.
+         */
+        put: operations["registerPushDevice"];
+        post?: never;
+        /**
+         * Stop push notifications on this device
+         * @description For sign-out. Only the device's current owner can remove it; anything else, or a device that is not registered, changes nothing. Safe to repeat.
+         */
+        delete: operations["unregisterPushDevice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -3195,6 +3222,12 @@ export interface components {
         VideoActionRequest: {
             reason: string;
         };
+        PushDeviceRequest: {
+            /** @description The FCM registration token. */
+            token: string;
+            /** @enum {string} */
+            platform: "android" | "ios";
+        };
         VideoRemovalRequest: {
             reason: string;
             /** @description Give the creator a strike. Absent = a strike for Minor safety, Violence or dangerous acts and Hate speech only. */
@@ -3758,6 +3791,8 @@ export interface components {
         SearchQuery: string;
         /** @description Ticket ID. */
         TicketId: string;
+        /** @description Install ID the app generates once and keeps. */
+        DeviceId: string;
         /** @description Conversation ID. */
         ConversationId: string;
         /** @description User ID. */
@@ -5952,6 +5987,59 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description All read. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    registerPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Install ID the app generates once and keeps. */
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description Registered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unregisterPushDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Install ID the app generates once and keeps. */
+                device_id: components["parameters"]["DeviceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed, or nothing to remove. */
             204: {
                 headers: {
                     [name: string]: unknown;

@@ -64,14 +64,21 @@ type Service interface {
 	Unread(ctx context.Context) (int64, error)
 	// MarkAllRead marks every notification of the caller read.
 	MarkAllRead(ctx context.Context) error
+	// RegisterDevice stores this install's push token for the caller.
+	RegisterDevice(ctx context.Context, deviceID uuid.UUID, token, platform string) error
+	// UnregisterDevice removes the caller's install; others are untouched.
+	UnregisterDevice(ctx context.Context, deviceID uuid.UUID) error
 }
 
 // New returns the PostgreSQL-backed service.
 func New(pool *pgxpool.Pool) Service {
-	return &service{q: store.New(pool)}
+	return &service{pool: pool, q: store.New(pool)}
 }
 
-type service struct{ q *store.Queries }
+type service struct {
+	pool *pgxpool.Pool
+	q    *store.Queries
+}
 
 type payload struct {
 	FollowerID uuid.UUID `json:"follower_id"`

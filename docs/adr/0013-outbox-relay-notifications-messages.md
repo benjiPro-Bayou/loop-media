@@ -53,7 +53,7 @@ commented) and direct messages.
 
 ## Open questions
 
-- OQ-N1: Push notifications (FCM/APNs) need provider accounts and keys,
+- OQ-N1 (answered 2026-12-11 by ADR 0031: FCM, server key in Vault): Push notifications (FCM/APNs) need provider accounts and keys,
   which the brief does not cover. Which providers, and who owns them?
 - OQ-N2: Retention for direct messages and notifications. Applied default
   (2026-12-11): notifications are deleted after 90 days by core-api's
