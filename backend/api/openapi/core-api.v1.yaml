@@ -6232,9 +6232,8 @@ components:
           type: string
           maxLength: 30
         followers_only:
-          description: Only the creator's followers can watch.
+          description: Only the creator's followers can watch. Omitted means false.
           type: boolean
-          default: false
 
     LiveEligibility:
       type: object
