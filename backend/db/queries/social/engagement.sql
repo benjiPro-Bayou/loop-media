@@ -52,3 +52,6 @@ SELECT
     (SELECT count(*) FROM social.saves s WHERE s.video_id = sqlc.arg(video_id))::bigint AS saves,
     EXISTS (SELECT 1 FROM social.likes l2 WHERE l2.video_id = sqlc.arg(video_id) AND l2.user_id = sqlc.arg(viewer_id)) AS liked,
     EXISTS (SELECT 1 FROM social.saves s2 WHERE s2.video_id = sqlc.arg(video_id) AND s2.user_id = sqlc.arg(viewer_id)) AS saved;
+
+-- name: IsFollowing :one
+SELECT EXISTS (SELECT 1 FROM social.follows WHERE follower_id = sqlc.arg(follower_id) AND followee_id = sqlc.arg(followee_id));

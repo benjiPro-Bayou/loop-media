@@ -61,7 +61,7 @@ test("a tester can point the app at another server", async ({ page }) => {
 // violations. Screens are opened in-app (history navigation) because the
 // web build keeps the sign-in in memory only.
 const screens = [
-  "/discover", "/search?q=pasta", "/inbox", "/activity", "/dm/theo", "/me", "/u/00000000-0000-0000-0000-000000000000",
+  "/discover", "/search?q=pasta", "/inbox", "/requests", "/activity", "/dm/theo", "/me", "/u/00000000-0000-0000-0000-000000000000",
   "/camera", "/edit", "/post", "/interests", "/live/preview", "/go-live", "/duet", "/analytics",
   "/settings", "/settings/account", "/settings/privacy", "/settings/security", "/settings/notifications", "/settings/content", "/settings/screen-time",
   "/report?reason=Spam%20or%20scams&creator=someone", "/report/done?creator=someone", "/reports",
