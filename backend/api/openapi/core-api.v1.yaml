@@ -4269,7 +4269,8 @@ paths:
         example OBS). The key is shown only here; the stream goes LIVE when
         the encoder connects with it. Creating again retires an unused key.
         409 while the caller is already LIVE; 422 when this server has no LIVE
-        media server.
+        media server, or (live-not-eligible) when the caller may not go LIVE
+        yet: see GET /live/eligibility.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -4305,6 +4306,7 @@ paths:
                       stop_reason: ""
                       viewers: 0
                       peak_viewers: 0
+                      followers_only: false
                     ingest_url: rtmp://live.loop.example:1935/app
                     stream_key: lk_Q2hhbmdlTWVQbGVhc2VUaGlzSXNBbkV4YW1wbGU
         "400":
@@ -4317,6 +4319,29 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /live/eligibility:
+    get:
+      operationId: getLiveEligibility
+      tags: [live]
+      summary: Can I go LIVE?
+      description: Going LIVE needs a birth date showing 18 or older, an account at least 30 days old and no strike in the last 90 days.
+      responses:
+        "200":
+          description: Whether the caller may go LIVE, and why not.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveEligibility"
+              examples:
+                not_yet:
+                  value: { eligible: false, reasons: [account_too_new] }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -6159,7 +6184,7 @@ components:
 
     LiveStream:
       type: object
-      required: [id, creator_id, title, topic, status, created_at, started_at, ended_at, stop_reason, viewers, peak_viewers]
+      required: [id, creator_id, title, topic, status, created_at, started_at, ended_at, stop_reason, viewers, peak_viewers, followers_only]
       properties:
         id: { type: string, format: uuid }
         creator_id: { type: string, format: uuid }
@@ -6177,8 +6202,11 @@ components:
           type: integer
           format: int64
         peak_viewers: { type: integer, format: int64 }
+        followers_only:
+          description: Only the creator's followers (and moderators) can watch; others get 403.
+          type: boolean
         playback:
-          description: Present while LIVE.
+          description: Present while LIVE. For a followers-only stream, only in a single-stream response to someone allowed to watch; the URL then carries a 10-minute playback ticket.
           $ref: "#/components/schemas/LivePlayback"
 
     LivePlayback:
@@ -6213,6 +6241,24 @@ components:
         topic:
           type: string
           maxLength: 30
+        followers_only:
+          description: Only the creator's followers can watch. Omitted means false.
+          type: boolean
+
+    LiveEligibility:
+      type: object
+      required: [eligible, reasons]
+      properties:
+        eligible: { type: boolean }
+        reasons:
+          description: >-
+            Why not: age_unknown (no birth date on the account), under_age
+            (under 18), account_too_new (under 30 days old), active_strike (a
+            strike in the last 90 days).
+          type: array
+          items:
+            type: string
+            enum: [age_unknown, under_age, account_too_new, active_strike]
 
     LiveStreamSetup:
       type: object
@@ -7201,6 +7247,7 @@ components:
         stop_reason: ""
         viewers: 214
         peak_viewers: 260
+        followers_only: false
         playback:
           hls_url: https://live.loop.example/app/4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e1f/llhls.m3u8
 

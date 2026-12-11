@@ -49,8 +49,14 @@ time on air and how many people are watching. Select **End LIVE** to stop.
 
 - The key works for this one stream. Keep it private: anyone with it can
   stream as you until the stream ends.
-- Streaming straight from the phone camera and followers-only streams are
-  not available yet. Gifts come in a later release.
+- To go LIVE you need to be 18 or older (add your date of birth in
+  **Settings**, **Account**), have an account at least 30 days old, and
+  have no strike from the last 90 days. The LIVE screen says what is
+  missing.
+- Turn on **Followers only** before you start to let only your followers
+  watch and chat.
+- Streaming straight from the phone camera is not available yet. Gifts
+  come in a later release.
 
 ## Watch LIVE
 

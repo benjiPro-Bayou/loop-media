@@ -1902,9 +1902,29 @@ export interface paths {
         put?: never;
         /**
          * Set up a LIVE stream
-         * @description Returns the ingest URL and a stream key for the caller's encoder (for example OBS). The key is shown only here; the stream goes LIVE when the encoder connects with it. Creating again retires an unused key. 409 while the caller is already LIVE; 422 when this server has no LIVE media server.
+         * @description Returns the ingest URL and a stream key for the caller's encoder (for example OBS). The key is shown only here; the stream goes LIVE when the encoder connects with it. Creating again retires an unused key. 409 while the caller is already LIVE; 422 when this server has no LIVE media server, or (live-not-eligible) when the caller may not go LIVE yet: see GET /live/eligibility.
          */
         post: operations["createLiveStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/eligibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Can I go LIVE?
+         * @description Going LIVE needs a birth date showing 18 or older, an account at least 30 days old and no strike in the last 90 days.
+         */
+        get: operations["getLiveEligibility"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2941,7 +2961,9 @@ export interface components {
             viewers: number;
             /** Format: int64 */
             peak_viewers: number;
-            /** @description Present while LIVE. */
+            /** @description Only the creator's followers (and moderators) can watch; others get 403. */
+            followers_only: boolean;
+            /** @description Present while LIVE. For a followers-only stream, only in a single-stream response to someone allowed to watch; the URL then carries a 10-minute playback ticket. */
             playback?: components["schemas"]["LivePlayback"];
         };
         LivePlayback: {
@@ -2955,6 +2977,13 @@ export interface components {
         LiveStreamRequest: {
             title: string;
             topic?: string;
+            /** @description Only the creator's followers can watch. Omitted means false. */
+            followers_only?: boolean;
+        };
+        LiveEligibility: {
+            eligible: boolean;
+            /** @description Why not: age_unknown (no birth date on the account), under_age (under 18), account_too_new (under 30 days old), active_strike (a strike in the last 90 days). */
+            reasons: ("age_unknown" | "under_age" | "account_too_new" | "active_strike")[];
         };
         LiveStreamSetup: {
             stream: components["schemas"]["LiveStream"];
@@ -6975,6 +7004,29 @@ export interface operations {
             409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getLiveEligibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the caller may go LIVE, and why not. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveEligibility"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

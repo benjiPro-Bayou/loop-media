@@ -7,6 +7,8 @@
     publish is checked by core-api's admission webhook, which renames the
     stream to its stream ID; unknown keys are refused.
   - Viewers play LL-HLS through the gateway: /live/app/<stream id>/llhls.m3u8.
+    Each playback session is checked by the same webhook; a followers-only
+    stream needs a playback ticket (?u=&e=&t=) from core-api.
   - The REST API (port 8081, private network) lets core-api stop a stream.
   - No WebRTC, SRT, OVT or transcoding: video passes through as published.
 -->
@@ -60,6 +62,9 @@
 				<Timeout>3000</Timeout>
 				<Enables>
 					<Providers>rtmp</Providers>
+					<!-- Playback admission: followers-only streams need the
+					     playback ticket core-api puts in the playlist URL. -->
+					<Publishers>llhls</Publishers>
 				</Enables>
 			</AdmissionWebhooks>
 			<CrossDomains>
