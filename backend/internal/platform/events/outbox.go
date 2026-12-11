@@ -57,6 +57,7 @@ type MediaTranscoded struct {
 const (
 	RejectInfected   = "infected"   // the scanner found malware
 	RejectUnreadable = "unreadable" // not a video FFmpeg can decode
+	RejectTooLong    = "too_long"   // longer than the media worker's limit
 )
 
 // MediaRejected is the media.rejected payload.
