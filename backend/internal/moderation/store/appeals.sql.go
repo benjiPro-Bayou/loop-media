@@ -184,7 +184,7 @@ func (q *Queries) GetAppealForUpdate(ctx context.Context, id uuid.UUID) (Moderat
 }
 
 const getLatestStandingAction = `-- name: GetLatestStandingAction :one
-SELECT a.id, a.user_id, a.action, a.reason, a.note, a.until, a.actor_id, a.created_at FROM moderation.account_standing s
+SELECT a.id, a.user_id, a.action, a.reason, a.note, a.until, a.actor_id, a.created_at, a.voided_at FROM moderation.account_standing s
 JOIN moderation.account_actions a ON a.id = s.action_id
 WHERE s.user_id = $1
 `
@@ -202,12 +202,13 @@ func (q *Queries) GetLatestStandingAction(ctx context.Context, userID uuid.UUID)
 		&i.Until,
 		&i.ActorID,
 		&i.CreatedAt,
+		&i.VoidedAt,
 	)
 	return i, err
 }
 
 const getVideoRemoval = `-- name: GetVideoRemoval :one
-SELECT video_id, creator_id, reason, actor_id, removed_at FROM moderation.video_removals WHERE video_id = $1
+SELECT video_id, creator_id, reason, actor_id, removed_at, strike_action_id FROM moderation.video_removals WHERE video_id = $1
 `
 
 func (q *Queries) GetVideoRemoval(ctx context.Context, videoID uuid.UUID) (ModerationVideoRemoval, error) {
@@ -219,6 +220,7 @@ func (q *Queries) GetVideoRemoval(ctx context.Context, videoID uuid.UUID) (Moder
 		&i.Reason,
 		&i.ActorID,
 		&i.RemovedAt,
+		&i.StrikeActionID,
 	)
 	return i, err
 }
@@ -443,7 +445,7 @@ func (q *Queries) ListAppealsByStatus(ctx context.Context, arg ListAppealsByStat
 }
 
 const listVideoRemovalsByCreator = `-- name: ListVideoRemovalsByCreator :many
-SELECT video_id, creator_id, reason, actor_id, removed_at FROM moderation.video_removals
+SELECT video_id, creator_id, reason, actor_id, removed_at, strike_action_id FROM moderation.video_removals
 WHERE creator_id = $1
 ORDER BY removed_at DESC
 LIMIT $2
@@ -469,6 +471,7 @@ func (q *Queries) ListVideoRemovalsByCreator(ctx context.Context, arg ListVideoR
 			&i.Reason,
 			&i.ActorID,
 			&i.RemovedAt,
+			&i.StrikeActionID,
 		); err != nil {
 			return nil, err
 		}
@@ -511,6 +514,21 @@ func (q *Queries) OpenAppealFor(ctx context.Context, arg OpenAppealForParams) (M
 		&i.DecidedAt,
 	)
 	return i, err
+}
+
+const setRemovalStrike = `-- name: SetRemovalStrike :exec
+UPDATE moderation.video_removals SET strike_action_id = $1
+WHERE video_id = $2
+`
+
+type SetRemovalStrikeParams struct {
+	StrikeActionID uuid.NullUUID
+	VideoID        uuid.UUID
+}
+
+func (q *Queries) SetRemovalStrike(ctx context.Context, arg SetRemovalStrikeParams) error {
+	_, err := q.db.Exec(ctx, setRemovalStrike, arg.StrikeActionID, arg.VideoID)
+	return err
 }
 
 const upsertVideoRemoval = `-- name: UpsertVideoRemoval :exec

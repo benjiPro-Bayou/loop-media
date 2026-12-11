@@ -93,7 +93,8 @@ func (q *Queries) CountStandingByStatus(ctx context.Context, now time.Time) ([]C
 
 const countStrikesSince = `-- name: CountStrikesSince :one
 SELECT count(*) FROM moderation.account_actions
-WHERE user_id = $1 AND action = 'strike' AND created_at > $2::timestamptz
+WHERE user_id = $1 AND action = 'strike' AND voided_at IS NULL
+  AND created_at > $2::timestamptz
 `
 
 type CountStrikesSinceParams struct {
@@ -145,7 +146,7 @@ func (q *Queries) GetStanding(ctx context.Context, arg GetStandingParams) (Moder
 const insertAccountAction = `-- name: InsertAccountAction :one
 INSERT INTO moderation.account_actions (id, user_id, action, reason, note, until, actor_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, action, reason, note, until, actor_id, created_at
+RETURNING id, user_id, action, reason, note, until, actor_id, created_at, voided_at
 `
 
 type InsertAccountActionParams struct {
@@ -178,12 +179,13 @@ func (q *Queries) InsertAccountAction(ctx context.Context, arg InsertAccountActi
 		&i.Until,
 		&i.ActorID,
 		&i.CreatedAt,
+		&i.VoidedAt,
 	)
 	return i, err
 }
 
 const listAccountActions = `-- name: ListAccountActions :many
-SELECT id, user_id, action, reason, note, until, actor_id, created_at FROM moderation.account_actions
+SELECT id, user_id, action, reason, note, until, actor_id, created_at, voided_at FROM moderation.account_actions
 WHERE user_id = $1
 ORDER BY created_at DESC, id DESC
 LIMIT $2
@@ -212,6 +214,7 @@ func (q *Queries) ListAccountActions(ctx context.Context, arg ListAccountActions
 			&i.Until,
 			&i.ActorID,
 			&i.CreatedAt,
+			&i.VoidedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -297,5 +300,15 @@ func (q *Queries) UpsertStanding(ctx context.Context, arg UpsertStandingParams) 
 		arg.Until,
 		arg.ActionID,
 	)
+	return err
+}
+
+const voidAccountAction = `-- name: VoidAccountAction :exec
+UPDATE moderation.account_actions SET voided_at = now()
+WHERE id = $1 AND voided_at IS NULL
+`
+
+func (q *Queries) VoidAccountAction(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, voidAccountAction, id)
 	return err
 }

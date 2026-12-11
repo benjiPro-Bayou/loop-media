@@ -79,6 +79,11 @@ moderator removed, and your appeals. Activity also tells you when a video
 is removed, when your account is restricted, suspended or banned, and when
 an appeal is decided; tap the message to open Account status.
 
+A video removed for minor safety, violence or dangerous acts, or hate
+speech usually adds a strike. Three strikes in 90 days suspend your
+account for 7 days. If the video is restored, for example after a
+successful appeal, its strike no longer counts.
+
 Tap **Appeal** next to a removed video or on your account's standing, and
 explain what we may have missed (up to 1,000 characters). A different
 moderator reviews it. If they reverse the decision, the video comes back or

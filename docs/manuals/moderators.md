@@ -44,6 +44,9 @@ ADR 0016):
      support. Pick a length or "Until reinstated".
    - **Ban account**: a suspension with no end.
    - **Strike**: recorded on the account; strikes count for 90 days.
+     Three strikes in 90 days suspend the account for 7 days on their own
+     (reason "Automatic: 3 strikes in 90 days"), unless it is already
+     banned or suspended for longer.
    - **Reinstate**: lifts the restriction, suspension or ban now.
    Every action needs a reason, takes effect within seconds and is in the
    audit log as `account.<action>` (ADR 0022).
@@ -51,7 +54,12 @@ ADR 0016):
    creator, views in the last 90 days and reports. Search by video ID or
    caption, or filter by status. **Review** plays the video; **Take down**
    removes it with a reason, and **Restore video** puts a removed one back.
-   Both are in the audit log.
+   Both are in the audit log. **Add a strike to the creator** is ticked
+   for Minor safety, Violence or dangerous acts and Hate speech; untick it
+   or tick it for another reason as the case needs. Removing a video from
+   a report gives a strike for those three reasons only. Restoring a video
+   voids the strike it gave (shown as voided in the history), including
+   when an appeal is overturned.
 7. **Appeals** lists creators' appeals of a removed video or an account
    action, with tabs for pending, escalated, upheld, overturned and the
    ones you decided. Open one to see the statement, the original reason,

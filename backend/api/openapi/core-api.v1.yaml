@@ -2068,17 +2068,20 @@ paths:
       summary: Take a video down
       description: >-
         Removes the video from feeds, profiles and search, with a reason.
-        Repeating it changes nothing. Moderator role and step-up MFA
+        Repeating it changes nothing. `strike` gives the creator a strike;
+        when absent, removals for Minor safety, Violence or dangerous acts
+        and Hate speech give one. Three strikes in 90 days suspend the
+        account for 7 days on their own. Moderator role and step-up MFA
         required; recorded in the audit log.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/VideoActionRequest"
+              $ref: "#/components/schemas/VideoRemovalRequest"
             examples:
               remove:
-                value: { reason: Dangerous acts }
+                value: { reason: Violence or dangerous acts, strike: true }
       responses:
         "200":
           description: The video, removed.
@@ -6436,6 +6439,10 @@ components:
         created_at:
           type: string
           format: date-time
+        voided_at:
+          description: For a strike, when a restored video voided it; it no longer counts.
+          type: [string, "null"]
+          format: date-time
 
     AccountActionRequest:
       type: object
@@ -6532,6 +6539,20 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+    VideoRemovalRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 80
+        strike:
+          description: >-
+            Give the creator a strike. Absent = a strike for Minor safety,
+            Violence or dangerous acts and Hate speech only.
+          type: boolean
     AppealStatus:
       type: string
       enum: [pending, escalated, upheld, overturned]

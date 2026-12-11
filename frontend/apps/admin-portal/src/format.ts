@@ -58,6 +58,9 @@ export const POLICY_REASONS = [
   "Something else",
 ] as const;
 
+/** Reasons whose video removals add a strike by default (ADR 0022, OQ-U2). */
+export const STRIKE_REASONS: ReadonlySet<string> = new Set(["Minor safety", "Violence or dangerous acts", "Hate speech"]);
+
 export function standingText(s: Standing | undefined) {
   if (!s) return "Good standing";
   return `${STANDING_LABEL[s.status]}${s.until ? ` until ${when(s.until)}` : ""} · ${s.reason}`;
