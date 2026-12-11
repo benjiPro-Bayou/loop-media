@@ -21,3 +21,13 @@ WHERE user_id = sqlc.arg(user_id) AND read_at IS NULL;
 
 -- name: PurgeNotificationsBefore :execrows
 DELETE FROM notifications.notifications WHERE created_at < sqlc.arg(before);
+
+-- name: ClaimDelivery :execrows
+INSERT INTO notifications.deliveries (event_id, channel) VALUES (sqlc.arg(event_id), sqlc.arg(channel))
+ON CONFLICT DO NOTHING;
+
+-- name: ReleaseDelivery :exec
+DELETE FROM notifications.deliveries WHERE event_id = sqlc.arg(event_id) AND channel = sqlc.arg(channel);
+
+-- name: PurgeDeliveriesBefore :execrows
+DELETE FROM notifications.deliveries WHERE sent_at < sqlc.arg(before);
