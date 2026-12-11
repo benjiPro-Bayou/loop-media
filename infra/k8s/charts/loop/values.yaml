@@ -75,12 +75,13 @@ platform:
   smtpUser: loop-mail
   smtpFrom: "Loop <no-reply@loop.example>"
   smtpCIDR: 10.0.0.25/32
-  # Push notifications (ADR 0031): Firebase Cloud Messaging with the
-  # service-account JSON in Vault (vault.fcmPath). core-api then needs
-  # HTTPS egress to Google (fcm.googleapis.com, oauth2.googleapis.com);
-  # pushEgressCIDR limits it (default: any public address on 443). false
-  # turns push off.
-  push: true
+  # Push notifications (ADR 0031): off by default. Open apps get activity
+  # and messages over Loop's own event stream (/v1/events, ADR 0032), with
+  # no Google account. true turns on Firebase Cloud Messaging for alerts
+  # while the app is closed, with the service-account JSON in Vault
+  # (vault.fcmPath); core-api then needs HTTPS egress to Google
+  # (fcm.googleapis.com, oauth2.googleapis.com), limited by pushEgressCIDR.
+  push: false
   pushEgressCIDR: 0.0.0.0/0
   namespaces: [data, storage, identity, messaging, vault, monitoring, media]
   ingressNamespace: ingress-nginx

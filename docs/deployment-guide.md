@@ -179,7 +179,7 @@ deployment, swap each one; no code changes:
 | Service | Development stand-in | Production |
 | --- | --- | --- |
 | Email (ADR 0030) | Mailpit with STARTTLS and a random login in `secret/loop/smtp` | Put the company relay's password in `vault.smtpPath` (key `password`); set `platform.smtpAddr`, `smtpUser`, `smtpFrom`, `smtpCIDR`; point `secret/loop/alerting` at the same relay |
-| Push (ADR 0031) | `dev-fcm` with a test service account from the dev PKI | Create the Firebase project, download a service-account key, store the JSON in `vault.fcmPath` (key `service_account`); keep `platform.push: true`. The mobile build also needs the project's `google-services.json` |
+| Push (ADR 0031) | `dev-fcm` with a test service account from the dev PKI | Create the Firebase project, download a service-account key, store the JSON in `vault.fcmPath` (key `service_account`); set `platform.push: true`. Optional: without it, open apps still get activity and messages over the event stream (ADR 0032). The mobile build also needs the project's `google-services.json` |
 | LIVE ingest (ADR 0020) | `live-tls` on 127.0.0.1:1936 with a dev PKI certificate | TLS ends at the TCP load balancer on `live.<domain>:443` with the real certificate; set `platform.liveIngestURL` to `rtmps://live.<domain>:443/app` |
 
 Roll core-api after changing Vault values (it reads them at start).

@@ -5,6 +5,7 @@
 {{- range $r := list
   (dict "name" "web-client" "host" .Values.hosts.app "path" "/" "service" "web-client" "port" 80)
   (dict "name" "api" "host" .Values.hosts.api "path" "/v1" "service" "core-api" "port" 8080)
+  (dict "name" "api-events" "host" .Values.hosts.api "path" "/v1/events" "service" "core-api" "port" 8080 "stream" true)
   (dict "name" "admin-portal" "host" .Values.hosts.admin "path" "/" "service" "admin-portal" "port" 80)
   (dict "name" "finance-portal" "host" .Values.hosts.finance "path" "/" "service" "finance-portal" "port" 80)
   (dict "name" "helpdesk-portal" "host" .Values.hosts.helpdesk "path" "/" "service" "helpdesk-portal" "port" 80)
@@ -19,6 +20,12 @@ metadata:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
     nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
     {{- with $root.Values.ingress.annotations }}{{ toYaml . | nindent 4 }}{{ end }}
+    {{- if $r.stream }}
+    # Live event stream (Server-Sent Events, ADR 0032): no buffering, and
+    # longer than the 25 s heartbeat; streams end at token expiry (<= 1 h).
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    {{- end }}
 spec:
   ingressClassName: {{ $root.Values.ingress.className }}
   tls:
@@ -29,7 +36,7 @@ spec:
       http:
         paths:
           - path: {{ $r.path }}
-            pathType: Prefix
+            pathType: {{ if $r.stream }}Exact{{ else }}Prefix{{ end }}
             backend:
               service:
                 name: {{ $r.service }}

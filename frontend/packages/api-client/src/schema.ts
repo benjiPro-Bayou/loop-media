@@ -1267,6 +1267,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live event stream for the open app
+         * @description A Server-Sent Events stream (text/event-stream) that tells the caller's open app about new notifications and direct messages, so it does not have to poll (ADR 0032).
+         *
+         *     Events carry IDs only; the app re-reads the item through the REST API. Event types: `ready` (sent first: re-read the inbox now), `notification` (data `{id, kind}`), `message` (data `{conversation_id, message_id}`). A comment line is sent every 25 seconds to keep the connection open.
+         *
+         *     The stream ends when the access token expires (at most after one hour); the app reconnects with a fresh token. Events sent while no stream is open are not replayed: the `ready` event on the next stream is the signal to re-read. Each user may hold 5 streams at once.
+         */
+        get: operations["streamEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications": {
         parameters: {
             query?: never;
@@ -2384,6 +2408,13 @@ export interface components {
             read: boolean;
             /** Format: date-time */
             created_at: string;
+        };
+        /** @description One event of the live event stream (GET /events). `data` is a JSON object holding IDs only. */
+        LiveEvent: {
+            /** @enum {string} */
+            event: "ready" | "notification" | "message";
+            /** @description ready: {}; notification: {id, kind}; message: {conversation_id, message_id}. */
+            data: string;
         };
         NotificationPage: {
             items: components["schemas"]["Notification"][];
@@ -5919,6 +5950,30 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    streamEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event stream. It stays open until the token expires or the client disconnects. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["LiveEvent"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];

@@ -14,7 +14,12 @@ token=$(curl -sf "$BASE/auth/realms/loop/protocol/openid-connect/token" -d grant
   -d username=creator --data-urlencode "password=$password" | jq -r .access_token)
 [ -n "$token" ] && [ "$token" != null ] || { echo "sign in failed" >&2; exit 1; }
 mkdir -p backups/zap && chmod 777 backups/zap
-cp backend/api/openapi/core-api.v1.yaml backups/zap/openapi.yaml
+# The live event stream (/events, ADR 0032) stays open until the token
+# expires, so every attack request on it would hang until ZAP's timeout;
+# its auth and limits are covered by the integration tests instead.
+awk '/^  \/events:$/ {skip=1; next} skip && /^  \/[a-z]/ {skip=0} !skip' \
+  backend/api/openapi/core-api.v1.yaml > backups/zap/openapi.yaml
+grep -q '^  /events:' backups/zap/openapi.yaml && { echo "could not drop /events from the ZAP spec" >&2; exit 1; }
 cp security/scan/zap-rules.tsv backups/zap/rules.tsv
 docker run --rm --network host -v "$PWD/backups/zap:/zap/wrk:rw" \
   -e ZAP_AUTH_HEADER=Authorization -e ZAP_AUTH_HEADER_VALUE="Bearer $token" \

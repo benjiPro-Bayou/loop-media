@@ -61,6 +61,9 @@ func (v *JWTVerifier) Verify(_ context.Context, raw string) (Principal, error) {
 		UserID: id, Username: c.PreferredUsername, Name: c.Name,
 		Roles: c.RealmAccess.Roles, ACR: c.ACR,
 	}
+	if c.ExpiresAt != nil {
+		p.ExpiresAt = c.ExpiresAt.Time
+	}
 	if c.AuthTime > 0 {
 		p.AuthTime = time.Unix(c.AuthTime, 0)
 	}
