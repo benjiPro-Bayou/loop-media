@@ -2185,10 +2185,10 @@ export interface components {
             published_at?: string;
             playback?: components["schemas"]["Playback"];
             /**
-             * @description Why the media pipeline refused the upload (state rejected). Shown to the creator only.
+             * @description Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes.
              * @enum {string}
              */
-            reject_reason?: "infected" | "unreadable";
+            reject_reason?: "infected" | "unreadable" | "too_long";
         };
         /** @description Where to stream a published video. Present once the media pipeline has transcoded it. */
         Playback: {
@@ -2304,7 +2304,7 @@ export interface components {
              * @description The appeal, for appeal_decided.
              */
             appeal_id: string | null;
-            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected or unreadable); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty. */
+            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable or too_long); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty. */
             status: string;
             read: boolean;
             /** Format: date-time */

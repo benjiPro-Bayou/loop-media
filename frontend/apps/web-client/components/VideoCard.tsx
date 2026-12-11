@@ -38,6 +38,7 @@ export function VideoFrame({ video, children, className }: { video: Video; child
 const REJECT_LABEL: Record<NonNullable<Video["reject_reason"]>, string> = {
   infected: "Not published · failed the safety scan",
   unreadable: "Not published · file could not be read",
+  too_long: "Not published · longer than 10 minutes",
 };
 
 export function CaptionBlock({ video }: { video: Video }) {
