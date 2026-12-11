@@ -6,9 +6,12 @@ Prometheus (in the Compose stack, no host port) scrapes core-api's private
 metrics listener and evaluates the rules in
 `infra/observability/prometheus/alerts.yml`; each rule's `runbook`
 annotation points here. The rules have unit tests
-(`bash infra/observability/test-alerts.sh`, also in CI). Alert routing
-(Alertmanager to a pager or chat) is not set up yet: see open question
-OQ-I1. Until it is, check firing alerts with
+(`bash infra/observability/test-alerts.sh`, also in CI). Firing alerts go
+to Alertmanager, which mails the on-call address (ADR 0029): critical
+alerts repeat every hour, warnings every 4 hours, and a "resolved" mail
+follows. In the Compose stack the mail lands in Mailpit
+(http://localhost:8025); nothing leaves the machine. You can also list
+firing alerts with
 `$DC exec prometheus /bin/promtool query instant http://localhost:9090 ALERTS`.
 
 | Alert | Fires when | Runbook |

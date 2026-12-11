@@ -1,0 +1,27 @@
+{{- /* Production Alertmanager config, rendered by vault-agent (ADR 0029).
+  Secrets live in Vault at secret/loop/alerting: smtp_host (host:port of the
+  company SMTP relay, STARTTLS), smtp_user, smtp_password, from and
+  oncall_email. Critical alerts repeat hourly, warnings every 4 hours. */ -}}
+{{- with secret "secret/data/loop/alerting" -}}
+global:
+  smtp_smarthost: {{ .Data.data.smtp_host }}
+  smtp_from: {{ .Data.data.from }}
+  smtp_auth_username: {{ .Data.data.smtp_user }}
+  smtp_auth_password: {{ .Data.data.smtp_password }}
+  smtp_require_tls: true
+route:
+  receiver: on-call-email
+  group_by: [alertname, severity]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="critical"]
+      receiver: on-call-email
+      repeat_interval: 1h
+receivers:
+  - name: on-call-email
+    email_configs:
+      - to: {{ .Data.data.oncall_email }}
+        send_resolved: true
+{{- end }}

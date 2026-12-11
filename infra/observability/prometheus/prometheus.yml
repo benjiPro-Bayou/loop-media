@@ -1,10 +1,15 @@
 # Prometheus for the development stack. Scrapes core-api's private metrics
 # listener and evaluates the alert rules in alerts.yml. Each alert names the
-# runbook to follow (docs/runbooks). Alertmanager (who gets paged, how) is
-# not set up yet: alerts are visible in Prometheus only.
+# runbook to follow (docs/runbooks). Firing alerts go to Alertmanager,
+# which mails the on-call address (Mailpit in development).
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
 
 rule_files:
   - /etc/prometheus/alerts.yml

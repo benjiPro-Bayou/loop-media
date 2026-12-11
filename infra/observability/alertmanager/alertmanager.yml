@@ -1,0 +1,19 @@
+# Alertmanager for the development stack (OQ-I1 default: alerts go to the
+# on-call email first). Mail goes to Mailpit, a local mail catcher, so
+# nothing leaves the machine; read it at http://localhost:8025. Production
+# uses alertmanager.prod.yml.tmpl with the company SMTP relay.
+global:
+  smtp_smarthost: mailpit:1025
+  smtp_from: alerts@loop.test
+  smtp_require_tls: false
+route:
+  receiver: on-call-email
+  group_by: [alertname, severity]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+receivers:
+  - name: on-call-email
+    email_configs:
+      - to: oncall@loop.test
+        send_resolved: true

@@ -155,7 +155,9 @@ installed from their own charts or operators:
   guide), Redis with persistence, MinIO in distributed mode (or the outcome
   of OQ-F1), Keycloak in production mode with its own database.
 - Prometheus with the rules in `infra/observability/prometheus/alerts.yml`
-  and Alertmanager routing (OQ-I1).
+  and Alertmanager routing (ADR 0029): render
+  `infra/observability/alertmanager/alertmanager.prod.yml.tmpl` with
+  vault-agent from `secret/loop/alerting`.
 - Grafana Tempo in the monitoring namespace for traces (ADR 0028); set
   `platform.otlpEndpoint` (empty turns tracing off) and the sampler.
 - Remove development-only pieces: the `loop-dev-cli` password-grant

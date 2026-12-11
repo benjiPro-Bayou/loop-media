@@ -33,6 +33,7 @@ lists the same decisions by D-number; this table links the two.
 | [0026](0026-roles-and-access.md) | Staff roles and access for administrators | Accepted | |
 | [0027](0027-dead-letters.md) | Dead letters and replay | Accepted | |
 | [0028](0028-tracing.md) | Distributed tracing | Accepted | |
+| [0029](0029-alert-routing.md) | Alert routing to the on-call email | Accepted | |
 
 ## How to add one
 
