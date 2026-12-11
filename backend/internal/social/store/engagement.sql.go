@@ -66,6 +66,22 @@ func (q *Queries) IsBlockedEitherWay(ctx context.Context, arg IsBlockedEitherWay
 	return exists, err
 }
 
+const isFollowing = `-- name: IsFollowing :one
+SELECT EXISTS (SELECT 1 FROM social.follows WHERE follower_id = $1 AND followee_id = $2)
+`
+
+type IsFollowingParams struct {
+	FollowerID uuid.UUID
+	FolloweeID uuid.UUID
+}
+
+func (q *Queries) IsFollowing(ctx context.Context, arg IsFollowingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isFollowing, arg.FollowerID, arg.FolloweeID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const like = `-- name: Like :execrows
 INSERT INTO social.likes (user_id, video_id, creator_id)
 VALUES ($1, $2, $3)

@@ -51,7 +51,7 @@ func messageOut(m messages.Message) Message {
 }
 
 func conversationOut(c messages.Conversation) Conversation {
-	out := Conversation{Id: c.ID, OtherUserId: c.OtherUserID, Unread: c.Unread, UpdatedAt: c.UpdatedAt}
+	out := Conversation{Id: c.ID, OtherUserId: c.OtherUserID, Unread: c.Unread, Request: c.Request, UpdatedAt: c.UpdatedAt}
 	if c.LastMessage != nil {
 		m := messageOut(*c.LastMessage)
 		out.LastMessage = &m
@@ -64,7 +64,7 @@ func (h *Handlers) ListConversations(ctx context.Context, req ListConversationsR
 	if err != nil {
 		return nil, err
 	}
-	page, err := h.S.Messages.List(ctx, after, httpx.PageSize(req.Params.Limit))
+	page, err := h.S.Messages.List(ctx, req.Params.Requests != nil && *req.Params.Requests, after, httpx.PageSize(req.Params.Limit))
 	if err != nil {
 		return nil, err
 	}
@@ -112,4 +112,11 @@ func (h *Handlers) MarkConversationRead(ctx context.Context, req MarkConversatio
 		return nil, err
 	}
 	return MarkConversationRead204Response{}, nil
+}
+
+func (h *Handlers) AcceptConversation(ctx context.Context, req AcceptConversationRequestObject) (AcceptConversationResponseObject, error) {
+	if err := h.S.Messages.Accept(ctx, req.ConversationId); err != nil {
+		return nil, err
+	}
+	return AcceptConversation204Response{}, nil
 }

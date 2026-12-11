@@ -76,6 +76,10 @@ reports and **My reports**, account status and appeals, help and support
 tickets, and the account and security pages (they open Keycloak's account
 console). Sign up from the app is on: it opens Keycloak's registration page.
 
+A message from someone you don't follow goes to **Inbox**, then **Message
+requests**, until you tap **Accept** or reply. Search does not show people
+you blocked or who blocked you, or their videos.
+
 Parts with no server API yet (trends on Discover, sounds, LIVE gifts,
 screen time and family pairing) show the design's sample content in the
 test APK, marked with a **PREVIEW** label; the test APK also fills an empty

@@ -10,6 +10,12 @@ import (
 	"github.com/google/uuid"
 )
 
+type MessagesAcceptance struct {
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+	AcceptedAt     time.Time
+}
+
 type MessagesConversation struct {
 	ID            uuid.UUID
 	UserA         uuid.UUID

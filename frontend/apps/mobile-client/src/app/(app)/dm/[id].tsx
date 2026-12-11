@@ -46,6 +46,8 @@ export default function Dm() {
     setDraft("");
   };
   const canType = real ? !live.error : sample;
+  const [accepting, setAccepting] = useState(false);
+  const request = real && !live.error && live.conversation?.request;
   return (
     <Screen>
       <Header
@@ -132,6 +134,22 @@ export default function Dm() {
           </Empty>
         </View>
       )}
+      {request ? (
+        <View style={styles.request}>
+          <Text style={styles.requestText}>
+            {name} wants to message you. Accept to move this to your inbox; replying accepts too.
+          </Text>
+          <SmallButton
+            label={accepting ? "Accepting…" : "Accept"}
+            tone="accent"
+            onPress={async () => {
+              setAccepting(true);
+              await live.accept();
+              setAccepting(false);
+            }}
+          />
+        </View>
+      ) : null}
       <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         <IconButton icon="photo-camera" label="Camera" tint={color.accent} onPress={() => router.push("/camera")} />
         <View style={styles.inputWrap}>
@@ -176,6 +194,8 @@ const styles = StyleSheet.create({
   play: { alignSelf: "center" },
   cardName: { fontFamily: font.uiBold, fontSize: 12, color: color.text },
   cardCap: { fontFamily: font.ui, fontSize: 11, color: color.muted },
+  request: { gap: 10, padding: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line2, alignItems: "flex-start" },
+  requestText: { fontFamily: font.ui, fontSize: 13, color: color.text2 },
   composer: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line2 },
   inputWrap: { flex: 1, flexDirection: "row", alignItems: "center", backgroundColor: color.surface3, borderRadius: radius.pill, paddingLeft: 14, minHeight: 42 },
   input: { flex: 1, fontFamily: font.ui, color: color.text, fontSize: 14, paddingVertical: 10 },

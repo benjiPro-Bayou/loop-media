@@ -12,6 +12,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const accept = `-- name: Accept :exec
+INSERT INTO messages.acceptances (conversation_id, user_id)
+VALUES ($1, $2)
+ON CONFLICT (conversation_id, user_id) DO NOTHING
+`
+
+type AcceptParams struct {
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+func (q *Queries) Accept(ctx context.Context, arg AcceptParams) error {
+	_, err := q.db.Exec(ctx, accept, arg.ConversationID, arg.UserID)
+	return err
+}
+
 const getConversation = `-- name: GetConversation :one
 SELECT id, user_a, user_b, created_at, last_message_at FROM messages.conversations WHERE id = $1
 `
@@ -60,6 +76,23 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (M
 	return i, err
 }
 
+const isAccepted = `-- name: IsAccepted :one
+SELECT EXISTS (SELECT 1 FROM messages.acceptances
+               WHERE conversation_id = $1 AND user_id = $2)
+`
+
+type IsAcceptedParams struct {
+	ConversationID uuid.UUID
+	UserID         uuid.UUID
+}
+
+func (q *Queries) IsAccepted(ctx context.Context, arg IsAcceptedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isAccepted, arg.ConversationID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listConversations = `-- name: ListConversations :many
 SELECT c.id, c.user_a, c.user_b, c.created_at, c.last_message_at,
        m.id AS last_id, m.sender_id AS last_sender_id, m.body AS last_body, m.created_at AS last_created_at,
@@ -72,14 +105,17 @@ JOIN (
 ) m ON m.conversation_id = c.id
 LEFT JOIN messages.reads r ON r.conversation_id = c.id AND r.user_id = $1::uuid
 WHERE (c.user_a = $1::uuid OR c.user_b = $1::uuid)
-  AND ($2::timestamptz IS NULL
-       OR (c.last_message_at, c.id) < ($2::timestamptz, $3::uuid))
+  -- requests = true lists the conversations the caller has not accepted.
+  AND EXISTS (SELECT 1 FROM messages.acceptances a WHERE a.conversation_id = c.id AND a.user_id = $1::uuid) <> $2::boolean
+  AND ($3::timestamptz IS NULL
+       OR (c.last_message_at, c.id) < ($3::timestamptz, $4::uuid))
 ORDER BY c.last_message_at DESC, c.id DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListConversationsParams struct {
 	UserID   uuid.UUID
+	Requests bool
 	AfterAt  *time.Time
 	AfterID  uuid.NullUUID
 	RowLimit int32
@@ -102,6 +138,7 @@ type ListConversationsRow struct {
 func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsParams) ([]ListConversationsRow, error) {
 	rows, err := q.db.Query(ctx, listConversations,
 		arg.UserID,
+		arg.Requests,
 		arg.AfterAt,
 		arg.AfterID,
 		arg.RowLimit,

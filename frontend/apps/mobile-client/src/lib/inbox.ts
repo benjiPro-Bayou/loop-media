@@ -71,15 +71,19 @@ export function useUnreadCount(): number {
   return n;
 }
 
-/** Conversations with at least one message, most recent first. */
-export function useConversations(): { items: Conversation[]; loading: boolean } {
+/**
+ * Conversations with at least one message, most recent first: the inbox, or
+ * with requests the message requests (people the caller does not follow
+ * who wrote first; OQ-N3, ADR 0013).
+ */
+export function useConversations(requests = false): { items: Conversation[]; loading: boolean } {
   const { api, me } = useApi();
   const [items, setItems] = useState<Conversation[]>([]);
   const [loading, setLoading] = useState(true);
   usePoll(
     async () => {
       try {
-        setItems(unwrap(await api.GET("/conversations", { params: { query: { limit: 50 } } })).items);
+        setItems(unwrap(await api.GET("/conversations", { params: { query: { limit: 50, requests } } })).items);
       } catch {
         // Keep what is on screen.
       } finally {
@@ -103,6 +107,8 @@ export type ThreadState = {
   messages: Message[];
   error: "not_found" | "blocked" | null;
   send: (text: string) => Promise<boolean>;
+  /** Moves a message request to the inbox. */
+  accept: () => Promise<boolean>;
 };
 
 /** One conversation: polls for new messages, sends, and marks read. */
@@ -139,11 +145,15 @@ export function useThread(id: string | undefined): ThreadState {
 
   useEffect(() => {
     if (!valid || !me) return;
-    // The list carries the other member; find this conversation in it.
+    // The lists carry the other member; find this conversation in the
+    // inbox, else in the message requests.
     void (async () => {
       try {
-        const page = unwrap(await api.GET("/conversations", { params: { query: { limit: 100 } } }));
-        setConversation(page.items.find((c) => c.id === id) ?? null);
+        for (const requests of [false, true]) {
+          const page = unwrap(await api.GET("/conversations", { params: { query: { limit: 100, requests } } }));
+          const found = page.items.find((c) => c.id === id);
+          if (found) return setConversation(found);
+        }
       } catch {
         // The header falls back to a generic title.
       }
@@ -165,6 +175,8 @@ export function useThread(id: string | undefined): ThreadState {
       try {
         const m = unwrap(res);
         setMessages((cur) => [...cur, m]);
+        // Replying accepts a request.
+        setConversation((c) => (c ? { ...c, request: false } : c));
         void refresh();
         return true;
       } catch {
@@ -174,5 +186,17 @@ export function useThread(id: string | undefined): ThreadState {
     [api, id, refresh, valid],
   );
 
-  return { conversation, messages, error, send };
+  const accept = useCallback(async () => {
+    if (!valid) return false;
+    const res = await api.PUT("/conversations/{conversation_id}/acceptance", { params: { path: { conversation_id: id! } } });
+    if (res.response.status === 403) {
+      setError("blocked");
+      return false;
+    }
+    if (!res.response.ok) return false;
+    setConversation((c) => (c ? { ...c, request: false } : c));
+    return true;
+  }, [api, id, valid]);
+
+  return { conversation, messages, error, send, accept };
 }
