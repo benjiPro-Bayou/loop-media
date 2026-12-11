@@ -87,6 +87,9 @@ var staffOnly = map[string][]string{
 	"unblockDomain":          {authz.RoleModerator},
 	"searchLogs":             {authz.RoleAdmin},
 	"listLogServices":        {authz.RoleAdmin},
+	"listDeadLetters":        {authz.RoleAdmin},
+	"replayDeadLetter":       {authz.RoleAdmin},
+	"dismissDeadLetter":      {authz.RoleAdmin},
 }
 
 var pathParam = regexp.MustCompile(`\{[a-z_]+\}`)

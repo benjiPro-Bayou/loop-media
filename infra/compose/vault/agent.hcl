@@ -144,12 +144,13 @@ jetstream {
 authorization {
   users = [
     { user: "core-api", password: "{{ with secret "secret/data/loop/nats" }}{{ .Data.data.core_api }}{{ end }}" }
-    # media-worker: consumes video.* and publishes media.* only (ADR 0015).
+    # media-worker: consumes video.* and publishes media.* only (ADR 0015),
+    # plus its own dead letters (ADR 0027).
     {
       user: "media-worker"
       password: "{{ with secret "secret/data/loop/nats-media-worker" }}{{ .Data.data.password }}{{ end }}"
       permissions: {
-        publish: { allow: ["loop.media.>", "$JS.API.INFO", "$JS.API.STREAM.INFO.LOOP", "$JS.API.CONSUMER.CREATE.LOOP.>", "$JS.API.CONSUMER.INFO.LOOP.media-worker", "$JS.API.CONSUMER.MSG.NEXT.LOOP.media-worker", "$JS.ACK.LOOP.media-worker.>"] }
+        publish: { allow: ["loop.media.>", "loop.deadletter.media-worker", "$JS.API.INFO", "$JS.API.STREAM.INFO.LOOP", "$JS.API.CONSUMER.CREATE.LOOP.>", "$JS.API.CONSUMER.INFO.LOOP.media-worker", "$JS.API.CONSUMER.MSG.NEXT.LOOP.media-worker", "$JS.ACK.LOOP.media-worker.>"] }
         subscribe: { allow: ["_INBOX.>"] }
       }
     }
