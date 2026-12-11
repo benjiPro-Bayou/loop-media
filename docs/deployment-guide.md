@@ -156,6 +156,8 @@ installed from their own charts or operators:
   of OQ-F1), Keycloak in production mode with its own database.
 - Prometheus with the rules in `infra/observability/prometheus/alerts.yml`
   and Alertmanager routing (OQ-I1).
+- Grafana Tempo in the monitoring namespace for traces (ADR 0028); set
+  `platform.otlpEndpoint` (empty turns tracing off) and the sampler.
 - Remove development-only pieces: the `loop-dev-cli` password-grant
   client, the dev users, `dev-*.sh`, `seed.sh` and the `dev-seed` image.
 - An admission policy that only runs images signed by this repository's CI.
