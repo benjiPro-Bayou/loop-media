@@ -30,3 +30,11 @@ type NotificationsNotification struct {
 	TicketID  uuid.NullUUID
 	AppealID  uuid.NullUUID
 }
+
+type NotificationsPushDevice struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Token     string
+	Platform  string
+	UpdatedAt time.Time
+}

@@ -75,6 +75,13 @@ platform:
   smtpUser: loop-mail
   smtpFrom: "Loop <no-reply@loop.example>"
   smtpCIDR: 10.0.0.25/32
+  # Push notifications (ADR 0031): Firebase Cloud Messaging with the
+  # service-account JSON in Vault (vault.fcmPath). core-api then needs
+  # HTTPS egress to Google (fcm.googleapis.com, oauth2.googleapis.com);
+  # pushEgressCIDR limits it (default: any public address on 443). false
+  # turns push off.
+  push: true
+  pushEgressCIDR: 0.0.0.0/0
   namespaces: [data, storage, identity, messaging, vault, monitoring, media]
   ingressNamespace: ingress-nginx
   monitoringNamespace: monitoring
@@ -94,6 +101,7 @@ vault:
   livePath: kv/data/loop/core-api/live # keys: webhook_secret, api_token (shared with OvenMediaEngine)
   directoryPath: kv/data/loop/core-api/keycloak-directory # key: client_secret of Keycloak client core-api-directory (ADR 0026)
   smtpPath: kv/data/loop/core-api/smtp # key: password of platform.smtpUser on the relay (ADR 0030)
+  fcmPath: kv/data/loop/core-api/fcm # key: service_account, the JSON key file of the Firebase service account (ADR 0031)
   mediaWorkerRole: loop-media-worker
   mediaWorkerS3Path: kv/data/loop/media-worker/s3     # keys: access_key, secret_key
   mediaWorkerNatsPath: kv/data/loop/media-worker/nats # keys: password, ca_crt

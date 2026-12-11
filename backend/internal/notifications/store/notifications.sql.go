@@ -41,6 +41,29 @@ func (q *Queries) CountUnread(ctx context.Context, userID uuid.UUID) (int64, err
 	return count, err
 }
 
+const deletePushDevice = `-- name: DeletePushDevice :exec
+DELETE FROM notifications.push_devices WHERE id = $1 AND user_id = $2
+`
+
+type DeletePushDeviceParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+func (q *Queries) DeletePushDevice(ctx context.Context, arg DeletePushDeviceParams) error {
+	_, err := q.db.Exec(ctx, deletePushDevice, arg.ID, arg.UserID)
+	return err
+}
+
+const deletePushToken = `-- name: DeletePushToken :exec
+DELETE FROM notifications.push_devices WHERE token = $1
+`
+
+func (q *Queries) DeletePushToken(ctx context.Context, token string) error {
+	_, err := q.db.Exec(ctx, deletePushToken, token)
+	return err
+}
+
 const insertNotification = `-- name: InsertNotification :exec
 INSERT INTO notifications.notifications (id, user_id, kind, actor_id, video_id, comment_id, report_id, ticket_id, appeal_id, status, created_at)
 VALUES ($1, $2, $3, $4, $5,
@@ -133,6 +156,30 @@ func (q *Queries) ListNotifications(ctx context.Context, arg ListNotificationsPa
 	return items, nil
 }
 
+const listPushTokens = `-- name: ListPushTokens :many
+SELECT token FROM notifications.push_devices WHERE user_id = $1 ORDER BY updated_at DESC
+`
+
+func (q *Queries) ListPushTokens(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, listPushTokens, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var token string
+		if err := rows.Scan(&token); err != nil {
+			return nil, err
+		}
+		items = append(items, token)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markAllRead = `-- name: MarkAllRead :execrows
 UPDATE notifications.notifications SET read_at = now()
 WHERE user_id = $1 AND read_at IS NULL
@@ -181,5 +228,60 @@ type ReleaseDeliveryParams struct {
 
 func (q *Queries) ReleaseDelivery(ctx context.Context, arg ReleaseDeliveryParams) error {
 	_, err := q.db.Exec(ctx, releaseDelivery, arg.EventID, arg.Channel)
+	return err
+}
+
+const releasePushToken = `-- name: ReleasePushToken :exec
+DELETE FROM notifications.push_devices WHERE token = $1 AND id <> $2
+`
+
+type ReleasePushTokenParams struct {
+	Token string
+	ID    uuid.UUID
+}
+
+func (q *Queries) ReleasePushToken(ctx context.Context, arg ReleasePushTokenParams) error {
+	_, err := q.db.Exec(ctx, releasePushToken, arg.Token, arg.ID)
+	return err
+}
+
+const trimPushDevices = `-- name: TrimPushDevices :exec
+DELETE FROM notifications.push_devices p
+WHERE p.user_id = $1
+  AND p.id NOT IN (SELECT d.id FROM notifications.push_devices d WHERE d.user_id = $1
+                   ORDER BY d.updated_at DESC, d.id DESC LIMIT $2::int)
+`
+
+type TrimPushDevicesParams struct {
+	Owner uuid.UUID
+	Keep  int32
+}
+
+func (q *Queries) TrimPushDevices(ctx context.Context, arg TrimPushDevicesParams) error {
+	_, err := q.db.Exec(ctx, trimPushDevices, arg.Owner, arg.Keep)
+	return err
+}
+
+const upsertPushDevice = `-- name: UpsertPushDevice :exec
+INSERT INTO notifications.push_devices (id, user_id, token, platform, updated_at)
+VALUES ($1, $2, $3, $4, now())
+ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, token = EXCLUDED.token,
+    platform = EXCLUDED.platform, updated_at = now()
+`
+
+type UpsertPushDeviceParams struct {
+	ID       uuid.UUID
+	UserID   uuid.UUID
+	Token    string
+	Platform string
+}
+
+func (q *Queries) UpsertPushDevice(ctx context.Context, arg UpsertPushDeviceParams) error {
+	_, err := q.db.Exec(ctx, upsertPushDevice,
+		arg.ID,
+		arg.UserID,
+		arg.Token,
+		arg.Platform,
+	)
 	return err
 }

@@ -138,6 +138,20 @@ template {
   perms       = "0444"
 }
 
+# Push (ADR 0031): the test service account for the dev-fcm stand-in. The
+# token_uri points at dev-fcm, so no request reaches Google.
+template {
+  destination = "/secrets/core-api/fcm-credentials.json"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/fcm-dev\" }}{\"type\":\"service_account\",\"project_id\":\"loop-dev\",\"client_email\":\"loop-push@loop-dev.iam.example.test\",\"token_uri\":\"http://dev-fcm:4004/token\",\"private_key\":{{ .Data.data.data.private_key | toJSON }}}{{ end }}"
+}
+
+template {
+  destination = "/secrets/dev-fcm/cert.pem"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/fcm-dev\" }}{{ .Data.data.data.certificate }}{{ end }}"
+}
+
 template {
   destination = "/secrets/redis/users.acl"
   perms       = "0444"

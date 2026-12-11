@@ -50,6 +50,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/mail"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/push"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/telemetry"
@@ -254,6 +255,9 @@ func run() error {
 		directory = identity.NewKeycloak(identity.KeycloakConfig{URL: cfg.DirectoryURL, Realm: cfg.DirectoryRealm, ClientID: cfg.DirectoryClientID, ClientSecret: secret})
 	}
 	if err := startEmailNotices(ctx, cfg, pool, js, directory); err != nil {
+		return err
+	}
+	if err := startPushNotices(ctx, cfg, pool, js); err != nil {
 		return err
 	}
 	handler, err := api.NewRouter(api.RouterDeps{
@@ -584,4 +588,23 @@ func (a directoryAddresses) Email(ctx context.Context, id uuid.UUID) (string, er
 		return "", notifications.ErrNoAddress
 	}
 	return u.Email, nil
+}
+
+// startPushNotices runs the "push-notices" consumer when FCM credentials
+// are configured (ADR 0031).
+func startPushNotices(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Pool, js jetstream.JetStream) error {
+	if cfg.FCMCredentialsFile == "" {
+		return nil
+	}
+	sender, err := push.New(push.Config{CredentialsFile: cfg.FCMCredentialsFile, BaseURL: cfg.FCMURL})
+	if err != nil {
+		return err
+	}
+	pusher := notifications.NewPusher(pool, sender)
+	go func() {
+		if err := events.ConsumeWith(ctx, js, "push-notices", notifications.PushSubjects, pusher.Handle, events.Options{NewOnly: true}); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("push notices consumer stopped", "err", err)
+		}
+	}()
+	return nil
 }

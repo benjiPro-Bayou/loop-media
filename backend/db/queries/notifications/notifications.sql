@@ -31,3 +31,27 @@ DELETE FROM notifications.deliveries WHERE event_id = sqlc.arg(event_id) AND cha
 
 -- name: PurgeDeliveriesBefore :execrows
 DELETE FROM notifications.deliveries WHERE sent_at < sqlc.arg(before);
+
+-- name: ReleasePushToken :exec
+DELETE FROM notifications.push_devices WHERE token = sqlc.arg(token) AND id <> sqlc.arg(id);
+
+-- name: UpsertPushDevice :exec
+INSERT INTO notifications.push_devices (id, user_id, token, platform, updated_at)
+VALUES (sqlc.arg(id), sqlc.arg(user_id), sqlc.arg(token), sqlc.arg(platform), now())
+ON CONFLICT (id) DO UPDATE SET user_id = EXCLUDED.user_id, token = EXCLUDED.token,
+    platform = EXCLUDED.platform, updated_at = now();
+
+-- name: TrimPushDevices :exec
+DELETE FROM notifications.push_devices p
+WHERE p.user_id = sqlc.arg(owner)
+  AND p.id NOT IN (SELECT d.id FROM notifications.push_devices d WHERE d.user_id = sqlc.arg(owner)
+                   ORDER BY d.updated_at DESC, d.id DESC LIMIT sqlc.arg(keep)::int);
+
+-- name: DeletePushDevice :exec
+DELETE FROM notifications.push_devices WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id);
+
+-- name: ListPushTokens :many
+SELECT token FROM notifications.push_devices WHERE user_id = sqlc.arg(user_id) ORDER BY updated_at DESC;
+
+-- name: DeletePushToken :exec
+DELETE FROM notifications.push_devices WHERE token = sqlc.arg(token);

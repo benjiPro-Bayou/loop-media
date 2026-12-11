@@ -35,6 +35,7 @@ lists the same decisions by D-number; this table links the two.
 | [0028](0028-tracing.md) | Distributed tracing | Accepted | |
 | [0029](0029-alert-routing.md) | Alert routing to the on-call email | Accepted | |
 | [0030](0030-email-notices.md) | Email notices through an SMTP relay | Accepted | |
+| [0031](0031-push-notifications.md) | Push notifications through Firebase Cloud Messaging | Accepted | |
 
 ## How to add one
 
