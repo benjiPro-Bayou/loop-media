@@ -14,7 +14,7 @@ import { color, font, radius } from "../../lib/theme";
 import { compact } from "../../lib/videos";
 
 // Screen G1 Go LIVE. Phase 1 (ADR 0020): the phone sets the stream up and
-// shows the RTMP server and one-time stream key for an encoder such as OBS;
+// shows the RTMPS server and one-time stream key for an encoder such as OBS;
 // publishing straight from the phone camera needs a native encoder module
 // and comes later. The stream goes LIVE when the encoder connects, and this
 // screen then shows viewers and End LIVE. Going LIVE needs a date of birth
@@ -92,7 +92,7 @@ export default function GoLive() {
         {blocked ? <Notice title="You can’t go LIVE yet" detail={blocked.map((r) => ELIGIBILITY_TEXT[r]).join(" ")} /> : null}
         {error ? <Notice title="Couldn’t start LIVE" detail={error} /> : null}
         <Button label="Go LIVE" icon="sensors" busy={busy} disabled={!title.trim() || !!blocked} onPress={() => void start()} style={{ backgroundColor: color.live }} />
-        <Text style={styles.hint}>You’ll get a server address and stream key for OBS or another RTMP encoder.</Text>
+        <Text style={styles.hint}>You’ll get a server address and stream key for OBS or another RTMPS encoder.</Text>
         <View style={[styles.modes, { paddingBottom: Math.max(insets.bottom, 6) }]}>
           <Pressable onPress={() => router.replace("/post")} accessibilityRole="button" accessibilityLabel="Post" hitSlop={8}>
             <Text style={styles.mode}>POST</Text>
@@ -157,7 +157,7 @@ function OnAir({ setup, onDone }: { setup: LiveSetup; onDone: () => void }) {
         {stream.status === "created" ? (
           <>
             <Text style={styles.onairText} accessibilityLiveRegion="polite">
-              Waiting for your encoder… Enter these in OBS (Settings, Stream, Custom) or any RTMP encoder, then start streaming.
+              Waiting for your encoder… Enter these in OBS (Settings, Stream, Custom) or any RTMPS encoder, then start streaming.
             </Text>
             <Field label="Server" value={setup.ingest_url} onCopy={() => void copy("Server", setup.ingest_url)} />
             <Field label="Stream key" value={setup.stream_key} secret onCopy={() => void copy("Stream key", setup.stream_key)} />

@@ -12,7 +12,7 @@ Compose, what every setting means, and what is missing for Kubernetes.
 - 4 CPU, 10 GB RAM, 15 GB disk. OpenSearch wants 1 GB and ClamAV about 1.5 GB; media-worker uses up to 6 GB of memory-backed scratch space while transcoding a large upload.
 - Outbound access to Docker Hub, gcr.io and the Go module proxy for the
   first build (MinIO, mc and oauth2-proxy are compiled from pinned source).
-- Ports 1935, 3000 to 3004, 8080 and 9000 free on 127.0.0.1.
+- Ports 1936, 3000 to 3004, 8080 and 9000 free on 127.0.0.1.
 
 ### Start
 
@@ -104,7 +104,7 @@ Vault agent renders.
 | `LOOP_RATE_LIMIT`, `LOOP_RATE_WINDOW` | | `300`, `1m` | Requests per user per window |
 | `LOOP_CORS_ORIGINS` | | | Comma-separated allowed origins |
 | `LOOP_STEPUP_ACR`, `LOOP_STEPUP_MAX_AGE` | | `mfa`, `5m` | MFA level and age required for payouts |
-| `LOOP_LIVE_INGEST_URL` | | | RTMP server shown to creators (e.g. `rtmp://host:1935/app`); empty turns LIVE off |
+| `LOOP_LIVE_INGEST_URL` | | | RTMPS server shown to creators (e.g. `rtmps://live.example:443/app`; TLS ends at the TCP load balancer, which forwards to OME :1935); empty turns LIVE off |
 | `LOOP_LIVE_PLAYBACK_URL` | | | Base URL of LL-HLS playback (`<url>/app/<stream id>/llhls.m3u8`) |
 | `LOOP_LIVE_WEBHOOK_SECRET_FILE` | with LIVE | | Key OvenMediaEngine signs admission webhooks with (also in its config) |
 | `LOOP_LIVE_API_URL`, `LOOP_LIVE_API_TOKEN_FILE` | | | OvenMediaEngine REST API and token, to drop stopped streams |

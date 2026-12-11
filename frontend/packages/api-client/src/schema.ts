@@ -2999,7 +2999,7 @@ export interface components {
         };
         LiveStreamSetup: {
             stream: components["schemas"]["LiveStream"];
-            /** @description RTMP server URL for the encoder. */
+            /** @description RTMPS server URL for the encoder (TLS ends at the load balancer). */
             ingest_url: string;
             /** @description Secret; shown once. Anyone with it can broadcast as you. */
             stream_key: string;

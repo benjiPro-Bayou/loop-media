@@ -105,6 +105,14 @@ template {
   contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=redis\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/redis/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/redis/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/redis/ca.crt\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/core-api/redis-ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
 }
 
+# Development RTMPS endpoint (ADR 0020): TLS in front of OvenMediaEngine's
+# RTMP port. Production ends TLS at the TCP load balancer instead.
+template {
+  destination = "/secrets/.pki/live-tls.issued"
+  perms       = "0400"
+  contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=localhost\" \"alt_names=live-tls\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/live-tls/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/live-tls/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/live-tls/ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
+}
+
 template {
   destination = "/secrets/redis/users.acl"
   perms       = "0444"
