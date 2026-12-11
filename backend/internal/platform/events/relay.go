@@ -77,7 +77,7 @@ func (r *Relay) Once(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	rows, err := tx.Query(ctx, `SELECT id, subject, payload FROM platform.outbox
+	rows, err := tx.Query(ctx, `SELECT id, subject, payload, trace_context FROM platform.outbox
 		WHERE sent_at IS NULL ORDER BY created_at, id LIMIT $1 FOR UPDATE SKIP LOCKED`, batch)
 	if err != nil {
 		return 0, err
@@ -86,11 +86,12 @@ func (r *Relay) Once(ctx context.Context) (int, error) {
 		id      uuid.UUID
 		subject string
 		payload []byte
+		trace   string
 	}
 	var todo []row
 	for rows.Next() {
 		var x row
-		if err := rows.Scan(&x.id, &x.subject, &x.payload); err != nil {
+		if err := rows.Scan(&x.id, &x.subject, &x.payload, &x.trace); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -108,6 +109,9 @@ func (r *Relay) Once(ctx context.Context) (int, error) {
 	for _, x := range todo {
 		msg := &nats.Msg{Subject: SubjectPrefix + x.subject, Data: x.payload, Header: nats.Header{}}
 		msg.Header.Set(jetstream.MsgIDHeader, x.id.String())
+		if x.trace != "" {
+			msg.Header.Set(TraceHeader, x.trace)
+		}
 		if _, err := r.JS.PublishMsg(ctx, msg); err != nil {
 			pubErr = err
 			break // keep order: stop at the first failure
@@ -201,7 +205,9 @@ func ConsumeWith(ctx context.Context, js jetstream.JetStream, durable string, su
 				}
 			}
 		}()
-		err := h(ctx, id, subject, m.Data())
+		hctx, span := consumeSpan(ctx, m.Headers(), durable, subject)
+		err := h(hctx, id, subject, m.Data())
+		endSpan(span, err)
 		close(done)
 		if err == nil {
 			_ = m.Ack()

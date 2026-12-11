@@ -64,6 +64,11 @@ spec:
             - { name: LOOP_MEDIA_BUCKET, value: {{ .Values.platform.mediaBucket | quote }} }
             - { name: LOOP_CLAMD_ADDR, value: {{ .Values.platform.clamdAddr | quote }} }
             - { name: LOOP_JOB_TIMEOUT, value: {{ .Values.mediaWorker.jobTimeout | quote }} }
+            {{- with .Values.platform.otlpEndpoint }}
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ . | quote }} }
+            - { name: OTEL_TRACES_SAMPLER, value: {{ $.Values.platform.tracesSampler | quote }} }
+            - { name: OTEL_TRACES_SAMPLER_ARG, value: {{ $.Values.platform.tracesSamplerArg | quote }} }
+            {{- end }}
           volumeMounts:
             - { name: work, mountPath: /work }
           livenessProbe:

@@ -88,7 +88,7 @@ func Write(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, error) {
 		return uuid.Nil, err
 	}
 	_, err = tx.Exec(ctx,
-		`INSERT INTO platform.outbox (id, subject, payload, created_at) VALUES ($1, $2, $3, $4)`,
-		id, e.Subject, body, time.Now().UTC())
+		`INSERT INTO platform.outbox (id, subject, payload, created_at, trace_context) VALUES ($1, $2, $3, $4, $5)`,
+		id, e.Subject, body, time.Now().UTC(), traceparent(ctx))
 	return id, err
 }

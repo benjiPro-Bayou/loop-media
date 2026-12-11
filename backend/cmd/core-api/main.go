@@ -58,7 +58,7 @@ import (
 )
 
 func main() {
-	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+	slog.SetDefault(slog.New(telemetry.TraceLogHandler{Handler: slog.NewJSONHandler(os.Stdout, nil)}))
 	// "core-api healthcheck" is the container health probe: the image has
 	// no shell or curl.
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
@@ -89,6 +89,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	stopTracing, err := telemetry.SetupTracing(ctx, "core-api")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = stopTracing(sctx)
+	}()
 	dsn, err := secrets.ReadFile(cfg.DBDSNFile)
 	if err != nil {
 		return err
@@ -273,7 +282,7 @@ func run() error {
 		Docs:        apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: cfg.StepUpACR},
 		CORS:        httpx.NewCORS(cfg.CORSOrigins),
 		Ready:       pool.Ping,
-		Observe:     metrics.Middleware,
+		Observe:     func(h http.Handler) http.Handler { return telemetry.TraceMiddleware(metrics.Middleware(h)) },
 	})
 	if err != nil {
 		return err

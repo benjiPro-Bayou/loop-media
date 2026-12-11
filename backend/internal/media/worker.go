@@ -50,6 +50,7 @@ func JetStreamPublisher(js jetstream.JetStream) Publisher {
 		}
 		msg := &nats.Msg{Subject: events.SubjectPrefix + subject, Data: body, Header: nats.Header{}}
 		msg.Header.Set(jetstream.MsgIDHeader, id.String())
+		events.InjectTrace(ctx, msg.Header)
 		_, err = js.PublishMsg(ctx, msg)
 		return err
 	}

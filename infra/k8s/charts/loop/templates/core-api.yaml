@@ -110,6 +110,11 @@ spec:
             - { name: LOOP_SEARCH_USER, value: {{ .Values.platform.searchUser | quote }} }
             - { name: LOOP_SEARCH_PASSWORD_FILE, value: /vault/secrets/search-password }
             - { name: LOOP_SEARCH_CA_FILE, value: /vault/secrets/search-ca.crt }
+            {{- with .Values.platform.otlpEndpoint }}
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ . | quote }} }
+            - { name: OTEL_TRACES_SAMPLER, value: {{ $.Values.platform.tracesSampler | quote }} }
+            - { name: OTEL_TRACES_SAMPLER_ARG, value: {{ $.Values.platform.tracesSamplerArg | quote }} }
+            {{- end }}
             {{- with .Values.platform.lokiURL }}
             - { name: LOOP_LOKI_URL, value: {{ . | quote }} }
             {{- end }}

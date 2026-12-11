@@ -57,6 +57,12 @@ platform:
   # label). Leave empty to turn the screen off.
   lokiURL: http://loki-gateway.monitoring.svc
   lokiTenant: ""
+  # Tracing (ADR 0028): OTLP over HTTP to Tempo in the monitoring
+  # namespace. Leave empty to turn tracing off. tracesSampler follows
+  # OTEL_TRACES_SAMPLER (parentbased_traceidratio samples tracesSamplerArg).
+  otlpEndpoint: http://tempo-distributor.monitoring.svc:4318
+  tracesSampler: parentbased_traceidratio
+  tracesSamplerArg: "0.1"
   # Admin Roles screen (ADR 0026): core-api changes staff realm roles
   # through Keycloak's admin API (keycloakInternalURL) with the
   # core-api-directory service account. false turns the screen off.

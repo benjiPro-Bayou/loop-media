@@ -32,6 +32,7 @@ lists the same decisions by D-number; this table links the two.
 | [0025](0025-logs.md) | Log search for administrators | Accepted | |
 | [0026](0026-roles-and-access.md) | Staff roles and access for administrators | Accepted | |
 | [0027](0027-dead-letters.md) | Dead letters and replay | Accepted | |
+| [0028](0028-tracing.md) | Distributed tracing | Accepted | |
 
 ## How to add one
 
