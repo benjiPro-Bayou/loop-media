@@ -1,0 +1,24 @@
+# Tempo for the development stack (ADR 0028): one process, OTLP over HTTP
+# from core-api and media-worker on the private network, traces kept on a
+# local volume for 72 hours. Query: GET http://tempo:3200/api/v2/traces/<trace id>.
+server:
+  http_listen_port: 3200
+  log_level: warn
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+backend_worker:
+  compaction:
+    block_retention: 72h
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/traces
+    wal:
+      path: /var/tempo/wal
+usage_report:
+  reporting_enabled: false

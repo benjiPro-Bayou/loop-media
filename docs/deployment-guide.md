@@ -158,6 +158,8 @@ installed from their own charts or operators:
   and Alertmanager routing (ADR 0029): render
   `infra/observability/alertmanager/alertmanager.prod.yml.tmpl` with
   vault-agent from `secret/loop/alerting`.
+- Grafana Tempo in the monitoring namespace for traces (ADR 0028); set
+  `platform.otlpEndpoint` (empty turns tracing off) and the sampler.
 - Remove development-only pieces: the `loop-dev-cli` password-grant
   client, the dev users, `dev-*.sh`, `seed.sh` and the `dev-seed` image.
 - An admission policy that only runs images signed by this repository's CI.
