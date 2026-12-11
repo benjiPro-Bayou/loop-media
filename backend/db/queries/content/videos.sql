@@ -51,8 +51,9 @@ SELECT * FROM content.videos WHERE state = 'published' AND id > sqlc.arg(after) 
 -- name: MarkTranscoded :one
 -- The media pipeline finished. Only an uploaded video moves on, so a
 -- redelivered result (or one for a removed video) changes nothing.
+-- new_state is published, or in_review for the new-account hold.
 UPDATE content.videos
-SET state = 'published', published_at = sqlc.arg(published_at), media_prefix = sqlc.arg(media_prefix),
+SET state = sqlc.arg(new_state), published_at = sqlc.arg(published_at), media_prefix = sqlc.arg(media_prefix),
     duration_ms = sqlc.arg(duration_ms), width = sqlc.arg(width), height = sqlc.arg(height)
 WHERE id = sqlc.arg(id) AND state = 'uploaded'
 RETURNING *;
@@ -83,3 +84,14 @@ RETURNING *;
 -- name: CountByCreator :one
 SELECT count(*) AS total, count(*) FILTER (WHERE state = 'published') AS published
 FROM content.videos WHERE creator_id = sqlc.arg(creator_id);
+
+-- name: CountTranscodedByCreator :one
+-- Videos of a creator that passed the media pipeline, other than this one.
+SELECT count(*) FROM content.videos
+WHERE creator_id = sqlc.arg(creator_id) AND media_prefix IS NOT NULL AND id <> sqlc.arg(id);
+
+-- name: ReleaseVideo :one
+-- A moderator cleared a held video (new-account hold).
+UPDATE content.videos SET state = 'published', published_at = now()
+WHERE id = sqlc.arg(id) AND state = 'in_review'
+RETURNING *;

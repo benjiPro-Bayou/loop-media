@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/MicahParks/keyfunc/v3"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
@@ -217,9 +218,9 @@ func run() error {
 			slog.Error("analytics consumer stopped", "err", err)
 		}
 	}()
-	go purgeAnalytics(ctx, stats, filter)
+	go purgeExpired(ctx, pool, stats, filter)
 	go func() {
-		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool)); err != nil && !errors.Is(err, events.ErrStopped) {
+		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, newAccountHold(pool, cfg.NewAccountHold))); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
 		}
 	}()
@@ -316,8 +317,19 @@ func run() error {
 	return srv.Shutdown(shutdown)
 }
 
-// purgeAnalytics deletes raw views past their retention once an hour.
-func purgeAnalytics(ctx context.Context, stats analytics.Service, filter *rules.Engine) {
+// newAccountHold is the new-account hold (ADR 0015); maxAge 0 turns it off.
+func newAccountHold(pool *pgxpool.Pool, maxAge time.Duration) *content.Hold {
+	if maxAge <= 0 {
+		return nil
+	}
+	return &content.Hold{MaxAge: maxAge, First: content.DefaultHoldFirst, AccountCreated: func(ctx context.Context, id uuid.UUID) (time.Time, error) {
+		return users.CreatedAt(ctx, pool, id)
+	}}
+}
+
+// purgeExpired deletes data past its retention once an hour: raw views,
+// rule hits and notifications.
+func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Service, filter *rules.Engine) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -330,6 +342,11 @@ func purgeAnalytics(ctx context.Context, stats analytics.Service, filter *rules.
 			slog.Error("rule hits purge failed", "err", err)
 		} else if n > 0 {
 			slog.Info("rule hits purged", "rows", n)
+		}
+		if n, err := notifications.Purge(ctx, pool, time.Now()); err != nil {
+			slog.Error("notifications purge failed", "err", err)
+		} else if n > 0 {
+			slog.Info("notifications purged", "rows", n)
 		}
 		select {
 		case <-ctx.Done():

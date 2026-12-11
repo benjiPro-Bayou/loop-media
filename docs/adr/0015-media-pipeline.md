@@ -78,7 +78,14 @@ video.transcoded, core-api applies the moderation gate and publishes.
 
 - OQ-M1: Which automated checks (if any) must pass before publishing:
   nudity or violence classifiers, caption keyword lists, new-account
-  holds? Default: none; publish on a clean scan.
+  holds? Applied default (2026-12-11, open decisions doc): a clean scan
+  plus the caption rules, and a new-account hold. The first 3 videos of
+  an account under 24 hours old (`LOOP_NEW_ACCOUNT_HOLD`, 0s turns it
+  off; dev compose uses 0s) become `in_review` instead of `published`,
+  with a system report "New account review" in the moderation queue.
+  Only the creator and moderators can see them (with playback). Closing
+  that report with no violation publishes the video (`video.published`);
+  action taken removes it. Classifiers remain open.
 - OQ-M2: Limits on duration and resolution, and whether a 1080p rung is
   wanted. Applied default (2026-12-11, open decisions doc): videos up to
   10 minutes (longer ones are rejected as `too_long`), and a 1080p rung
@@ -88,4 +95,10 @@ video.transcoded, core-api applies the moderation gate and publishes.
   acceptable for on-prem distribution, or choose an LGPL build with a
   hardware or licensed encoder.
 - OQ-M4: Retention for `originals` and `restricted` (infected files), and
-  who may read `restricted`.
+  who may read `restricted`. Applied default (2026-12-11): `quarantine`
+  and `restricted` objects expire after 30 days (bucket lifecycle,
+  `infra/compose/minio/expire-30d.json`, applied by minio-init; set the
+  same rule on the production object store). Originals and HLS stay while
+  the video exists; videos are never hard-deleted yet, so the "plus 30
+  days" rule waits for account deletion. Only media-worker can write
+  `restricted` and nobody but the storage admin can read it.

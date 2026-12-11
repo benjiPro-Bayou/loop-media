@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/content/store"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 )
@@ -24,11 +25,31 @@ var MediaSubjects = []string{events.SubjectMediaTranscoded, events.SubjectMediaR
 // a result is refused.
 var mediaPrefix = regexp.MustCompile(`^videos/[0-9a-f-]{36}/[0-9a-f]{32}$`)
 
+// Hold is the new-account hold (ADR 0015, OQ-M1 default): the first
+// First videos of an account younger than MaxAge wait in in_review, with a
+// system report in the moderation queue, until a moderator releases them.
+type Hold struct {
+	MaxAge time.Duration
+	First  int64
+	// AccountCreated returns when the creator's account was made; an
+	// error of pgx.ErrNoRows counts as a brand-new account.
+	AccountCreated func(ctx context.Context, creator uuid.UUID) (time.Time, error)
+}
+
+// Hold defaults: the first 3 videos of accounts under 24 hours old.
+const (
+	DefaultHoldAge   = 24 * time.Hour
+	DefaultHoldFirst = 3
+	// HoldReason is the report reason moderators see in the queue.
+	HoldReason = "New account review"
+)
+
 // MediaHandler applies media-worker results (ADR 0015): a transcoded video
-// passes the moderation gate and is published; a rejected one is marked
-// rejected and its creator is told. Both are idempotent: only a video
-// still in state uploaded changes.
-func MediaHandler(pool *pgxpool.Pool) events.Handler {
+// passes the moderation gate and is published (or held for review, see
+// Hold; nil means no hold); a rejected one is marked rejected and its
+// creator is told. Both are idempotent: only a video still in state
+// uploaded changes.
+func MediaHandler(pool *pgxpool.Pool, hold *Hold) events.Handler {
 	return func(ctx context.Context, _ uuid.UUID, subject string, body []byte) error {
 		switch subject {
 		case events.SubjectMediaTranscoded:
@@ -36,7 +57,7 @@ func MediaHandler(pool *pgxpool.Pool) events.Handler {
 			if err := json.Unmarshal(body, &r); err != nil {
 				return nil // malformed: skip
 			}
-			return applyTranscoded(ctx, pool, r)
+			return applyTranscoded(ctx, pool, hold, r)
 		case events.SubjectMediaRejected:
 			var r events.MediaRejected
 			if err := json.Unmarshal(body, &r); err != nil {
@@ -48,7 +69,7 @@ func MediaHandler(pool *pgxpool.Pool) events.Handler {
 	}
 }
 
-func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, r events.MediaTranscoded) error {
+func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, r events.MediaTranscoded) error {
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		cur, err := q.GetVideoForUpdate(ctx, r.VideoID)
@@ -63,12 +84,20 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, r events.MediaTran
 			r.Prefix != "videos/"+cur.ID.String()+"/"+cur.MediaToken {
 			return nil
 		}
-		// Moderation gate: no automated policy check is defined yet
-		// (ADR 0015, OQ-M1), so a clean, readable video is published.
-		// User reports and moderator removal still apply afterwards.
+		// Moderation gate: the virus scan and caption rules have run; a
+		// new account's first videos wait for a moderator (Hold). User
+		// reports and moderator removal still apply afterwards.
+		held, err := hold.applies(ctx, q, cur)
+		if err != nil {
+			return err
+		}
+		state, publishedAt := store.ContentVideoStatePublished, ptr(time.Now().UTC())
+		if held {
+			state, publishedAt = store.ContentVideoStateInReview, nil
+		}
 		prefix := r.Prefix
 		v, err := q.MarkTranscoded(ctx, store.MarkTranscodedParams{
-			ID: r.VideoID, PublishedAt: ptr(time.Now().UTC()), MediaPrefix: &prefix,
+			NewState: state, ID: r.VideoID, PublishedAt: publishedAt, MediaPrefix: &prefix,
 			DurationMs: pgtype.Int4{Int32: max(r.DurationMS, 0), Valid: true},
 			Width:      pgtype.Int4{Int32: r.Width, Valid: r.Width > 0},
 			Height:     pgtype.Int4{Int32: r.Height, Valid: r.Height > 0},
@@ -79,9 +108,35 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, r events.MediaTran
 		if err != nil {
 			return err
 		}
+		if held {
+			_, err = rules.FileReview(ctx, tx, rules.Target{Type: "video", ID: v.ID}, HoldReason, "First videos",
+				"Held before publishing: one of the first videos of an account under a day old.")
+			return err
+		}
 		_, err = events.Write(ctx, tx, publishedEvent(v))
 		return err
 	})
+}
+
+// applies says whether the hold covers this video.
+func (h *Hold) applies(ctx context.Context, q *store.Queries, v store.ContentVideo) (bool, error) {
+	if h == nil || h.AccountCreated == nil || h.MaxAge <= 0 || h.First <= 0 {
+		return false, nil
+	}
+	created, err := h.AccountCreated(ctx, v.CreatorID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		// No profile yet: treat as brand new.
+	case err != nil:
+		return false, err
+	case time.Since(created) >= h.MaxAge:
+		return false, nil
+	}
+	n, err := q.CountTranscodedByCreator(ctx, store.CountTranscodedByCreatorParams{CreatorID: v.CreatorID, ID: v.ID})
+	if err != nil {
+		return false, err
+	}
+	return n < h.First, nil
 }
 
 func applyRejected(ctx context.Context, pool *pgxpool.Pool, r events.MediaRejected) error {

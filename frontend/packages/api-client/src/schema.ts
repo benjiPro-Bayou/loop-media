@@ -2213,8 +2213,11 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
-        /** @enum {string} */
-        VideoState: "awaiting_upload" | "uploaded" | "processing" | "published" | "rejected" | "removed";
+        /**
+         * @description in_review is the new-account hold: one of the first 3 videos of an account under 24 hours old waits for a moderator, visible only to its creator and moderators.
+         * @enum {string}
+         */
+        VideoState: "awaiting_upload" | "uploaded" | "processing" | "in_review" | "published" | "rejected" | "removed";
         Video: {
             /** Format: uuid */
             id: string;

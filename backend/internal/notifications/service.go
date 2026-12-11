@@ -182,3 +182,13 @@ func clip(s string) string {
 	}
 	return s
 }
+
+// Retention is how long notifications are kept (ADR 0013, OQ-N2 default).
+const Retention = 90 * 24 * time.Hour
+
+// Purge deletes notifications older than Retention and returns how many.
+// It is for the hourly retention job, never for a request handler.
+func Purge(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int64, error) {
+	before := now.Add(-Retention)
+	return store.New(pool).PurgeNotificationsBefore(ctx, before)
+}
