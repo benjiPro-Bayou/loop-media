@@ -55,7 +55,10 @@ handles fuzzy matching and later ranking better.
 ## Open questions
 
 - OQ-S1: Should blocked users be hidden from each other's search results?
-  Default here: no (blocking stops follows and messages; the profile is
-  still reachable as today).
+  Default applied (2026-12-11): yes. People search leaves out anyone the
+  caller blocked or who blocked the caller, and video search leaves out
+  their videos (checked per result through social.Blocked, so a page can
+  hold fewer items than the limit). The profile is still reachable by
+  link.
 - OQ-S2: Is a production OpenSearch cluster (3 nodes) in the on-prem
   budget, or should search share nodes with logs?

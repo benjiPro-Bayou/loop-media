@@ -32,6 +32,14 @@ commented) and direct messages.
   existence is not revealed). Blocking either way stops new conversations
   and new messages. Messages are 1 to 1000 characters. `message.sent`
   carries IDs, never the text.
+- **Message requests** (OQ-N3 default, 2026-12-11; migration messages
+  00002). `messages.acceptances` records which member has accepted a
+  conversation. Opening it, sending in it, or `PUT
+  /conversations/{id}/acceptance` accepts it; a message from someone the
+  recipient follows accepts it for the recipient. `GET /conversations`
+  lists accepted conversations; `?requests=true` lists the rest, and each
+  conversation carries `request`. Reading a request does not accept it.
+  Conversations from before this change were accepted for both members.
 - **NATS over TLS** in the development stack too, with a certificate from
   Vault's internal CA, like Redis. core-api reads its NATS password and
   the CA from files.
@@ -52,4 +60,6 @@ commented) and direct messages.
   hourly retention job (`notifications.Purge`); direct messages are kept
   until the account is deleted.
 - OQ-N3: Can users message anyone, or only people who follow them back
-  (message requests)? Default here: anyone not blocked.
+  (message requests)? Default applied: anyone not blocked can write, and a
+  message from someone you don't follow lands in Requests until you accept
+  or reply (see Decision).
