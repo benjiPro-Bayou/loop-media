@@ -1,6 +1,8 @@
 // Package messages holds one-to-one direct messages. Only the two members
 // of a conversation can see it; users who blocked each other cannot start
-// one or send in one.
+// one or send in one. A conversation someone else started stays in the
+// recipient's Requests until they accept it, reply, or follow the sender
+// (message requests, OQ-N3 default).
 package messages
 
 import (
@@ -42,7 +44,9 @@ type Conversation struct {
 	OtherUserID uuid.UUID
 	LastMessage *Message
 	Unread      bool
-	UpdatedAt   time.Time
+	// Request is true while the caller has not accepted the conversation.
+	Request   bool
+	UpdatedAt time.Time
 }
 
 // Service is the messages module's public interface.
@@ -50,8 +54,10 @@ type Service interface {
 	// Open returns the caller's conversation with a user, creating it.
 	Open(ctx context.Context, userID uuid.UUID) (Conversation, error)
 	// List returns the caller's conversations that have messages, most
-	// recent first.
-	List(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Conversation], error)
+	// recent first: accepted ones, or with requests the unaccepted ones.
+	List(ctx context.Context, requests bool, after *httpx.Cursor, limit int) (httpx.Page[Conversation], error)
+	// Accept moves a conversation from the caller's Requests to the inbox.
+	Accept(ctx context.Context, conversationID uuid.UUID) error
 	// Messages returns a conversation's messages, newest first.
 	Messages(ctx context.Context, conversationID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Message], error)
 	// Send adds a message.
@@ -110,7 +116,16 @@ func (s *service) Open(ctx context.Context, userID uuid.UUID) (Conversation, err
 		return Conversation{}, errBlocked
 	}
 	a, b := pair(p.UserID, userID)
-	c, err := s.q.UpsertConversation(ctx, store.UpsertConversationParams{ID: uuid.New(), UserA: a, UserB: b})
+	var c store.MessagesConversation
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		var err error
+		if c, err = q.UpsertConversation(ctx, store.UpsertConversationParams{ID: uuid.New(), UserA: a, UserB: b}); err != nil {
+			return err
+		}
+		// Opening a conversation yourself accepts it.
+		return q.Accept(ctx, store.AcceptParams{ConversationID: c.ID, UserID: p.UserID})
+	})
 	if err != nil {
 		return Conversation{}, err
 	}
@@ -130,12 +145,12 @@ func (s *service) member(ctx context.Context, id uuid.UUID) (authz.Principal, st
 	return p, c, err
 }
 
-func (s *service) List(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Conversation], error) {
+func (s *service) List(ctx context.Context, requests bool, after *httpx.Cursor, limit int) (httpx.Page[Conversation], error) {
 	p, err := authz.FromContext(ctx)
 	if err != nil {
 		return httpx.Page[Conversation]{}, err
 	}
-	arg := store.ListConversationsParams{UserID: p.UserID, RowLimit: httpx.RowLimit(limit)}
+	arg := store.ListConversationsParams{UserID: p.UserID, Requests: requests, RowLimit: httpx.RowLimit(limit)}
 	if after != nil {
 		arg.AfterAt = &after.At
 		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
@@ -149,7 +164,7 @@ func (s *service) List(ctx context.Context, after *httpx.Cursor, limit int) (htt
 		c := store.MessagesConversation{UserA: r.UserA, UserB: r.UserB}
 		last := &Message{ID: r.LastID, ConversationID: r.ID, SenderID: r.LastSenderID, Body: r.LastBody, CreatedAt: r.LastCreatedAt}
 		unread := r.LastSenderID != p.UserID && (r.LastReadAt == nil || r.LastCreatedAt.After(*r.LastReadAt))
-		out[i] = Conversation{ID: r.ID, OtherUserID: other(c, p.UserID), LastMessage: last, Unread: unread, UpdatedAt: r.LastMessageAt}
+		out[i] = Conversation{ID: r.ID, OtherUserID: other(c, p.UserID), LastMessage: last, Unread: unread, Request: requests, UpdatedAt: r.LastMessageAt}
 	}
 	return httpx.BuildPage(out, limit, func(c Conversation) httpx.Cursor { return httpx.Cursor{At: c.UpdatedAt, ID: c.ID} }), nil
 }
@@ -200,6 +215,10 @@ func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message,
 	if err != nil {
 		return Message{}, err
 	}
+	follows, err := s.social.Follows(ctx, to, p.UserID)
+	if err != nil {
+		return Message{}, err
+	}
 	var out Message
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -210,9 +229,19 @@ func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message,
 		if err := q.TouchConversation(ctx, store.TouchConversationParams{ID: id, At: m.CreatedAt}); err != nil {
 			return err
 		}
-		// The sender has read their own conversation up to this message.
+		// The sender has read their own conversation up to this message,
+		// and writing in it accepts it.
 		if err := q.MarkRead(ctx, store.MarkReadParams{ConversationID: id, UserID: p.UserID}); err != nil {
 			return err
+		}
+		if err := q.Accept(ctx, store.AcceptParams{ConversationID: id, UserID: p.UserID}); err != nil {
+			return err
+		}
+		// Someone who follows the sender gets the message in the inbox.
+		if follows {
+			if err := q.Accept(ctx, store.AcceptParams{ConversationID: id, UserID: to}); err != nil {
+				return err
+			}
 		}
 		out = toMessage(m)
 		// A message is private, so a review report points at the sender's
@@ -235,4 +264,17 @@ func (s *service) MarkRead(ctx context.Context, id uuid.UUID) error {
 		return err
 	}
 	return s.q.MarkRead(ctx, store.MarkReadParams{ConversationID: id, UserID: p.UserID})
+}
+
+func (s *service) Accept(ctx context.Context, id uuid.UUID) error {
+	p, c, err := s.member(ctx, id)
+	if err != nil {
+		return err
+	}
+	if blocked, err := s.social.Blocked(ctx, p.UserID, other(c, p.UserID)); err != nil {
+		return err
+	} else if blocked {
+		return errBlocked
+	}
+	return s.q.Accept(ctx, store.AcceptParams{ConversationID: id, UserID: p.UserID})
 }

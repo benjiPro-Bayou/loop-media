@@ -41,15 +41,40 @@ type Service interface {
 	Videos(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[content.Video], error)
 }
 
-// New returns the OpenSearch-backed service.
-func New(c *Client, people users.Service, videos content.Service) Service {
-	return &service{c: c, users: people, videos: videos}
+// Blocks answers whether either of two users has blocked the other
+// (social.Service does).
+type Blocks interface {
+	Blocked(ctx context.Context, a, b uuid.UUID) (bool, error)
+}
+
+// New returns the OpenSearch-backed service. Results leave out people the
+// caller blocked or who blocked the caller, and their videos.
+func New(c *Client, people users.Service, videos content.Service, blocks Blocks) Service {
+	return &service{c: c, users: people, videos: videos, blocks: blocks}
 }
 
 type service struct {
 	c      *Client
 	users  users.Service
 	videos content.Service
+	blocks Blocks
+}
+
+// hidden reports whether caller and other have blocked each other, either
+// way; answers are kept for one search request.
+func (s *service) hidden(ctx context.Context, seen map[uuid.UUID]bool, caller, other uuid.UUID) (bool, error) {
+	if other == caller {
+		return false, nil
+	}
+	if b, ok := seen[other]; ok {
+		return b, nil
+	}
+	b, err := s.blocks.Blocked(ctx, caller, other)
+	if err != nil {
+		return false, err
+	}
+	seen[other] = b
+	return b, nil
 }
 
 // EnsureIndexes creates the indexes with their mappings if missing.
@@ -207,10 +232,11 @@ func page[T any](hits []hit, limit int, fetch func(uuid.UUID) (T, bool, error)) 
 }
 
 func (s *service) Users(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[users.User], error) {
-	if _, err := authz.FromContext(ctx); err != nil {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
 		return httpx.Page[users.User]{}, err
 	}
-	q, err := cleanQuery(q)
+	q, err = cleanQuery(q)
 	if err != nil {
 		return httpx.Page[users.User]{}, err
 	}
@@ -225,7 +251,11 @@ func (s *service) Users(ctx context.Context, q string, after *httpx.Cursor, limi
 	if err != nil {
 		return httpx.Page[users.User]{}, err
 	}
+	seen := map[uuid.UUID]bool{}
 	return page(hits, limit, func(id uuid.UUID) (users.User, bool, error) {
+		if h, err := s.hidden(ctx, seen, p.UserID, id); err != nil || h {
+			return users.User{}, false, err
+		}
 		u, err := s.users.Get(ctx, id)
 		if httpx.IsStatus(err, 404) {
 			return u, false, nil
@@ -235,10 +265,11 @@ func (s *service) Users(ctx context.Context, q string, after *httpx.Cursor, limi
 }
 
 func (s *service) Videos(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[content.Video], error) {
-	if _, err := authz.FromContext(ctx); err != nil {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
 		return httpx.Page[content.Video]{}, err
 	}
-	q, err := cleanQuery(q)
+	q, err = cleanQuery(q)
 	if err != nil {
 		return httpx.Page[content.Video]{}, err
 	}
@@ -252,12 +283,17 @@ func (s *service) Videos(ctx context.Context, q string, after *httpx.Cursor, lim
 	if err != nil {
 		return httpx.Page[content.Video]{}, err
 	}
+	seen := map[uuid.UUID]bool{}
 	return page(hits, limit, func(id uuid.UUID) (content.Video, bool, error) {
 		v, err := s.videos.Get(ctx, id)
 		if httpx.IsStatus(err, 404) {
 			return v, false, nil
 		}
 		// Only published videos are listed, even to their creator.
-		return v, err == nil && v.State == content.StatePublished, err
+		if err != nil || v.State != content.StatePublished {
+			return v, false, err
+		}
+		h, err := s.hidden(ctx, seen, p.UserID, v.CreatorID)
+		return v, err == nil && !h, err
 	})
 }
