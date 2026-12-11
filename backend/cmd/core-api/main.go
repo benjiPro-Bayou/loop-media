@@ -54,6 +54,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/telemetry"
+	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 	"github.com/benjipro-bayou/loop-media/backend/internal/search"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
@@ -197,7 +198,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	notes := notifications.New(pool)
+	// Live event streams (ADR 0032): any replica's notifier reaches the
+	// replica holding the user's open streams through core NATS.
+	hub := realtime.NewHub()
+	if _, err := hub.Subscribe(nc); err != nil {
+		return fmt.Errorf("realtime subscribe: %w", err)
+	}
+	notifier := realtime.NATSNotifier{Conn: nc}
+	notes := notifications.New(pool, notifications.WithNotifier(notifier))
 	searchCfg := search.ClientConfig{URL: cfg.SearchURL, User: cfg.SearchUser, CAFile: cfg.SearchCAFile}
 	if cfg.SearchUser != "" {
 		if searchCfg.Password, err = secrets.ReadFile(cfg.SearchPassFile); err != nil {
@@ -269,7 +277,8 @@ func run() error {
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
-			Messages:      messages.New(pool, people, soc, filter),
+			Messages:      messages.New(pool, people, soc, filter, messages.WithNotifier(notifier)),
+			Events:        hub,
 			Rules:         rules.NewAdmin(filter, stepUp),
 			Logs:          logs,
 			DeadLetters:   deadLetters,

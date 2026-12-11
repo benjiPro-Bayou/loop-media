@@ -36,6 +36,7 @@ lists the same decisions by D-number; this table links the two.
 | [0029](0029-alert-routing.md) | Alert routing to the on-call email | Accepted | |
 | [0030](0030-email-notices.md) | Email notices through an SMTP relay | Accepted | |
 | [0031](0031-push-notifications.md) | Push notifications through Firebase Cloud Messaging | Accepted | |
+| [0032](0032-live-event-stream.md) | Live events over Server-Sent Events | Accepted | OQ-RT1, OQ-RT2 |
 
 ## How to add one
 
