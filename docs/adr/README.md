@@ -30,6 +30,7 @@ lists the same decisions by D-number; this table links the two.
 | [0023](0023-appeals.md) | Appeals and trust and safety notifications | Accepted | |
 | [0024](0024-rules-and-filters.md) | Automated rules and filters | Accepted | |
 | [0025](0025-logs.md) | Log search for administrators | Accepted | |
+| [0026](0026-roles-and-access.md) | Staff roles and access for administrators | Accepted | |
 
 ## How to add one
 

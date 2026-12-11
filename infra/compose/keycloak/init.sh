@@ -28,6 +28,17 @@ done
 cid=$("$KC" get clients "${CFG[@]}" -r loop -q clientId=docs-proxy --fields id --format csv --noquotes)
 "$KC" update "clients/$cid" "${CFG[@]}" -r loop -s "secret=$(cat "$S/docs-proxy-client-secret")"
 
+# core-api's staff directory service account (ADR 0026): it reads users
+# and changes realm-role mappings for the admin Roles screen, nothing else.
+cid=$("$KC" get clients "${CFG[@]}" -r loop -q clientId=core-api-directory --fields id --format csv --noquotes)
+"$KC" update "clients/$cid" "${CFG[@]}" -r loop -s "secret=$(cat "$S/keycloak-directory-secret")"
+"$KC" add-roles "${CFG[@]}" -r loop --uusername service-account-core-api-directory --cclientid realm-management \
+  --rolename view-users --rolename query-users --rolename manage-users --rolename view-realm
+# Keycloak 26.8.2+ admits Admin API tokens only with the kc-admin-api scope
+# (and its audience); new realms get it from loop-realm.json.
+sid=$("$KC" get client-scopes "${CFG[@]}" -r loop --fields id,name --format csv --noquotes | grep ',kc-admin-api$' | cut -d, -f1)
+"$KC" update "clients/$cid/default-client-scopes/$sid" "${CFG[@]}" -r loop
+
 user() { # name password-file roles...
   local name=$1 pwfile=$2; shift 2
   local id

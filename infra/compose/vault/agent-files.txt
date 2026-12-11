@@ -34,5 +34,7 @@ oauth2-proxy/client-secret
 oauth2-proxy/cookie-secret
 core-api/live-webhook-secret
 core-api/live-api-token
+core-api/keycloak-directory-secret
+keycloak-init/keycloak-directory-secret
 ome/Server.xml
 ome/Logger.xml

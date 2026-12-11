@@ -262,6 +262,20 @@ template {
   contents    = "{{ with secret \"secret/data/loop/live\" }}{{ .Data.data.api_token }}{{ end }}"
 }
 
+# Roles & access (ADR 0026): core-api changes staff roles through
+# Keycloak's admin API with the core-api-directory service account.
+template {
+  destination = "/secrets/core-api/keycloak-directory-secret"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/keycloak-directory\" }}{{ .Data.data.client_secret }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/keycloak-init/keycloak-directory-secret"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/keycloak-directory\" }}{{ .Data.data.client_secret }}{{ end }}"
+}
+
 # OvenMediaEngine reads both keys from its own configuration file.
 template {
   source      = "/etc/vault-agent/ome/Server.xml.ctmpl"
