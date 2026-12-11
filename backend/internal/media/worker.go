@@ -73,7 +73,13 @@ type Worker struct {
 	Buckets    Buckets
 	WorkDir    string        // scratch space; each job uses its own folder
 	JobTimeout time.Duration // default 30 minutes
+	// MaxDuration rejects longer videos (too_long); default 10 minutes
+	// (OQ-M2). Checked before transcoding.
+	MaxDuration time.Duration
 }
+
+// DefaultMaxDuration is the longest video the worker publishes.
+const DefaultMaxDuration = 10 * time.Minute
 
 type uploaded struct {
 	VideoID     uuid.UUID `json:"video_id"`
@@ -144,6 +150,18 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 	}
 
 	probe, err := w.Transcoder.Probe(ctx, src)
+	maxDur := w.MaxDuration
+	if maxDur <= 0 {
+		maxDur = DefaultMaxDuration
+	}
+	if err == nil && time.Duration(probe.DurationMS)*time.Millisecond > maxDur {
+		log.Info("upload is too long", "duration_ms", probe.DurationMS, "max", maxDur)
+		if err := w.Publish(ctx, events.SubjectMediaRejected, events.ResultID(e.VideoID, events.SubjectMediaRejected),
+			events.MediaRejected{VideoID: e.VideoID, Reason: events.RejectTooLong}); err != nil {
+			return err
+		}
+		return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
+	}
 	var out Output
 	if err == nil {
 		out, err = w.Transcoder.Transcode(ctx, src, probe, filepath.Join(dir, "hls"))
