@@ -108,7 +108,7 @@ type Service interface {
 	ReportCounts(ctx context.Context, targets []uuid.UUID) (map[uuid.UUID]int64, error)
 	// TakeDown and Restore remove or restore a video from the staff content
 	// list, with a reason; audited.
-	TakeDown(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error)
+	TakeDown(ctx context.Context, videoID uuid.UUID, reason string, strike *bool) (content.Video, error)
 	Restore(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error)
 
 	// MyStatus is the caller's standing, strikes, removed videos and
@@ -385,9 +385,11 @@ func (s *service) Decide(ctx context.Context, id uuid.UUID, status, note string)
 		if err != nil {
 			return Report{}, err
 		}
-		if err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error { return s.recordRemoval(ctx, tx, p.UserID, v, out.Reason) }); err != nil {
+		strike := StrikeByDefault(out.Reason)
+		if err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error { return s.recordRemoval(ctx, tx, p.UserID, v, out.Reason, strike) }); err != nil {
 			return Report{}, err
 		}
+		s.standing.forget(v.CreatorID)
 	}
 	return out, nil
 }

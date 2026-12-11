@@ -20,6 +20,7 @@ type ModerationAccountAction struct {
 	Until     *time.Time
 	ActorID   uuid.UUID
 	CreatedAt time.Time
+	VoidedAt  *time.Time
 }
 
 type ModerationAccountStanding struct {
@@ -107,9 +108,10 @@ type ModerationRuleHit struct {
 }
 
 type ModerationVideoRemoval struct {
-	VideoID   uuid.UUID
-	CreatorID uuid.UUID
-	Reason    string
-	ActorID   uuid.UUID
-	RemovedAt time.Time
+	VideoID        uuid.UUID
+	CreatorID      uuid.UUID
+	Reason         string
+	ActorID        uuid.UUID
+	RemovedAt      time.Time
+	StrikeActionID uuid.NullUUID
 }

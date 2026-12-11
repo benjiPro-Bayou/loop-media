@@ -30,6 +30,15 @@ design has three screens for this:
   - `account_standing` holds the one standing in force, if any.
   - Restrictions and suspensions can end on their own after 1 to 365 days.
   - Bans and strikes have no end time. A strike counts for 90 days.
+  - Strike policy (OQ-U2 default, migration moderation 00006): three
+    unvoided strikes in 90 days suspend the account for 7 days in the
+    same transaction as the third strike, audited with `auto: true`; a
+    ban or a longer suspension is left alone. A video removal (from a
+    report or the content list) gives the creator a strike for Minor
+    safety, Violence or dangerous acts and Hate speech; on the content
+    list the moderator can override that with `strike`. The removal keeps
+    its strike's ID, and restoring the video (by hand or by an overturned
+    appeal) sets the strike's `voided_at`, so it stops counting.
   - Reinstate clears the standing.
   - Each action is written to the audit log as `account.<action>`, in the
     same transaction.
@@ -101,9 +110,11 @@ design has three screens for this:
 - OQ-U1: Should users be told about an action by notification or email,
   with the policy and an appeal link? For now they see only the 403
   message. Appeals are the next admin screen (04).
-- OQ-U2: Strike policy. How long does a strike count (90 days here), and
-  should a third strike suspend or ban the account automatically? Should
-  removing a video for a report add a strike automatically?
+- OQ-U2: Strike policy. Default applied (2026-12-11, open decisions doc):
+  90 days, 3 strikes suspend for 7 days, removals for the three gravest
+  reasons strike by default, a restore voids the strike. Policy can still
+  change the numbers (constants in internal/moderation/accounts.go) or the
+  reason list.
 - OQ-U3: Staff directory search at scale: search by email or phone (those
   are in Keycloak, not core-api), and the trigram index or OpenSearch index
   this needs.

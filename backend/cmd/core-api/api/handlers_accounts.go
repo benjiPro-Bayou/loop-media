@@ -99,7 +99,7 @@ func (h *Handlers) adminUserDetail(ctx context.Context, a moderation.Account) (A
 		VideosTotal: total, VideosPublished: published, Actions: make([]AccountAction, len(a.Actions))}
 	for i, x := range a.Actions {
 		out.Actions[i] = AccountAction{Id: x.ID, Action: AccountActionKind(x.Action), Reason: x.Reason, Note: x.Note,
-			Until: x.Until, ActorId: x.ActorID, CreatedAt: x.CreatedAt}
+			Until: x.Until, ActorId: x.ActorID, CreatedAt: x.CreatedAt, VoidedAt: x.VoidedAt}
 	}
 	return out, nil
 }
@@ -182,7 +182,7 @@ func (h *Handlers) ListAdminVideos(ctx context.Context, req ListAdminVideosReque
 }
 
 func (h *Handlers) RemoveVideo(ctx context.Context, req RemoveVideoRequestObject) (RemoveVideoResponseObject, error) {
-	v, err := h.S.Moderation.TakeDown(ctx, req.VideoId, req.Body.Reason)
+	v, err := h.S.Moderation.TakeDown(ctx, req.VideoId, req.Body.Reason, req.Body.Strike)
 	if err != nil {
 		return nil, err
 	}

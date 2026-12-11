@@ -35,8 +35,28 @@ const (
 	ActionStrike    = "strike"
 )
 
-// StrikeWindow is how long a strike counts (OQ-U2 until policy confirms it).
-const StrikeWindow = 90 * 24 * time.Hour
+// Strike policy (OQ-U2 default, ADR 0022): a strike counts for
+// StrikeWindow; StrikeLimit strikes in that window suspend the account for
+// AutoSuspendDays on their own. A strike an appeal overturns is voided.
+const (
+	StrikeWindow    = 90 * 24 * time.Hour
+	StrikeLimit     = 3
+	AutoSuspendDays = 7
+	// AutoSuspendReason is the standing reason of an automatic suspension.
+	AutoSuspendReason = "Automatic: 3 strikes in 90 days"
+)
+
+// StrikeReasons are the policy reasons whose video removals add a strike
+// unless the moderator says otherwise.
+var StrikeReasons = map[string]bool{
+	"Minor safety":               true,
+	"Violence or dangerous acts": true,
+	"Hate speech":                true,
+}
+
+// StrikeByDefault reports whether removing a video for reason adds a strike
+// when the moderator does not choose.
+func StrikeByDefault(reason string) bool { return StrikeReasons[reason] }
 
 // MaxActionDays bounds a timed restriction or suspension.
 const MaxActionDays = 365
@@ -50,6 +70,8 @@ type AccountAction struct {
 	Until     *time.Time
 	ActorID   uuid.UUID
 	CreatedAt time.Time
+	// VoidedAt is set on a strike an overturned appeal voided.
+	VoidedAt *time.Time
 }
 
 // Account is an account's enforcement record.
@@ -111,7 +133,7 @@ func (s *service) account(ctx context.Context, q *store.Queries, userID uuid.UUI
 		return Account{}, err
 	}
 	for _, r := range rows {
-		out.Actions = append(out.Actions, AccountAction{ID: r.ID, Action: r.Action, Reason: r.Reason, Note: r.Note, Until: r.Until, ActorID: r.ActorID, CreatedAt: r.CreatedAt})
+		out.Actions = append(out.Actions, AccountAction{ID: r.ID, Action: r.Action, Reason: r.Reason, Note: r.Note, Until: r.Until, ActorID: r.ActorID, CreatedAt: r.CreatedAt, VoidedAt: r.VoidedAt})
 	}
 	return out, nil
 }
@@ -188,6 +210,11 @@ func (s *service) Act(ctx context.Context, userID uuid.UUID, in NewAccountAction
 		ev := map[string]any{"user_id": userID, "action": in.Action, "reason": in.Reason}
 		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectAccountActioned, Payload: ev}); err != nil {
 			return err
+		}
+		if in.Action == ActionStrike {
+			if err := s.autoSuspend(ctx, tx, p.UserID, userID, now); err != nil {
+				return err
+			}
 		}
 		out, err = s.account(ctx, q, userID, now)
 		return err
@@ -275,7 +302,9 @@ func (s *service) ReportCounts(ctx context.Context, targets []uuid.UUID) (map[uu
 }
 
 // TakeDown removes a video from the content list (not from a report).
-func (s *service) TakeDown(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error) {
+// strike says whether the creator gets a strike; nil follows
+// StrikeByDefault.
+func (s *service) TakeDown(ctx context.Context, videoID uuid.UUID, reason string, strike *bool) (content.Video, error) {
 	p, reason, err := s.videoActionCheck(ctx, reason)
 	if err != nil {
 		return content.Video{}, err
@@ -287,13 +316,19 @@ func (s *service) TakeDown(ctx context.Context, videoID uuid.UUID, reason string
 	// The content change and the moderation and audit rows are separate
 	// transactions (the modules own their schemas); a failure here is
 	// reported so the moderator retries, and both steps are idempotent.
-	return v, db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := s.recordRemoval(ctx, tx, p.UserID, v, reason); err != nil {
+	give := StrikeByDefault(reason)
+	if strike != nil {
+		give = *strike
+	}
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := s.recordRemoval(ctx, tx, p.UserID, v, reason, give); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: "video.removed", SubjectType: "video", SubjectID: videoID,
-			Details: map[string]any{"reason": reason, "creator_id": v.CreatorID.String()}})
+			Details: map[string]any{"reason": reason, "creator_id": v.CreatorID.String(), "strike": give}})
 	})
+	s.standing.forget(v.CreatorID)
+	return v, err
 }
 
 // Restore puts a removed video back.
@@ -311,13 +346,26 @@ func (s *service) restore(ctx context.Context, actor, videoID uuid.UUID, reason 
 	if err != nil {
 		return content.Video{}, err
 	}
-	return v, db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := s.q.WithTx(tx).DeleteVideoRemoval(ctx, videoID); err != nil {
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		details := map[string]any{"reason": reason, "creator_id": v.CreatorID.String()}
+		// A restored video's strike no longer counts.
+		rm, err := q.GetVideoRemoval(ctx, videoID)
+		switch {
+		case err == nil && rm.StrikeActionID.Valid:
+			if err := q.VoidAccountAction(ctx, rm.StrikeActionID.UUID); err != nil {
+				return err
+			}
+			details["strike_voided"] = rm.StrikeActionID.UUID.String()
+		case err != nil && !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Entry{ActorID: actor, Action: "video.restored", SubjectType: "video", SubjectID: videoID,
-			Details: map[string]any{"reason": reason, "creator_id": v.CreatorID.String()}})
+		if err := q.DeleteVideoRemoval(ctx, videoID); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Entry{ActorID: actor, Action: "video.restored", SubjectType: "video", SubjectID: videoID, Details: details})
 	})
+	return v, err
 }
 
 func (s *service) videoActionCheck(ctx context.Context, reason string) (authz.Principal, string, error) {
@@ -333,8 +381,9 @@ func (s *service) videoActionCheck(ctx context.Context, reason string) (authz.Pr
 }
 
 // recordRemoval keeps why a video was taken down (for the creator and an
-// appeal) and tells the creator, once per removal.
-func (s *service) recordRemoval(ctx context.Context, tx pgx.Tx, actor uuid.UUID, v content.Video, reason string) error {
+// appeal) and tells the creator, once per removal. With strike, the creator
+// also gets a strike, which an automatic suspension may follow.
+func (s *service) recordRemoval(ctx context.Context, tx pgx.Tx, actor uuid.UUID, v content.Video, reason string, strike bool) error {
 	q := s.q.WithTx(tx)
 	if _, err := q.GetVideoRemoval(ctx, v.ID); err == nil {
 		return nil // already recorded
@@ -344,8 +393,68 @@ func (s *service) recordRemoval(ctx context.Context, tx pgx.Tx, actor uuid.UUID,
 	if err := q.UpsertVideoRemoval(ctx, store.UpsertVideoRemovalParams{VideoID: v.ID, CreatorID: v.CreatorID, Reason: reason, ActorID: actor}); err != nil {
 		return err
 	}
-	_, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectContentRemoved, Payload: map[string]any{
+	if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectContentRemoved, Payload: map[string]any{
 		"video_id": v.ID, "creator_id": v.CreatorID, "reason": reason,
+	}}); err != nil {
+		return err
+	}
+	if !strike || v.CreatorID == actor {
+		return nil
+	}
+	a, err := q.InsertAccountAction(ctx, store.InsertAccountActionParams{ID: uuid.New(), UserID: v.CreatorID, Action: ActionStrike,
+		Reason: reason, Note: "Video " + v.ID.String() + " removed", ActorID: actor})
+	if err != nil {
+		return err
+	}
+	if err := q.SetRemovalStrike(ctx, store.SetRemovalStrikeParams{VideoID: v.ID, StrikeActionID: uuid.NullUUID{UUID: a.ID, Valid: true}}); err != nil {
+		return err
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{ActorID: actor, Action: "account." + ActionStrike, SubjectType: "user", SubjectID: v.CreatorID,
+		Details: map[string]any{"action": ActionStrike, "reason": reason, "video_id": v.ID.String()}}); err != nil {
+		return err
+	}
+	if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectAccountActioned, Payload: map[string]any{
+		"user_id": v.CreatorID, "action": ActionStrike, "reason": reason,
+	}}); err != nil {
+		return err
+	}
+	return s.autoSuspend(ctx, tx, actor, v.CreatorID, time.Now())
+}
+
+// autoSuspend suspends userID for AutoSuspendDays once StrikeLimit strikes
+// count, unless the account is banned or already suspended at least that
+// long. actor is the moderator whose strike tipped it over; the audit
+// entry is marked automatic.
+func (s *service) autoSuspend(ctx context.Context, tx pgx.Tx, actor, userID uuid.UUID, now time.Time) error {
+	q := s.q.WithTx(tx)
+	n, err := q.CountStrikesSince(ctx, store.CountStrikesSinceParams{UserID: userID, Since: now.Add(-StrikeWindow)})
+	if err != nil || n < StrikeLimit {
+		return err
+	}
+	until := now.Add(AutoSuspendDays * 24 * time.Hour)
+	st, err := q.GetStanding(ctx, store.GetStandingParams{UserID: userID, Now: now})
+	switch {
+	case err == nil:
+		if st.Status == authz.StandingBanned || (st.Status == authz.StandingSuspended && (st.Until == nil || !st.Until.Before(until))) {
+			return nil
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return err
+	}
+	a, err := q.InsertAccountAction(ctx, store.InsertAccountActionParams{ID: uuid.New(), UserID: userID, Action: ActionSuspend,
+		Reason: AutoSuspendReason, Until: &until, ActorID: actor})
+	if err != nil {
+		return err
+	}
+	if err := q.UpsertStanding(ctx, store.UpsertStandingParams{UserID: userID, Status: authz.StandingSuspended, Reason: AutoSuspendReason, Until: &until, ActionID: a.ID}); err != nil {
+		return err
+	}
+	if err := audit.Record(ctx, tx, audit.Entry{ActorID: actor, Action: "account." + ActionSuspend, SubjectType: "user", SubjectID: userID,
+		Details: map[string]any{"action": ActionSuspend, "reason": AutoSuspendReason, "until": until.UTC(), "auto": true, "strikes": n}}); err != nil {
+		return err
+	}
+	_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectAccountActioned, Payload: map[string]any{
+		"user_id": userID, "action": ActionSuspend, "reason": AutoSuspendReason,
 	}})
 	return err
 }

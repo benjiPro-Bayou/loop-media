@@ -4,7 +4,7 @@ import { age, navigate, OpsLink, OpsNotice, useLocation } from "@loop/ui/ops";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./api";
 import { Player } from "./Player";
-import { POLICY_REASONS, shortId, VIDEO_STATE_LABEL } from "./format";
+import { POLICY_REASONS, shortId, STRIKE_REASONS, VIDEO_STATE_LABEL } from "./format";
 import { AdminShell } from "./Shell";
 
 // Admin 09 Content, Videos tab: every video in any state, newest first,
@@ -184,6 +184,8 @@ function VideoPanel({ row, onClose, onDone }: { row: Row; onClose: () => void; o
   const v = row.video;
   const removed = v.state === "removed";
   const [reason, setReason] = useState<string>(removed ? "" : POLICY_REASONS[0]);
+  // A strike by default for the gravest reasons (ADR 0022, OQ-U2); three in 90 days suspend for 7 days.
+  const [strike, setStrike] = useState<boolean>(!removed && STRIKE_REASONS.has(POLICY_REASONS[0]));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {
@@ -194,8 +196,13 @@ function VideoPanel({ row, onClose, onDone }: { row: Row; onClose: () => void; o
       const params = { path: { video_id: v.id } };
       const next = removed
         ? unwrap(await api.POST("/admin/videos/{video_id}/restoration", { params, body: { reason: reason.trim() } }))
-        : unwrap(await api.PUT("/admin/videos/{video_id}/removal", { params, body: { reason: reason.trim() } }));
-      onDone(next, removed ? "Video restored · recorded in the audit trail." : "Video taken down · recorded in the audit trail.");
+        : unwrap(await api.PUT("/admin/videos/{video_id}/removal", { params, body: { reason: reason.trim(), strike } }));
+      onDone(
+        next,
+        removed
+          ? "Video restored · any strike it gave no longer counts · recorded in the audit trail."
+          : `Video taken down${strike ? " · strike added" : ""} · recorded in the audit trail.`,
+      );
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -222,13 +229,26 @@ function VideoPanel({ row, onClose, onDone }: { row: Row; onClose: () => void; o
               {removed ? (
                 <input className="op-input" required maxLength={80} value={reason} placeholder="For example: Appeal upheld" onChange={(e) => setReason(e.target.value)} />
               ) : (
-                <select className="op-input" value={reason} onChange={(e) => setReason(e.target.value)}>
+                <select
+                  className="op-input"
+                  value={reason}
+                  onChange={(e) => {
+                    setReason(e.target.value);
+                    setStrike(STRIKE_REASONS.has(e.target.value));
+                  }}
+                >
                   {POLICY_REASONS.map((r) => (
                     <option key={r}>{r}</option>
                   ))}
                 </select>
               )}
             </label>
+            {removed ? null : (
+              <label className="ad-check">
+                <input type="checkbox" checked={strike} onChange={(e) => setStrike(e.target.checked)} />
+                Add a strike to the creator (3 in 90 days suspend the account for 7 days)
+              </label>
+            )}
             {error ? (
               <p className="op-err" role="alert">
                 {error}
