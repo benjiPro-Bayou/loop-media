@@ -48,7 +48,7 @@ platform:
   # Live streaming (ADR 0020). OvenMediaEngine runs in the media namespace
   # like ClamAV (platform team; reference configuration in
   # infra/compose/ome). Leave liveIngestURL empty to turn LIVE off.
-  liveIngestURL: rtmp://live.loop.example.internal:1935/app # encoders publish here (TCP load balancer)
+  liveIngestURL: rtmps://live.loop.example.internal:443/app # encoders publish here; the TCP load balancer ends TLS and forwards to OME :1935
   livePlaybackURL: https://live.loop.example.internal       # LL-HLS through the ingress; an origin (no path), it goes in the clients' CSP
   liveAPIURL: http://ovenmediaengine.media.svc:8081         # REST API, used to stop streams
   liveNamespace: media                                      # OvenMediaEngine calls core-api's admission webhook from here

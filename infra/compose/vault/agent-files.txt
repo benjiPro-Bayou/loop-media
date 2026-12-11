@@ -38,3 +38,6 @@ core-api/keycloak-directory-secret
 keycloak-init/keycloak-directory-secret
 ome/Server.xml
 ome/Logger.xml
+live-tls/tls.crt
+live-tls/tls.key
+live-tls/ca.crt

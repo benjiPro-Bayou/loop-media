@@ -4314,7 +4314,7 @@ paths:
                       viewers: 0
                       peak_viewers: 0
                       followers_only: false
-                    ingest_url: rtmp://live.loop.example:1935/app
+                    ingest_url: rtmps://live.loop.example:443/app
                     stream_key: lk_Q2hhbmdlTWVQbGVhc2VUaGlzSXNBbkV4YW1wbGU
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -6297,7 +6297,7 @@ components:
       properties:
         stream: { $ref: "#/components/schemas/LiveStream" }
         ingest_url:
-          description: RTMP server URL for the encoder.
+          description: RTMPS server URL for the encoder (TLS ends at the load balancer).
           type: string
         stream_key:
           description: Secret; shown once. Anyone with it can broadcast as you.

@@ -40,7 +40,7 @@ flowchart LR
   N -->|video.uploaded| MW[media-worker<br/>ClamAV + FFmpeg]
   MW -->|media.transcoded / rejected| N
   MW -->|HLS, thumbnails| S3
-  E[RTMP encoder<br/>OBS] -->|RTMP 1935, stream key| L[OvenMediaEngine]
+  E[RTMPS encoder<br/>OBS] -->|RTMPS 443, stream key<br/>TLS ends at the load balancer| L[OvenMediaEngine]
   L -->|admission webhook, signed| C
   C -->|stop: REST API| L
   G -->|/live/app LL-HLS| L
@@ -142,7 +142,7 @@ on 127.0.0.1. Everything else is on the private compose network.
 | core-api | Keycloak | HTTP 8080 | JWKS | None |
 | core-api | Keycloak | HTTP 8080 | Admin API: read users, change realm-role mappings (ADR 0026) | Client credentials of `core-api-directory`, secret from Vault |
 | core-api, media-worker | NATS | TLS 4222 | Events (JetStream) | Own user each; media-worker publishes `loop.media.>` only |
-| Encoder (OBS) | OvenMediaEngine | RTMP 1935 | Publish a LIVE stream | One-time stream key, checked by core-api |
+| Encoder (OBS) | OvenMediaEngine | RTMPS 443 (TLS ends at the TCP load balancer; RTMP 1935 inside) | Publish a LIVE stream | One-time stream key, checked by core-api |
 | gateway | OvenMediaEngine | HTTP 3333 | `/live/app/` LL-HLS playback, GET only | None (stream IDs; admitted streams only) |
 | OvenMediaEngine | core-api | HTTP 9090 (private listener) | Admission webhook | HMAC-SHA1 signature, key from Vault |
 | core-api | OvenMediaEngine | HTTP 8081 | Stop a stream | API token from Vault |
