@@ -68,7 +68,10 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   await page.getByLabel("Search videos").press("Enter");
   await expect(page.getByRole("row")).toHaveCount(2);
   await page.getByRole("button", { name: /^Review / }).click();
+  // Grave reasons add a strike by default (ADR 0022); spam does not, and the creator is a shared dev user.
+  await expect(page.getByLabel(/Add a strike/)).toBeChecked();
   await page.getByLabel("Reason").selectOption("Spam or scams");
+  await expect(page.getByLabel(/Add a strike/)).not.toBeChecked();
   await page.getByRole("button", { name: "Take down" }).click();
   await expect(page.getByText("Video taken down · recorded in the audit trail.")).toBeVisible();
   await expect(page.getByRole("cell", { name: "Removed" })).toBeVisible();
