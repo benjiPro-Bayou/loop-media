@@ -57,8 +57,9 @@ docker compose -f compose.dev.yml exec vault-agent cat /secrets/keycloak-init/cr
 
 Sign in as `creator`, `maya.okafor`, `leo.martins`, `ana.silva` or
 `kenji.watanabe`, all with that password. The feed then has 12 sample
-videos with comments. Video playback is not built yet (media pipeline), so
-each video shows a placeholder.
+videos with comments. Videos play as HLS streams once the media worker has
+scanned and transcoded them, which takes a few seconds per video after
+seeding.
 
 ## 5. What to check
 
@@ -67,19 +68,22 @@ of the first release. Tap **Log in** on the welcome screen to sign in;
 **Use phone or email** opens sign-up.
 
 What works against the server today: sign-in and sign-up (email, through
-Keycloak), the feed, comments, upload and post, your own videos on **Me**,
-likes, saves, follows and blocks, profile counts, reports and **My
-reports**, and the account and security pages (they open Keycloak's
-account console). Sign up from the app is on: it opens Keycloak's
-registration page.
+Keycloak), the feed with video playback, comments, upload and post (each
+upload is virus-scanned and transcoded before it is published), your own
+videos on **Me**, likes, saves, follows and blocks, profile counts, search,
+activity, inbox and direct messages, Go LIVE and watching LIVE, analytics,
+reports and **My reports**, account status and appeals, help and support
+tickets, and the account and security pages (they open Keycloak's account
+console). Sign up from the app is on: it opens Keycloak's registration page.
 
-Screens whose server part is not built yet (search and trends, inbox and
-messages, activity, analytics, LIVE, sounds, family pairing) show
-the design's sample content in the test APK, marked with a **PREVIEW**
-label. Release builds show an empty state there instead. "Not interested"
-and settings are kept on the phone until their APIs exist.
-Recording uses the phone camera; editing tools, Go LIVE and phone sign-up
-say they are not available yet.
+Parts with no server API yet (trends on Discover, sounds, LIVE gifts,
+screen time and family pairing) show the design's sample content in the
+test APK, marked with a **PREVIEW** label; the test APK also fills an empty
+inbox or activity list with sample content. Release builds show an empty
+state there instead. "Not interested" and settings are kept on the phone
+until their APIs exist. Recording uses the phone camera; editing tools,
+streaming from the phone camera and phone sign-up say they are not
+available yet.
 
 - Sign in, scroll the feed, open comments, add a comment, post a video.
 - Record a clip with **+**, play it back in Edit, and post it.
