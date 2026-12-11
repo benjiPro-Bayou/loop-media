@@ -46,6 +46,7 @@ type Services struct {
 	Analytics     analytics.Service
 	Rules         rules.Admin
 	Logs          admin.Logs
+	DeadLetters   admin.DeadLetters
 	Roles         identity.Service
 }
 

@@ -139,3 +139,15 @@ export function seedRemoval(videoId: string, creatorId: string, reason = "Spam o
         ON CONFLICT (video_id) DO UPDATE SET reason = EXCLUDED.reason, actor_id = EXCLUDED.actor_id, removed_at = now();
         DELETE FROM moderation.appeals WHERE target_id = '${videoId}'`);
 }
+
+/**
+ * Dev only: stores an open dead letter for the notifications consumer
+ * with a subject no consumer acts on, so replaying it is harmless. Returns
+ * the subject, which is unique per call.
+ */
+export function seedDeadLetter(): string {
+  const subject = `e2e.deadletter_${Date.now()}`;
+  psql(`INSERT INTO platform.dead_letters (id, consumer, subject, event_id, payload, error, deliveries, first_failed_at, last_failed_at)
+    VALUES (gen_random_uuid(), 'notifications', '${subject}', gen_random_uuid(), '{"e2e": true}', 'e2e: simulated outage', 20, now(), now())`);
+  return subject;
+}

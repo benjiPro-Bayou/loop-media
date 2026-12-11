@@ -1653,6 +1653,123 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Error"
+  /admin/dead-letters:
+    get:
+      operationId: listDeadLetters
+      tags: [admin]
+      summary: Dead letters
+      description: >-
+        Events a consumer gave up on after 20 tries (ADR 0027), most
+        recent failure first. Admin role and step-up MFA required.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Default `open`.
+          schema:
+            type: string
+            enum: [open, replayed, dismissed]
+        - name: consumer
+          in: query
+          required: false
+          description: Only this consumer (for example notifications).
+          schema: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,62}$" }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of dead letters.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeadLetterPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - { id: 5d2c8e1a-7b3f-4c9d-a1e6-2f8b4d0c7e93, consumer: notifications, subject: comment.created, event_id: 0b7e3c5a-9d1f-4e2b-8c6a-4f0d2e9b1a73, payload: "{\"video_id\":\"…\"}", payload_truncated: false, error: "insert notification: connection refused", deliveries: 20, failures: 1, first_failed_at: "2026-12-11T04:10:00Z", last_failed_at: "2026-12-11T04:10:00Z", status: open, resolved_by: null, resolved_at: null }
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/dead-letters/{dead_letter_id}/replay:
+    parameters:
+      - $ref: "#/components/parameters/DeadLetterId"
+    post:
+      operationId: replayDeadLetter
+      tags: [admin]
+      summary: Replay a dead letter
+      description: >-
+        Delivers the event again to the consumer that gave up on it, and
+        to no other. Consumers are idempotent, so an event that did take
+        effect changes nothing. A replayed or dismissed dead letter is
+        422 `dead-letter-resolved`; if the replay fails again the dead
+        letter reopens. Admin role and step-up MFA required; audited.
+      x-loop-idempotency: natural
+      responses:
+        "200":
+          description: The dead letter, now replayed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeadLetter"
+              examples:
+                replayed:
+                  value: { id: 5d2c8e1a-7b3f-4c9d-a1e6-2f8b4d0c7e93, consumer: notifications, subject: comment.created, event_id: 0b7e3c5a-9d1f-4e2b-8c6a-4f0d2e9b1a73, payload: "{\"video_id\":\"…\"}", payload_truncated: false, error: "insert notification: connection refused", deliveries: 20, failures: 1, first_failed_at: "2026-12-11T04:10:00Z", last_failed_at: "2026-12-11T04:10:00Z", status: replayed, resolved_by: 7c3a9e1d-2b4f-4a6c-8e0d-1f5b3a7c9e24, resolved_at: "2026-12-11T05:02:00Z" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/dead-letters/{dead_letter_id}/dismissal:
+    parameters:
+      - $ref: "#/components/parameters/DeadLetterId"
+    post:
+      operationId: dismissDeadLetter
+      tags: [admin]
+      summary: Dismiss a dead letter
+      description: >-
+        Closes a dead letter without replaying it, for an event that no
+        longer matters. A resolved dead letter is 422
+        `dead-letter-resolved`. Admin role and step-up MFA required;
+        audited.
+      x-loop-idempotency: natural
+      responses:
+        "200":
+          description: The dead letter, now dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeadLetter"
+              examples:
+                dismissed:
+                  value: { id: 5d2c8e1a-7b3f-4c9d-a1e6-2f8b4d0c7e93, consumer: notifications, subject: comment.created, event_id: 0b7e3c5a-9d1f-4e2b-8c6a-4f0d2e9b1a73, payload: "{\"video_id\":\"…\"}", payload_truncated: false, error: "insert notification: connection refused", deliveries: 20, failures: 1, first_failed_at: "2026-12-11T04:10:00Z", last_failed_at: "2026-12-11T04:10:00Z", status: dismissed, resolved_by: 7c3a9e1d-2b4f-4a6c-8e0d-1f5b3a7c9e24, resolved_at: "2026-12-11T05:02:00Z" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
   /admin/audit:
     get:
       operationId: listAuditEvents
@@ -4691,6 +4808,14 @@ components:
       schema:
         type: string
         format: uuid
+    DeadLetterId:
+      name: dead_letter_id
+      in: path
+      required: true
+      description: Dead letter ID.
+      schema:
+        type: string
+        format: uuid
     RuleId:
       name: rule_id
       in: path
@@ -6707,6 +6832,30 @@ components:
       required: [items, next_cursor]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AccessRequest" } }
+        next_cursor: { type: [string, "null"] }
+    DeadLetter:
+      type: object
+      required: [id, consumer, subject, event_id, payload, payload_truncated, error, deliveries, failures, first_failed_at, last_failed_at, status, resolved_by, resolved_at]
+      properties:
+        id: { type: string, format: uuid }
+        consumer: { type: string, description: The consumer that gave up, for example notifications or media-worker. }
+        subject: { type: string, description: The event subject, for example comment.created. }
+        event_id: { type: string, format: uuid, description: The outbox ID of the event. }
+        payload: { type: string, description: The event body as JSON text, cut at 4096 characters. }
+        payload_truncated: { type: boolean }
+        error: { type: string, description: The last error the consumer logged. }
+        deliveries: { type: integer, format: int32, description: Tries before it gave up. }
+        failures: { type: integer, format: int32, description: Times this event became a dead letter (a failed replay adds one). }
+        first_failed_at: { type: string, format: date-time }
+        last_failed_at: { type: string, format: date-time }
+        status: { type: string, enum: [open, replayed, dismissed] }
+        resolved_by: { type: [string, "null"], format: uuid }
+        resolved_at: { type: [string, "null"], format: date-time }
+    DeadLetterPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/DeadLetter" } }
         next_cursor: { type: [string, "null"] }
     AccessDecisionInput:
       type: object

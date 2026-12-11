@@ -117,7 +117,9 @@ days (ADR 0021).
 **Events.** Every business write that others need writes an outbox row in
 the same transaction (`platform.outbox`); the relay publishes them to NATS
 JetStream (ADR 0013). media-worker, which has no database, publishes its
-results to JetStream directly.
+results to JetStream directly. Consumers are idempotent. An event that
+still fails after 20 tries becomes a dead letter, which administrators can
+see and replay to that one consumer from the admin portal (ADR 0027).
 
 ## Communication matrix
 
