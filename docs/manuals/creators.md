@@ -26,12 +26,13 @@ older comments.
 Web: select **Upload a video**, then **Select file**. Mobile: **Post**, then
 **Select a video**.
 
-- Accepted types: MP4, QuickTime (.mov) and WebM. Largest file: 2 GB on the
-  development stack (set by the operator).
+- Accepted types: MP4, QuickTime (.mov) and WebM. Longest video: 10
+  minutes. Largest file: 2 GB on the development stack (set by the
+  operator).
 - Add a **Description** (caption), then upload. A progress bar shows the
   upload; the file goes straight to Loop's storage.
 - When it finishes, the video is **processing**. Loop scans the file for
-  viruses and converts it for streaming (720p and 360p, with a thumbnail);
+  viruses and converts it for streaming (up to 1080p, with a thumbnail);
   then it is published and appears in
   the feed. A file that fails the scan, or is not a supported video, is
   rejected and you get a notice in Activity.

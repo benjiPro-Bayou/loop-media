@@ -31,7 +31,7 @@ video.transcoded, core-api applies the moderation gate and publishes.
   playlist or another format cannot make FFmpeg open other files or URLs.
   Anything else, or a file with no video stream, is rejected with reason
   `unreadable` and moved to `restricted`.
-- **Output**: HLS (H.264 main, AAC stereo, 4-second segments) at 720p and
+- **Output**: HLS (H.264 main, AAC stereo, 4-second segments) at 1080p, 720p and
   360p on the short side, never upscaled (a smaller source gets one
   rendition), plus `master.m3u8` and `thumb.jpg` (360p, at 1 s). Files go
   to the `media` bucket under `videos/<video id>/<media token>/`. The clean
@@ -77,8 +77,10 @@ video.transcoded, core-api applies the moderation gate and publishes.
   nudity or violence classifiers, caption keyword lists, new-account
   holds? Default: none; publish on a clean scan.
 - OQ-M2: Limits on duration and resolution, and whether a 1080p rung is
-  wanted. Default: no duration limit beyond the 2 GiB upload cap; 720p
-  and 360p.
+  wanted. Applied default (2026-12-11, open decisions doc): videos up to
+  10 minutes (longer ones are rejected as `too_long`), and a 1080p rung
+  (5 Mbit/s) above 720p and 360p for sources at least 1080 px on the
+  short side.
 - OQ-M3: The static FFmpeg build includes libx264 (GPL). Confirm this is
   acceptable for on-prem distribution, or choose an LGPL build with a
   hardware or licensed encoder.

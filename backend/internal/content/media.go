@@ -85,7 +85,7 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, r events.MediaTran
 }
 
 func applyRejected(ctx context.Context, pool *pgxpool.Pool, r events.MediaRejected) error {
-	if r.Reason != events.RejectInfected && r.Reason != events.RejectUnreadable {
+	if r.Reason != events.RejectInfected && r.Reason != events.RejectUnreadable && r.Reason != events.RejectTooLong {
 		return nil
 	}
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {

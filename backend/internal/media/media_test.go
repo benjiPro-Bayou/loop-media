@@ -5,12 +5,14 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -162,6 +164,28 @@ func TestFFmpegTranscode(t *testing.T) {
 		t.Fatalf("master playlist:\n%s", master)
 	}
 
+	// A 1080p source gets the 1080p rung too; nothing is upscaled.
+	hd := filepath.Join(dir, "hd.mp4")
+	// #nosec G204 -- fixed test arguments
+	if b, err := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1080x1920:rate=30:duration=1",
+		"-c:v", "libx264", "-pix_fmt", "yuv420p", hd).CombinedOutput(); err != nil {
+		t.Fatalf("make 1080p clip: %v %s", err, b)
+	}
+	hp, err := f.Probe(ctx, hd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hdOut, err := f.Transcode(ctx, hd, hp, filepath.Join(dir, "hd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hdOut.Renditions) != 3 || hdOut.Renditions[0].Name != "1080p" || hdOut.Width != 1080 || hdOut.Height != 1920 {
+		t.Fatalf("1080p output = %+v", hdOut)
+	}
+	if hm, _ := os.ReadFile(filepath.Join(dir, "hd", "master.m3u8")); !strings.Contains(string(hm), "RESOLUTION=1080x1920") {
+		t.Fatalf("1080p master playlist:\n%s", hm)
+	}
+
 	// Not a video, and a playlist pretending to be one, are refused.
 	junk := filepath.Join(dir, "junk.mp4")
 	os.WriteFile(junk, []byte(strings.Repeat("not a video ", 100)), 0o600)
@@ -207,19 +231,26 @@ func (s *fakeStore) RemovePrefix(_ context.Context, bucket, prefix string) error
 	return nil
 }
 
-type fakeTranscoder struct{ err error }
+type fakeTranscoder struct {
+	err error
+	ms  int32 // duration; default 2000
+}
 
 func (f fakeTranscoder) Probe(context.Context, string) (Probe, error) {
 	if f.err != nil {
 		return Probe{}, f.err
 	}
-	return Probe{Format: "mov", DurationMS: 2000, Width: 720, Height: 1280}, nil
+	ms := f.ms
+	if ms == 0 {
+		ms = 2000
+	}
+	return Probe{Format: "mov", DurationMS: ms, Width: 720, Height: 1280}, nil
 }
 func (f fakeTranscoder) Transcode(_ context.Context, _ string, _ Probe, dir string) (Output, error) {
 	os.MkdirAll(filepath.Join(dir, "360p"), 0o750)
 	os.WriteFile(filepath.Join(dir, "master.m3u8"), []byte("#EXTM3U"), 0o600)
 	os.WriteFile(filepath.Join(dir, "360p", "index.m3u8"), []byte("#EXTM3U"), 0o600)
-	return Output{Renditions: Ladder[1:], Width: 360, Height: 640}, nil
+	return Output{Renditions: Ladder[len(Ladder)-1:], Width: 360, Height: 640}, nil
 }
 
 type sent struct {
@@ -292,6 +323,32 @@ func TestWorkerRejectsInfectedAndUnreadable(t *testing.T) {
 	}
 	if len(*out) != 1 || (*out)[0].payload.(events.MediaRejected).Reason != events.RejectUnreadable {
 		t.Fatalf("unreadable: sent %+v", *out)
+	}
+}
+
+func TestWorkerRejectsTooLong(t *testing.T) {
+	w, st, out, id := newWorker(t, "clean but long", fakeTranscoder{ms: int32((DefaultMaxDuration + time.Second) / time.Millisecond)})
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, uploadedEvent(id)); err != nil {
+		t.Fatal(err)
+	}
+	if len(*out) != 1 || (*out)[0].payload.(events.MediaRejected).Reason != events.RejectTooLong || len(st.put) != 0 {
+		t.Fatalf("too long: sent %+v put %v", *out, st.put)
+	}
+	if !strings.HasSuffix(st.moved[0], "-> restricted/videos/"+id.String()+"/original") {
+		t.Fatalf("moved = %v", st.moved)
+	}
+	// Exactly the limit is allowed.
+	w, _, out, id = newWorker(t, "clean", fakeTranscoder{ms: int32(DefaultMaxDuration / time.Millisecond)})
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, uploadedEvent(id)); err != nil || (*out)[0].subject != events.SubjectMediaTranscoded {
+		t.Fatalf("at the limit: err %v sent %+v", err, *out)
+	}
+}
+
+func TestProbeSaturatesHugeDurations(t *testing.T) {
+	p, err := parseProbe([]byte(`{"format":{"format_name":"mov,mp4,m4a,3gp,3g2,mj2","duration":"99999999999"},
+		"streams":[{"codec_type":"video","width":720,"height":1280}]}`))
+	if err != nil || p.DurationMS != math.MaxInt32 {
+		t.Fatalf("duration %d, err %v", p.DurationMS, err)
 	}
 }
 
