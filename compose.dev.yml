@@ -630,6 +630,41 @@ services:
       retries: 20
     depends_on:
       core-api: { condition: service_healthy }
+      alertmanager: { condition: service_healthy }
+
+  alertmanager:
+    <<: *hardened
+    image: prom/alertmanager:v0.35.1-distroless@sha256:7c19e38c427d0106cb556435547e2802bec1188b0193efadbf20424358f46b3c
+    read_only: true
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    volumes:
+      - ./infra/observability/alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager
+    healthcheck:
+      test: ["CMD", "/bin/amtool", "check-config", "/etc/alertmanager/alertmanager.yml"]
+      interval: 10s
+      retries: 10
+    depends_on:
+      mailpit: { condition: service_healthy }
+
+  # Development mail catcher: every mail the stack sends (alerts today)
+  # lands here; nothing is relayed. Web UI on 127.0.0.1:8025.
+  mailpit:
+    <<: *hardened
+    image: axllent/mailpit:v1.35.0@sha256:e8e223dffcee725fc0e54371980e4c640a8994bcc38426a381f71988ef0749ec
+    user: "65532:65532"
+    read_only: true
+    tmpfs: ["/tmp:uid=65532,gid=65532"] # message store, gone on restart
+    environment:
+      MP_MAX_MESSAGES: 500
+    ports: ["127.0.0.1:8025:8025"]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      retries: 10
 
 volumes:
   vault-data:
@@ -641,6 +676,7 @@ volumes:
   minio-data:
   opensearch-data:
   prometheus-data:
+  alertmanager-data:
   loki-data:
   alloy-data:
   keycloak-data:
