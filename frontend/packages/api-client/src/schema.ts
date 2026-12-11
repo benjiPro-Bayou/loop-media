@@ -947,7 +947,7 @@ export interface paths {
         get?: never;
         /**
          * Take a video down
-         * @description Removes the video from feeds, profiles and search, with a reason. Repeating it changes nothing. Moderator role and step-up MFA required; recorded in the audit log.
+         * @description Removes the video from feeds, profiles and search, with a reason. Repeating it changes nothing. `strike` gives the creator a strike; when absent, removals for Minor safety, Violence or dangerous acts and Hate speech give one. Three strikes in 90 days suspend the account for 7 days on their own. Moderator role and step-up MFA required; recorded in the audit log.
          */
         put: operations["removeVideo"];
         post?: never;
@@ -3092,6 +3092,11 @@ export interface components {
             actor_id: string;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description For a strike, when a restored video voided it; it no longer counts.
+             */
+            voided_at?: string | null;
         };
         AccountActionRequest: {
             action: components["schemas"]["AccountActionKind"];
@@ -3145,6 +3150,11 @@ export interface components {
         };
         VideoActionRequest: {
             reason: string;
+        };
+        VideoRemovalRequest: {
+            reason: string;
+            /** @description Give the creator a strike. Absent = a strike for Minor safety, Violence or dangerous acts and Hate speech only. */
+            strike?: boolean;
         };
         /** @enum {string} */
         AppealStatus: "pending" | "escalated" | "upheld" | "overturned";
@@ -5281,7 +5291,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VideoActionRequest"];
+                "application/json": components["schemas"]["VideoRemovalRequest"];
             };
         };
         responses: {
