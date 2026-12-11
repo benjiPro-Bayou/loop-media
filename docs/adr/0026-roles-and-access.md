@@ -78,7 +78,16 @@ counts, a staff list, access requests, SSO and session policy cards, a
   code; custom roles need a permission model in the services first.
 - OQ-RO2: SSO with a corporate identity provider (the design shows Okta
   SAML enforced for all staff) and hardware keys (WebAuthn) for admins.
-  Keycloak supports both; which provider and when?
+  Keycloak supports both; which provider and when? Applied default
+  (2026-12-11, open decisions doc): security keys now, for every staff
+  role. Level 2 of the browser flow is two conditional subflows: "loop
+  security key" (runs when the user has a WebAuthn credential) and "loop
+  otp" (runs when no key was used, and starts OTP enrolment for staff
+  without one). Either gives acr `mfa`, so step-up works the same. A user
+  with a key must use it; an admin removes a lost key in Keycloak, after
+  which OTP applies again. keycloak-init converges existing realms;
+  `dev-reset-otp.sh` removes keys too. Corporate SSO waits until an
+  identity provider exists.
 - OQ-RO3: IP allow-list (corporate VPN) for staff portals, and the
   design's "re-auth for PII reveal".
 - OQ-RO4: Time-limited grants (the design's audit sample shows a role

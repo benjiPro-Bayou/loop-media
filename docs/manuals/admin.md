@@ -88,7 +88,12 @@ sign-in.
   **Finance** become an access request that a second administrator must
   approve on **Access requests**; you can reject your own request but not
   approve it. Nobody can change their own roles.
-- Someone without an OTP app enrols one at their next sign-in.
+- Someone without an OTP app enrols one at their next sign-in. After
+  that, anyone can add a security key (a USB or NFC key, or a passkey on
+  their device) in the Keycloak account console under **Signing in**;
+  from then on Loop asks for the key instead of an OTP code. If someone
+  loses their key, delete it from their user in the Keycloak admin
+  console (Credentials) and they sign in with their OTP app again.
 - **SSO & security** shows the sign-in and session policy from Keycloak.
   **Wellness safeguards** blurs and greys videos until you hover or focus
   them; it is on by default and the switch applies to this browser.
