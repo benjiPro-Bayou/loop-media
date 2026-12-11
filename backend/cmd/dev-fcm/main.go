@@ -24,6 +24,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -54,7 +55,7 @@ func main() {
 }
 
 func run() error {
-	raw, err := os.ReadFile(os.Getenv("LOOP_FCM_FAKE_CERT_FILE"))
+	raw, err := os.ReadFile(filepath.Clean(os.Getenv("LOOP_FCM_FAKE_CERT_FILE"))) // #nosec G703 G304 -- path from the operator, not a request
 	if err != nil {
 		return err
 	}
