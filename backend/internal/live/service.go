@@ -7,6 +7,7 @@ package live
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -28,6 +29,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
 
 // Stream statuses.
@@ -60,8 +62,45 @@ type Stream struct {
 	StopReason  string
 	Viewers     int64
 	PeakViewers int64
-	// HLSURL is the LL-HLS playlist while the stream is live.
+	// HLSURL is the LL-HLS playlist while the stream is live. For a
+	// followers-only stream it carries a short-lived playback ticket and is
+	// only filled for someone allowed to watch.
 	HLSURL string
+	// FollowersOnly streams can be watched by the creator's followers only.
+	FollowersOnly bool
+}
+
+// Eligibility says whether the caller may go LIVE, and if not, why.
+type Eligibility struct {
+	Eligible bool
+	// Reasons: age_unknown, under_age, account_too_new, active_strike.
+	Reasons []string
+}
+
+// Eligibility reasons.
+const (
+	ReasonAgeUnknown    = "age_unknown"
+	ReasonUnderAge      = "under_age"
+	ReasonAccountTooNew = "account_too_new"
+	ReasonActiveStrike  = "active_strike"
+)
+
+// StrikeCounter counts a user's strikes that still count (moderation).
+type StrikeCounter interface {
+	ActiveStrikes(ctx context.Context, userID uuid.UUID) (int64, error)
+}
+
+// FollowChecker answers whether follower follows followee (social).
+type FollowChecker interface {
+	Follows(ctx context.Context, follower, followee uuid.UUID) (bool, error)
+}
+
+// Deps are the other modules the live module asks. Any may be nil in
+// tests; a nil check is skipped (People, Strikes) or denies (Follows).
+type Deps struct {
+	People  users.Service
+	Strikes StrikeCounter
+	Follows FollowChecker
 }
 
 // Setup is a new stream with what the encoder needs. The key is shown once.
@@ -112,7 +151,22 @@ type Config struct {
 	IngestURL   string // e.g. rtmp://live.loop.example:1935/app
 	PlaybackURL string // e.g. https://live.loop.example; + /app/<id>/llhls.m3u8
 	App         string // media server application name, default "app"
+	// Who may go LIVE (OQ-L4 default): MinAge years old, an account at
+	// least MinAccountAge old, and no strike that still counts.
+	MinAge        int
+	MinAccountAge time.Duration
+	// TicketKey signs followers-only playback tickets, checked by Admit.
+	TicketKey []byte
 }
+
+// DefaultMinAge and DefaultMinAccountAge are the OQ-L4 defaults.
+const (
+	DefaultMinAge        = 18
+	DefaultMinAccountAge = 30 * 24 * time.Hour
+)
+
+// TicketTTL is how long a playback ticket opens a stream for.
+const TicketTTL = 10 * time.Minute
 
 // Service is the live module's public interface.
 // Monitor is the LIVE monitor summary.
@@ -126,8 +180,11 @@ type Monitor struct {
 const RecentStopsShown = 20
 
 type Service interface {
-	// Create makes a stream for the caller. An unused earlier key is retired.
-	Create(ctx context.Context, title, topic string) (Setup, error)
+	// Eligibility says whether the caller may go LIVE.
+	Eligibility(ctx context.Context) (Eligibility, error)
+	// Create makes a stream for the caller, if eligible. An unused earlier
+	// key is retired.
+	Create(ctx context.Context, title, topic string, followersOnly bool) (Setup, error)
 	Live(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Stream], error)
 	Mine(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Stream], error)
 	Get(ctx context.Context, id uuid.UUID) (Stream, error)
@@ -150,11 +207,17 @@ type Service interface {
 
 // New returns the PostgreSQL-backed service. ingest may be nil (no media
 // server API configured): a stop then only refuses reconnects.
-func New(pool *pgxpool.Pool, cfg Config, ingest Disconnector, stepUp authz.StepUpPolicy) Service {
+func New(pool *pgxpool.Pool, cfg Config, ingest Disconnector, stepUp authz.StepUpPolicy, deps Deps) Service {
 	if cfg.App == "" {
 		cfg.App = "app"
 	}
-	return &service{pool: pool, q: store.New(pool), cfg: cfg, ingest: ingest, stepUp: stepUp}
+	if len(cfg.TicketKey) == 0 {
+		cfg.TicketKey = make([]byte, 32)
+		if _, err := rand.Read(cfg.TicketKey); err != nil {
+			panic(err)
+		}
+	}
+	return &service{pool: pool, q: store.New(pool), cfg: cfg, ingest: ingest, stepUp: stepUp, deps: deps}
 }
 
 type service struct {
@@ -163,6 +226,7 @@ type service struct {
 	cfg    Config
 	ingest Disconnector
 	stepUp authz.StepUpPolicy
+	deps   Deps
 }
 
 func hashKey(key string) []byte { h := sha256.Sum256([]byte(key)); return h[:] }
@@ -177,10 +241,12 @@ func newKey() (string, error) {
 
 func (s *service) out(r store.LiveStream, viewers int64) Stream {
 	st := Stream{ID: r.ID, CreatorID: r.CreatorID, Title: r.Title, Topic: r.Topic, Status: r.Status, CreatedAt: r.CreatedAt,
-		StartedAt: r.StartedAt, EndedAt: r.EndedAt, StopReason: r.StopReason, PeakViewers: int64(r.PeakViewers)}
+		StartedAt: r.StartedAt, EndedAt: r.EndedAt, StopReason: r.StopReason, PeakViewers: int64(r.PeakViewers), FollowersOnly: r.FollowersOnly}
 	if r.Status == StatusLive {
 		st.Viewers = viewers
-		if s.cfg.PlaybackURL != "" {
+		// A followers-only playlist URL is filled by withTicket for someone
+		// allowed to watch.
+		if s.cfg.PlaybackURL != "" && !r.FollowersOnly {
 			st.HLSURL = strings.TrimRight(s.cfg.PlaybackURL, "/") + "/" + s.cfg.App + "/" + r.ID.String() + "/llhls.m3u8"
 		}
 	}
@@ -219,6 +285,88 @@ func (s *service) one(ctx context.Context, r store.LiveStream) (Stream, error) {
 	return xs[0], nil
 }
 
+// withTicket fills a followers-only stream's playlist URL with a playback
+// ticket for viewer, who must already be allowed to watch.
+func (s *service) withTicket(st Stream, viewer uuid.UUID, now time.Time) Stream {
+	if !st.FollowersOnly || st.Status != StatusLive || s.cfg.PlaybackURL == "" {
+		return st
+	}
+	exp := now.Add(TicketTTL).Unix()
+	st.HLSURL = strings.TrimRight(s.cfg.PlaybackURL, "/") + "/" + s.cfg.App + "/" + st.ID.String() + "/llhls.m3u8?" +
+		url.Values{"u": {viewer.String()}, "e": {strconv.FormatInt(exp, 10)}, "t": {s.ticket(st.ID, viewer, exp)}}.Encode()
+	return st
+}
+
+func (s *service) ticket(stream, viewer uuid.UUID, exp int64) string {
+	m := hmac.New(sha256.New, s.cfg.TicketKey)
+	m.Write([]byte(stream.String() + "|" + viewer.String() + "|" + strconv.FormatInt(exp, 10)))
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
+}
+
+// validTicket checks a playback ticket from a playlist URL's query.
+func (s *service) validTicket(stream uuid.UUID, q url.Values, now time.Time) bool {
+	viewer, err := uuid.Parse(q.Get("u"))
+	if err != nil {
+		return false
+	}
+	exp, err := strconv.ParseInt(q.Get("e"), 10, 64)
+	if err != nil || now.Unix() > exp {
+		return false
+	}
+	return hmac.Equal([]byte(q.Get("t")), []byte(s.ticket(stream, viewer, exp)))
+}
+
+// mayWatch reports whether p may watch a followers-only stream of creator.
+func (s *service) mayWatch(ctx context.Context, p authz.Principal, followersOnly bool, creator uuid.UUID) (bool, error) {
+	if !followersOnly || p.UserID == creator || p.HasRole(authz.RoleModerator) {
+		return true, nil
+	}
+	if s.deps.Follows == nil {
+		return false, nil
+	}
+	return s.deps.Follows.Follows(ctx, p.UserID, creator)
+}
+
+func (s *service) Eligibility(ctx context.Context) (Eligibility, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return Eligibility{}, err
+	}
+	return s.eligibility(ctx, p, time.Now())
+}
+
+func (s *service) eligibility(ctx context.Context, p authz.Principal, now time.Time) (Eligibility, error) {
+	var out Eligibility
+	if s.cfg.MinAge > 0 {
+		switch age, ok := p.Age(now); {
+		case !ok:
+			out.Reasons = append(out.Reasons, ReasonAgeUnknown)
+		case age < s.cfg.MinAge:
+			out.Reasons = append(out.Reasons, ReasonUnderAge)
+		}
+	}
+	if s.cfg.MinAccountAge > 0 && s.deps.People != nil {
+		u, err := s.deps.People.Get(ctx, p.UserID)
+		if err != nil {
+			return Eligibility{}, err
+		}
+		if now.Sub(u.CreatedAt) < s.cfg.MinAccountAge {
+			out.Reasons = append(out.Reasons, ReasonAccountTooNew)
+		}
+	}
+	if s.deps.Strikes != nil {
+		n, err := s.deps.Strikes.ActiveStrikes(ctx, p.UserID)
+		if err != nil {
+			return Eligibility{}, err
+		}
+		if n > 0 {
+			out.Reasons = append(out.Reasons, ReasonActiveStrike)
+		}
+	}
+	out.Eligible = len(out.Reasons) == 0
+	return out, nil
+}
+
 func trimmed(v string, field string, min, max int) (string, *httpx.FieldError) {
 	v = strings.TrimSpace(v)
 	if n := utf8.RuneCountInString(v); n < min || n > max {
@@ -227,7 +375,7 @@ func trimmed(v string, field string, min, max int) (string, *httpx.FieldError) {
 	return v, nil
 }
 
-func (s *service) Create(ctx context.Context, title, topic string) (Setup, error) {
+func (s *service) Create(ctx context.Context, title, topic string, followersOnly bool) (Setup, error) {
 	p, err := authz.FromContext(ctx)
 	if err != nil {
 		return Setup{}, err
@@ -250,6 +398,14 @@ func (s *service) Create(ctx context.Context, title, topic string) (Setup, error
 	if s.cfg.IngestURL == "" {
 		return Setup{}, httpx.Unprocessable("live-unavailable", "LIVE is not available", "this server has no LIVE media server configured")
 	}
+	el, err := s.eligibility(ctx, p, time.Now())
+	if err != nil {
+		return Setup{}, err
+	}
+	if !el.Eligible {
+		return Setup{}, httpx.Unprocessable("live-not-eligible", "Not eligible to go LIVE",
+			"going LIVE needs a birth date showing 18 or older, an account at least 30 days old and no active strike ("+strings.Join(el.Reasons, ", ")+")")
+	}
 	key, err := newKey()
 	if err != nil {
 		return Setup{}, err
@@ -268,7 +424,7 @@ func (s *service) Create(ctx context.Context, title, topic string) (Setup, error
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
-		out, err = q.InsertStream(ctx, store.InsertStreamParams{ID: uuid.New(), CreatorID: p.UserID, Title: title, Topic: topic, KeyHash: hashKey(key)})
+		out, err = q.InsertStream(ctx, store.InsertStreamParams{ID: uuid.New(), CreatorID: p.UserID, Title: title, Topic: topic, KeyHash: hashKey(key), FollowersOnly: followersOnly})
 		var pg *pgconn.PgError
 		if errors.As(err, &pg) && pg.Code == "23505" { // a concurrent create won
 			return httpx.Conflict("another stream was created at the same time")
@@ -278,7 +434,7 @@ func (s *service) Create(ctx context.Context, title, topic string) (Setup, error
 	if err != nil {
 		return Setup{}, err
 	}
-	return Setup{Stream: s.out(out, 0), IngestURL: strings.TrimRight(s.cfg.IngestURL, "/"), StreamKey: key}, nil
+	return Setup{Stream: s.withTicket(s.out(out, 0), p.UserID, time.Now()), IngestURL: strings.TrimRight(s.cfg.IngestURL, "/"), StreamKey: key}, nil
 }
 
 func (s *service) page(ctx context.Context, rows []store.LiveStream, limit int, key func(Stream) httpx.Cursor) (httpx.Page[Stream], error) {
@@ -331,15 +487,26 @@ func (s *service) visible(ctx context.Context, id uuid.UUID) (authz.Principal, s
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && r.StartedAt == nil && r.CreatorID != p.UserID) {
 		return p, r, httpx.NotFound("")
 	}
-	return p, r, err
+	if err != nil {
+		return p, r, err
+	}
+	ok, err := s.mayWatch(ctx, p, r.FollowersOnly, r.CreatorID)
+	if err != nil {
+		return p, r, err
+	}
+	if !ok {
+		return p, r, httpx.Forbidden("this LIVE is for the creator's followers; follow them to watch")
+	}
+	return p, r, nil
 }
 
 func (s *service) Get(ctx context.Context, id uuid.UUID) (Stream, error) {
-	_, r, err := s.visible(ctx, id)
+	p, r, err := s.visible(ctx, id)
 	if err != nil {
 		return Stream{}, err
 	}
-	return s.one(ctx, r)
+	st, err := s.one(ctx, r)
+	return s.withTicket(st, p.UserID, time.Now()), err
 }
 
 func (s *service) End(ctx context.Context, id uuid.UUID) (Stream, error) {
@@ -417,7 +584,7 @@ func (s *service) Watch(ctx context.Context, id uuid.UUID) (Stream, error) {
 		}
 		st.PeakViewers = st.Viewers
 	}
-	return st, nil
+	return s.withTicket(st, p.UserID, time.Now()), nil
 }
 
 func (s *service) Chat(ctx context.Context, id uuid.UUID, after *httpx.Cursor, limit int) (ChatPage, error) {
@@ -534,9 +701,7 @@ func streamName(raw string) (*url.URL, string, bool) {
 
 func (s *service) Admit(ctx context.Context, a Admission) (Verdict, error) {
 	if a.Direction != "incoming" {
-		// Playback is public for LIVE streams (ADR 0020, OQ-V2); only
-		// publishing is checked.
-		return Verdict{Allowed: true}, nil
+		return s.admitPlayback(ctx, a)
 	}
 	u, name, ok := streamName(a.URL)
 	if !ok {
@@ -580,6 +745,37 @@ func (s *service) Admit(ctx context.Context, a Admission) (Verdict, error) {
 		return nil
 	})
 	return v, err
+}
+
+// admitPlayback lets anyone play a public stream (ADR 0020, OQ-V2); a
+// followers-only stream needs a valid playback ticket in the playlist URL.
+func (s *service) admitPlayback(ctx context.Context, a Admission) (Verdict, error) {
+	if a.Status == "closing" {
+		return Verdict{Allowed: true}, nil
+	}
+	u, err := url.Parse(a.URL)
+	if err != nil {
+		return Verdict{Reason: "malformed url"}, nil
+	}
+	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(parts) < 2 {
+		return Verdict{Reason: "malformed url"}, nil
+	}
+	id, err := uuid.Parse(parts[1])
+	if err != nil {
+		return Verdict{Reason: "unknown stream"}, nil
+	}
+	r, err := s.q.GetStream(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Verdict{Reason: "unknown stream"}, nil
+	}
+	if err != nil {
+		return Verdict{}, err
+	}
+	if r.FollowersOnly && !s.validTicket(id, u.Query(), time.Now()) {
+		return Verdict{Reason: "followers only"}, nil
+	}
+	return Verdict{Allowed: true}, nil
 }
 
 // closed ends a LIVE stream whose encoder disconnected. The closing URL may

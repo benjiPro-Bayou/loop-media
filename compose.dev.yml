@@ -397,6 +397,8 @@ services:
       LOOP_LIVE_WEBHOOK_SECRET_FILE: /run/secrets/live-webhook-secret
       LOOP_LIVE_API_URL: http://ome:8081
       LOOP_LIVE_API_TOKEN_FILE: /run/secrets/live-api-token
+      # Development users are minutes old; production keeps the 30-day minimum.
+      LOOP_LIVE_MIN_ACCOUNT_AGE: 0s
     volumes:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: core-api } }
     depends_on:

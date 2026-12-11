@@ -1,6 +1,6 @@
 -- name: InsertStream :one
-INSERT INTO live.streams (id, creator_id, title, topic, key_hash)
-VALUES (sqlc.arg(id), sqlc.arg(creator_id), sqlc.arg(title), sqlc.arg(topic), sqlc.arg(key_hash))
+INSERT INTO live.streams (id, creator_id, title, topic, key_hash, followers_only)
+VALUES (sqlc.arg(id), sqlc.arg(creator_id), sqlc.arg(title), sqlc.arg(topic), sqlc.arg(key_hash), sqlc.arg(followers_only))
 RETURNING *;
 
 -- name: GetStream :one

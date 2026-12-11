@@ -37,6 +37,22 @@ type Principal struct {
 	Roles    []string
 	ACR      string    // authentication context class of the login
 	AuthTime time.Time // time of the last interactive login
+	// BirthDate is the date of birth the user gave Keycloak, if any.
+	BirthDate *time.Time
+}
+
+// Age is the caller's age in whole years at t; ok is false when no birth
+// date is known.
+func (p Principal) Age(t time.Time) (years int, ok bool) {
+	if p.BirthDate == nil {
+		return 0, false
+	}
+	b := *p.BirthDate
+	years = t.Year() - b.Year()
+	if t.Month() < b.Month() || (t.Month() == b.Month() && t.Day() < b.Day()) {
+		years--
+	}
+	return years, true
 }
 
 // HasRole reports whether the caller holds role.

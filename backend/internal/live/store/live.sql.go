@@ -70,7 +70,7 @@ func (q *Queries) CountViewers(ctx context.Context, arg CountViewersParams) ([]C
 const endStream = `-- name: EndStream :one
 UPDATE live.streams SET status = $1, ended_at = now(), stopped_by = $2, stop_reason = $3
 WHERE id = $4
-RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers
+RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only
 `
 
 type EndStreamParams struct {
@@ -101,12 +101,13 @@ func (q *Queries) EndStream(ctx context.Context, arg EndStreamParams) (LiveStrea
 		&i.StoppedBy,
 		&i.StopReason,
 		&i.PeakViewers,
+		&i.FollowersOnly,
 	)
 	return i, err
 }
 
 const getStream = `-- name: GetStream :one
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers FROM live.streams WHERE id = $1
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams WHERE id = $1
 `
 
 func (q *Queries) GetStream(ctx context.Context, id uuid.UUID) (LiveStream, error) {
@@ -125,12 +126,13 @@ func (q *Queries) GetStream(ctx context.Context, id uuid.UUID) (LiveStream, erro
 		&i.StoppedBy,
 		&i.StopReason,
 		&i.PeakViewers,
+		&i.FollowersOnly,
 	)
 	return i, err
 }
 
 const getStreamByKeyForUpdate = `-- name: GetStreamByKeyForUpdate :one
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers FROM live.streams WHERE key_hash = $1 FOR UPDATE
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams WHERE key_hash = $1 FOR UPDATE
 `
 
 func (q *Queries) GetStreamByKeyForUpdate(ctx context.Context, keyHash []byte) (LiveStream, error) {
@@ -149,12 +151,13 @@ func (q *Queries) GetStreamByKeyForUpdate(ctx context.Context, keyHash []byte) (
 		&i.StoppedBy,
 		&i.StopReason,
 		&i.PeakViewers,
+		&i.FollowersOnly,
 	)
 	return i, err
 }
 
 const getStreamForUpdate = `-- name: GetStreamForUpdate :one
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers FROM live.streams WHERE id = $1 FOR UPDATE
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetStreamForUpdate(ctx context.Context, id uuid.UUID) (LiveStream, error) {
@@ -173,6 +176,7 @@ func (q *Queries) GetStreamForUpdate(ctx context.Context, id uuid.UUID) (LiveStr
 		&i.StoppedBy,
 		&i.StopReason,
 		&i.PeakViewers,
+		&i.FollowersOnly,
 	)
 	return i, err
 }
@@ -209,17 +213,18 @@ func (q *Queries) InsertChat(ctx context.Context, arg InsertChatParams) (LiveCha
 }
 
 const insertStream = `-- name: InsertStream :one
-INSERT INTO live.streams (id, creator_id, title, topic, key_hash)
-VALUES ($1, $2, $3, $4, $5)
-RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers
+INSERT INTO live.streams (id, creator_id, title, topic, key_hash, followers_only)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only
 `
 
 type InsertStreamParams struct {
-	ID        uuid.UUID
-	CreatorID uuid.UUID
-	Title     string
-	Topic     string
-	KeyHash   []byte
+	ID            uuid.UUID
+	CreatorID     uuid.UUID
+	Title         string
+	Topic         string
+	KeyHash       []byte
+	FollowersOnly bool
 }
 
 func (q *Queries) InsertStream(ctx context.Context, arg InsertStreamParams) (LiveStream, error) {
@@ -229,6 +234,7 @@ func (q *Queries) InsertStream(ctx context.Context, arg InsertStreamParams) (Liv
 		arg.Title,
 		arg.Topic,
 		arg.KeyHash,
+		arg.FollowersOnly,
 	)
 	var i LiveStream
 	err := row.Scan(
@@ -244,6 +250,7 @@ func (q *Queries) InsertStream(ctx context.Context, arg InsertStreamParams) (Liv
 		&i.StoppedBy,
 		&i.StopReason,
 		&i.PeakViewers,
+		&i.FollowersOnly,
 	)
 	return i, err
 }
@@ -303,7 +310,7 @@ func (q *Queries) ListChat(ctx context.Context, arg ListChatParams) ([]LiveChatM
 }
 
 const listCreatorStreams = `-- name: ListCreatorStreams :many
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers FROM live.streams
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams
 WHERE creator_id = $1
   AND ($2::timestamptz IS NULL
        OR (created_at, id) < ($2::timestamptz, $3::uuid))
@@ -345,6 +352,7 @@ func (q *Queries) ListCreatorStreams(ctx context.Context, arg ListCreatorStreams
 			&i.StoppedBy,
 			&i.StopReason,
 			&i.PeakViewers,
+			&i.FollowersOnly,
 		); err != nil {
 			return nil, err
 		}
@@ -357,7 +365,7 @@ func (q *Queries) ListCreatorStreams(ctx context.Context, arg ListCreatorStreams
 }
 
 const listLiveStreams = `-- name: ListLiveStreams :many
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers FROM live.streams
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams
 WHERE status = 'live'
   AND ($1::timestamptz IS NULL
        OR (started_at, id) < ($1::timestamptz, $2::uuid))
@@ -393,6 +401,7 @@ func (q *Queries) ListLiveStreams(ctx context.Context, arg ListLiveStreamsParams
 			&i.StoppedBy,
 			&i.StopReason,
 			&i.PeakViewers,
+			&i.FollowersOnly,
 		); err != nil {
 			return nil, err
 		}
@@ -405,7 +414,7 @@ func (q *Queries) ListLiveStreams(ctx context.Context, arg ListLiveStreamsParams
 }
 
 const listRecentStops = `-- name: ListRecentStops :many
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers FROM live.streams
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams
 WHERE status = 'stopped' AND ended_at >= $1
 ORDER BY ended_at DESC, id DESC
 LIMIT $2
@@ -438,6 +447,7 @@ func (q *Queries) ListRecentStops(ctx context.Context, arg ListRecentStopsParams
 			&i.StoppedBy,
 			&i.StopReason,
 			&i.PeakViewers,
+			&i.FollowersOnly,
 		); err != nil {
 			return nil, err
 		}
@@ -470,7 +480,7 @@ func (q *Queries) LiveMonitorCounts(ctx context.Context, since *time.Time) (Live
 }
 
 const openStreamByCreatorForUpdate = `-- name: OpenStreamByCreatorForUpdate :one
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers FROM live.streams WHERE creator_id = $1 AND status IN ('created', 'live') FOR UPDATE
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams WHERE creator_id = $1 AND status IN ('created', 'live') FOR UPDATE
 `
 
 func (q *Queries) OpenStreamByCreatorForUpdate(ctx context.Context, creatorID uuid.UUID) (LiveStream, error) {
@@ -489,6 +499,7 @@ func (q *Queries) OpenStreamByCreatorForUpdate(ctx context.Context, creatorID uu
 		&i.StoppedBy,
 		&i.StopReason,
 		&i.PeakViewers,
+		&i.FollowersOnly,
 	)
 	return i, err
 }
@@ -510,7 +521,7 @@ func (q *Queries) RaisePeak(ctx context.Context, arg RaisePeakParams) error {
 const startStream = `-- name: StartStream :one
 UPDATE live.streams SET status = 'live', started_at = coalesce(started_at, now())
 WHERE id = $1
-RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers
+RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only
 `
 
 func (q *Queries) StartStream(ctx context.Context, id uuid.UUID) (LiveStream, error) {
@@ -529,6 +540,7 @@ func (q *Queries) StartStream(ctx context.Context, id uuid.UUID) (LiveStream, er
 		&i.StoppedBy,
 		&i.StopReason,
 		&i.PeakViewers,
+		&i.FollowersOnly,
 	)
 	return i, err
 }

@@ -8,7 +8,7 @@ import { CameraStage } from "../../components/CameraStage";
 import { Chip, Group, IconButton, Row, Tile, goBack } from "../../components/kit";
 import { Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
 import { useApi } from "../../lib/api";
-import { createLive, endLive, useLiveStream, type LiveSetup } from "../../lib/live";
+import { createLive, ELIGIBILITY_TEXT, endLive, useLiveEligibility, useLiveStream, type LiveSetup } from "../../lib/live";
 import { usePref } from "../../lib/prefs";
 import { color, font, radius } from "../../lib/theme";
 import { compact } from "../../lib/videos";
@@ -17,8 +17,10 @@ import { compact } from "../../lib/videos";
 // shows the RTMP server and one-time stream key for an encoder such as OBS;
 // publishing straight from the phone camera needs a native encoder module
 // and comes later. The stream goes LIVE when the encoder connects, and this
-// screen then shows viewers and End LIVE. Followers-only streams, LIVE
-// moderators and gifts (coins) are open questions, so they are not offered.
+// screen then shows viewers and End LIVE. Going LIVE needs a date of birth
+// showing 18 or older, a 30-day-old account and no active strike (OQ-L4
+// default); "Who can watch" offers followers only. LIVE moderators and
+// gifts (coins, release 2) are not offered.
 // "Pin products" belongs to Shop and is out of the first release.
 const TOPICS = ["DIY", "Cooking", "Gaming", "Music", "Chat", "Fitness"];
 
@@ -29,6 +31,9 @@ export default function GoLive() {
   const [title, setTitle] = useState("");
   const [topic, setTopic] = usePref<string | null>("live.topic", null);
   const [setup, setSetup] = useState<LiveSetup | null>(null);
+  const [followersOnly, setFollowersOnly] = usePref<boolean>("live.followersOnly", false);
+  const eligibility = useLiveEligibility();
+  const blocked = eligibility && !eligibility.eligible ? eligibility.reasons : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const tools: { n: string; i: IconName; run?: () => void }[] = [
@@ -40,7 +45,7 @@ export default function GoLive() {
   const start = async () => {
     setBusy(true);
     setError(null);
-    const r = await createLive(api, title.trim(), topic ?? "");
+    const r = await createLive(api, title.trim(), topic ?? "", followersOnly);
     setBusy(false);
     if (typeof r === "string") setError(r);
     else setSetup(r);
@@ -76,11 +81,17 @@ export default function GoLive() {
           </View>
         </View>
         <Group>
-          <Row icon="public" label="Who can watch" value="Everyone" />
+          <Row
+            icon={followersOnly ? "group" : "public"}
+            label="Followers only"
+            sub={followersOnly ? "Only your followers can watch" : "Everyone can watch"}
+            toggle={{ value: followersOnly, onChange: setFollowersOnly }}
+          />
           <Row icon="filter-alt" label="Comment filter" onPress={() => router.push("/settings/content")} last />
         </Group>
+        {blocked ? <Notice title="You can’t go LIVE yet" detail={blocked.map((r) => ELIGIBILITY_TEXT[r]).join(" ")} /> : null}
         {error ? <Notice title="Couldn’t start LIVE" detail={error} /> : null}
-        <Button label="Go LIVE" icon="sensors" busy={busy} disabled={!title.trim()} onPress={() => void start()} style={{ backgroundColor: color.live }} />
+        <Button label="Go LIVE" icon="sensors" busy={busy} disabled={!title.trim() || !!blocked} onPress={() => void start()} style={{ backgroundColor: color.live }} />
         <Text style={styles.hint}>You’ll get a server address and stream key for OBS or another RTMP encoder.</Text>
         <View style={[styles.modes, { paddingBottom: Math.max(insets.bottom, 6) }]}>
           <Pressable onPress={() => router.replace("/post")} accessibilityRole="button" accessibilityLabel="Post" hitSlop={8}>

@@ -12,7 +12,7 @@ import (
 
 func liveStreamOut(s live.Stream) LiveStream {
 	out := LiveStream{Id: s.ID, CreatorId: s.CreatorID, Title: s.Title, Topic: s.Topic, Status: LiveStreamStatus(s.Status), CreatedAt: s.CreatedAt,
-		StartedAt: s.StartedAt, EndedAt: s.EndedAt, StopReason: s.StopReason, Viewers: s.Viewers, PeakViewers: s.PeakViewers}
+		StartedAt: s.StartedAt, EndedAt: s.EndedAt, StopReason: s.StopReason, Viewers: s.Viewers, PeakViewers: s.PeakViewers, FollowersOnly: s.FollowersOnly}
 	if s.HLSURL != "" {
 		out.Playback = &LivePlayback{HlsUrl: s.HLSURL}
 	}
@@ -60,7 +60,7 @@ func (h *Handlers) CreateLiveStream(ctx context.Context, req CreateLiveStreamReq
 	if req.Body.Topic != nil {
 		topic = *req.Body.Topic
 	}
-	s, err := h.S.Live.Create(ctx, req.Body.Title, topic)
+	s, err := h.S.Live.Create(ctx, req.Body.Title, topic, req.Body.FollowersOnly != nil && *req.Body.FollowersOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -133,4 +133,16 @@ func (h *Handlers) GetLiveMonitor(ctx context.Context, _ GetLiveMonitorRequestOb
 		out.RecentStops = append(out.RecentStops, liveStreamOut(s))
 	}
 	return out, nil
+}
+
+func (h *Handlers) GetLiveEligibility(ctx context.Context, _ GetLiveEligibilityRequestObject) (GetLiveEligibilityResponseObject, error) {
+	e, err := h.S.Live.Eligibility(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reasons := make([]LiveEligibilityReasons, len(e.Reasons))
+	for i, r := range e.Reasons {
+		reasons[i] = LiveEligibilityReasons(r)
+	}
+	return GetLiveEligibility200JSONResponse{Eligible: e.Eligible, Reasons: reasons}, nil
 }

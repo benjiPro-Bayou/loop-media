@@ -61,6 +61,9 @@ type CoreAPI struct {
 	LiveWebhookSecretFile string // shared with the media server's AdmissionWebhooks
 	LiveAPIURL            string // media server REST API, e.g. http://ome:8081 (moderator stop)
 	LiveAPITokenFile      string
+	// LiveMinAccountAge: how old an account must be to go LIVE (default 30
+	// days; 0 in the development stack so the seeded creator can stream).
+	LiveMinAccountAge time.Duration
 }
 
 // LoadCoreAPI reads LOOP_* variables. Required values without a safe
@@ -127,6 +130,9 @@ func LoadCoreAPI() (CoreAPI, error) {
 	// 2 GiB is the ceiling in the contract (content.MaxUploadBytes).
 	if c.UploadMaxBytes, err = strconv.ParseInt(envOr("LOOP_UPLOAD_MAX_BYTES", "2147483648"), 10, 64); err != nil || c.UploadMaxBytes < 1 || c.UploadMaxBytes > 2<<30 {
 		errs = append(errs, "LOOP_UPLOAD_MAX_BYTES")
+	}
+	if c.LiveMinAccountAge, err = time.ParseDuration(envOr("LOOP_LIVE_MIN_ACCOUNT_AGE", "720h")); err != nil || c.LiveMinAccountAge < 0 {
+		errs = append(errs, "LOOP_LIVE_MIN_ACCOUNT_AGE")
 	}
 	if c.UploadURLTTL, err = time.ParseDuration(envOr("LOOP_UPLOAD_URL_TTL", "15m")); err != nil {
 		errs = append(errs, "LOOP_UPLOAD_URL_TTL")

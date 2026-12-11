@@ -27,7 +27,7 @@ func liveCall[T any](t *testing.T, r req, status int) T {
 func TestLiveStreamLifecycle(t *testing.T) {
 	creator, viewer := signedUp(t), signedUp(t)
 	mod := signedUp(t, withRoles(authz.RoleModerator), withMFA(time.Minute))
-	admit := liveSvc(authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute})
+	admit := liveSvc(authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}, live.Deps{})
 	ctx := context.Background()
 
 	// Set up; a second setup retires the unused first key.
@@ -119,7 +119,7 @@ func TestLiveStreamLifecycle(t *testing.T) {
 
 func TestLiveEncoderDisconnectEndsTheStream(t *testing.T) {
 	creator := signedUp(t)
-	admit := liveSvc(authz.StepUpPolicy{})
+	admit := liveSvc(authz.StepUpPolicy{}, live.Deps{})
 	ctx := context.Background()
 	setup := liveCall[api.LiveStreamSetup](t, req{method: "POST", path: "/v1/live/streams", as: &creator, idem: uuid.NewString(),
 		body: map[string]any{"title": "Quick one"}}, 201)
