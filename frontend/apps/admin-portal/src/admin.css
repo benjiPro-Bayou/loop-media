@@ -232,3 +232,14 @@ button.ad-tab[aria-selected="true"] { background: var(--op-card); }
 .ad-setrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; font-size: 13px; }
 .ad-matrix th[scope="row"] { border-bottom: 1px solid var(--op-line); text-transform: none; letter-spacing: normal; font-size: 13px; font-weight: 400; color: var(--op-ink); background: transparent; min-width: 200px; vertical-align: middle; }
 .ad-matrix th[scope="row"] .op-mu { display: block; margin-top: 2px; }
+
+/* Dead letters (ADR 0027) */
+.ad-dlhelp { margin: 0; font-size: 13px; max-width: 72ch; }
+.ad-dlresult:empty { display: none; }
+.ad-dlresult { margin: 0; font-size: 13px; }
+.ad-dlevent summary { cursor: pointer; }
+.ad-dlmeta { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0; font-size: 12px; }
+.ad-dlmeta dt { color: #57534c; }
+.ad-dlmeta dd { margin: 0; }
+.ad-dlpayload { max-width: 420px; max-height: 200px; overflow: auto; margin: 0; padding: 8px; border-radius: 8px; background: #efede8; color: #1a1917; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
+.ad-dlacts { gap: 6px; flex-wrap: nowrap; }

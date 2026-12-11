@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../../web-client/e2e/a11y";
-import { resetOtp, staffSignIn } from "../../web-client/e2e/stack";
+import { resetOtp, seedDeadLetter, staffSignIn } from "../../web-client/e2e/stack";
 
 // The portal at phone, tablet and desktop widths: the page never scrolls
 // sideways (wide tables scroll inside their card). Screenshots go to
@@ -39,6 +39,23 @@ test("Logs fits phone, tablet and desktop", async ({ page }) => {
     expect(overflow, `logs scrolls sideways at ${s.name} width`).toBeLessThanOrEqual(0);
     await page.screenshot({ path: `test-results/responsive/admin-logs-${s.name}.png`, fullPage: true });
     await expectAccessible(page, `admin-logs-${s.name}`);
+  }
+});
+
+test("Dead letters fits phone, tablet and desktop", async ({ page }) => {
+  seedDeadLetter();
+  resetOtp("admin");
+  await page.goto("/");
+  await staffSignIn(page, "admin");
+  await page.getByRole("link", { name: "Dead letters" }).click();
+  await expect(page.getByRole("heading", { name: "Dead letters" })).toBeVisible();
+  for (const s of sizes) {
+    await page.setViewportSize({ width: s.width, height: s.height });
+    await page.waitForLoadState("networkidle");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `dead letters scrolls sideways at ${s.name} width`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `test-results/responsive/admin-dead-letters-${s.name}.png`, fullPage: true });
+    await expectAccessible(page, `admin-dead-letters-${s.name}`);
   }
 });
 

@@ -208,6 +208,10 @@ func run(m *testing.M) int {
 	go func() { _ = events.Consume(bg, js, "search-indexer", search.Subjects, finder.Handle) }()
 	stats := analytics.New(pool, videos, people)
 	go func() { _ = events.Consume(bg, js, "analytics", analytics.Subjects, stats.Handle) }()
+	deadLetters := admin.NewDeadLetters(pool, js, stepUp)
+	go func() {
+		_ = events.Consume(bg, js, events.DeadLetterConsumer, []string{events.DeadLetterSubject}, deadLetters.Handle)
+	}()
 	// TTL 0: tests see standing changes at once.
 	standingCache := moderation.NewStandingCache(pool, 0)
 	deps = api.RouterDeps{
@@ -221,6 +225,7 @@ func run(m *testing.M) int {
 			Notifications: notes,
 			Messages:      messages.New(pool, people, soc, filter),
 			Rules:         rules.NewAdmin(filter, stepUp),
+			DeadLetters:   deadLetters,
 			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),

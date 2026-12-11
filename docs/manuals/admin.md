@@ -55,6 +55,24 @@ Only administrators can search logs, with a recent MFA sign-in. Searches
 are structured: the portal never sends a raw query to the log store.
 Logs can contain personal data, so do not copy them outside the portal.
 
+## Dead letters
+
+**Dead letters** (under Platform) lists events a background consumer gave
+up on after 20 tries, for example a notification that could not be
+written while the database was down (ADR 0027).
+
+1. Read the **Error** and open the event to see its body. **Logs** shows
+   more about the failure.
+2. Fix the cause first. Then select **Replay**: the event goes again to
+   that consumer only. Consumers ignore events they have already handled,
+   so a replay never doubles anything. If it fails again, it comes back
+   to the list.
+3. **Dismiss** closes an event that no longer matters, without replaying
+   it.
+
+Filter by **Status** to see replayed or dismissed events. Both actions
+need a recent MFA sign-in and are written to the audit trail.
+
 ## Roles & access
 
 **Roles & access** (under Platform) shows and changes who can do what in

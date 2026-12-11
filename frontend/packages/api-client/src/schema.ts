@@ -742,6 +742,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/dead-letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dead letters
+         * @description Events a consumer gave up on after 20 tries (ADR 0027), most recent failure first. Admin role and step-up MFA required.
+         */
+        get: operations["listDeadLetters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/dead-letters/{dead_letter_id}/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dead letter ID. */
+                dead_letter_id: components["parameters"]["DeadLetterId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay a dead letter
+         * @description Delivers the event again to the consumer that gave up on it, and to no other. Consumers are idempotent, so an event that did take effect changes nothing. A replayed or dismissed dead letter is 422 `dead-letter-resolved`; if the replay fails again the dead letter reopens. Admin role and step-up MFA required; audited.
+         */
+        post: operations["replayDeadLetter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/dead-letters/{dead_letter_id}/dismissal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dead letter ID. */
+                dead_letter_id: components["parameters"]["DeadLetterId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss a dead letter
+         * @description Closes a dead letter without replaying it, for an event that no longer matters. A resolved dead letter is 422 `dead-letter-resolved`. Admin role and step-up MFA required; audited.
+         */
+        post: operations["dismissDeadLetter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/audit": {
         parameters: {
             query?: never;
@@ -3306,6 +3372,48 @@ export interface components {
             items: components["schemas"]["AccessRequest"][];
             next_cursor: string | null;
         };
+        DeadLetter: {
+            /** Format: uuid */
+            id: string;
+            /** @description The consumer that gave up */
+            consumer: string;
+            /** @description The event subject */
+            subject: string;
+            /**
+             * Format: uuid
+             * @description The outbox ID of the event.
+             */
+            event_id: string;
+            /** @description The event body as JSON text */
+            payload: string;
+            payload_truncated: boolean;
+            /** @description The last error the consumer logged. */
+            error: string;
+            /**
+             * Format: int32
+             * @description Tries before it gave up.
+             */
+            deliveries: number;
+            /**
+             * Format: int32
+             * @description Times this event became a dead letter (a failed replay adds one).
+             */
+            failures: number;
+            /** Format: date-time */
+            first_failed_at: string;
+            /** Format: date-time */
+            last_failed_at: string;
+            /** @enum {string} */
+            status: "open" | "replayed" | "dismissed";
+            /** Format: uuid */
+            resolved_by: string | null;
+            /** Format: date-time */
+            resolved_at: string | null;
+        };
+        DeadLetterPage: {
+            items: components["schemas"]["DeadLetter"][];
+            next_cursor: string | null;
+        };
         AccessDecisionInput: {
             /** @enum {string} */
             decision: "approve" | "reject";
@@ -3583,6 +3691,8 @@ export interface components {
         CampaignId: string;
         /** @description Access request ID. */
         AccessRequestId: string;
+        /** @description Dead letter ID. */
+        DeadLetterId: string;
         /** @description Rule ID. */
         RuleId: string;
         /** @description Keyword list ID. */
@@ -4842,6 +4952,98 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listDeadLetters: {
+        parameters: {
+            query?: {
+                /** @description Default `open`. */
+                status?: "open" | "replayed" | "dismissed";
+                /** @description Only this consumer (for example notifications). */
+                consumer?: string;
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of dead letters. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadLetterPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    replayDeadLetter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dead letter ID. */
+                dead_letter_id: components["parameters"]["DeadLetterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The dead letter, now replayed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadLetter"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    dismissDeadLetter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Dead letter ID. */
+                dead_letter_id: components["parameters"]["DeadLetterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The dead letter, now dismissed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadLetter"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

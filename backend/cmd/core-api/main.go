@@ -220,6 +220,12 @@ func run() error {
 			slog.Error("media results consumer stopped", "err", err)
 		}
 	}()
+	deadLetters := admin.NewDeadLetters(pool, js, stepUp)
+	go func() {
+		if err := events.Consume(ctx, js, events.DeadLetterConsumer, []string{events.DeadLetterSubject}, deadLetters.Handle); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("dead-letters consumer stopped", "err", err)
+		}
+	}()
 	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
 	logs, err := admin.NewLogs(admin.LokiConfig{URL: cfg.LokiURL, CAFile: cfg.LokiCAFile, Tenant: cfg.LokiTenant}, stepUp)
 	if err != nil {
@@ -245,6 +251,7 @@ func run() error {
 			Messages:      messages.New(pool, people, soc, filter),
 			Rules:         rules.NewAdmin(filter, stepUp),
 			Logs:          logs,
+			DeadLetters:   deadLetters,
 			Roles:         identity.New(pool, directory, stepUp),
 			Search:        finder,
 			Payments:      payments.New(pool, stepUp),
