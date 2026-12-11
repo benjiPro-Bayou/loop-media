@@ -42,6 +42,7 @@ type Rendition struct {
 // Ladder is the HLS rendition ladder, largest first. A source smaller
 // than a rung skips it; the smallest rung is always produced.
 var Ladder = []Rendition{
+	{Name: "1080p", Short: 1080, VideoKbps: 5000},
 	{Name: "720p", Short: 720, VideoKbps: 2800},
 	{Name: "360p", Short: 360, VideoKbps: 800},
 }
@@ -108,8 +109,13 @@ func parseProbe(b []byte) (Probe, error) {
 	default:
 		return Probe{}, fmt.Errorf("%w: container %q", ErrUnreadable, j.Format.Name)
 	}
-	if d, err := strconv.ParseFloat(j.Format.Duration, 64); err == nil && d > 0 && d < math.MaxInt32/1000 {
-		p.DurationMS = int32(math.Round(d * 1000))
+	if d, err := strconv.ParseFloat(j.Format.Duration, 64); err == nil && d > 0 {
+		// A duration too large for int32 milliseconds is saturated, so
+		// the worker's length limit still rejects it.
+		p.DurationMS = math.MaxInt32
+		if d < math.MaxInt32/1000 {
+			p.DurationMS = int32(math.Round(d * 1000))
+		}
 	}
 	found := false
 	for _, s := range j.Streams {

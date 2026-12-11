@@ -83,7 +83,7 @@ URL for the `quarantine` bucket. The client uploads straight to MinIO, then
 calls `POST /v1/videos/{id}/complete`; core-api checks the stored object's
 size and moves the video to `uploaded` and writes `video.uploaded` to the
 outbox. media-worker scans the original with ClamAV, transcodes it to HLS
-(720p and 360p) with a thumbnail, and reports `media.transcoded` or
+(1080p, 720p and 360p, never upscaled) with a thumbnail, and reports `media.transcoded` or
 `media.rejected`; core-api then publishes the video (with `playback` URLs)
 or marks it rejected and tells the creator (ADR 0015).
 
