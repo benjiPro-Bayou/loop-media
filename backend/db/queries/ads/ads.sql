@@ -26,10 +26,10 @@ RETURNING *;
 
 -- name: InsertCampaign :one
 INSERT INTO ads.campaigns (id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor,
-                           starts_on, ends_on, created_by)
+                           starts_on, ends_on, created_by, excluded_tags)
 VALUES (sqlc.arg(id), sqlc.arg(advertiser_id), sqlc.arg(name), sqlc.arg(format), sqlc.arg(video_id), sqlc.arg(landing_url),
         sqlc.arg(countries), sqlc.arg(min_age), sqlc.arg(currency), sqlc.arg(budget_minor), sqlc.arg(starts_on), sqlc.arg(ends_on),
-        sqlc.arg(created_by))
+        sqlc.arg(created_by), sqlc.arg(excluded_tags))
 RETURNING *;
 
 -- name: GetCampaign :one
@@ -73,3 +73,27 @@ SELECT
 SELECT review_reason, count(*)::bigint AS n FROM ads.campaigns
 WHERE status = 'rejected' AND reviewed_at >= sqlc.arg(since)
 GROUP BY review_reason ORDER BY n DESC, review_reason LIMIT 5;
+
+-- name: ServableCampaigns :many
+-- Approved campaigns of verified advertisers running today that target the
+-- viewer's country and age and have not reached the daily cap for them;
+-- least seen today first.
+SELECT c.*, a.name AS advertiser_name, coalesce(i.served, 0)::int AS served_today
+FROM ads.campaigns c
+JOIN ads.advertisers a ON a.id = c.advertiser_id AND a.kyb_status = 'verified'
+LEFT JOIN ads.impressions i ON i.campaign_id = c.id AND i.user_id = sqlc.arg(user_id) AND i.day = sqlc.arg(today)::date
+WHERE c.status = 'approved'
+  AND sqlc.arg(today)::date BETWEEN c.starts_on AND c.ends_on
+  AND sqlc.arg(country)::text = ANY(c.countries)
+  AND c.min_age <= sqlc.arg(age)::int
+  AND coalesce(i.served, 0) < sqlc.arg(daily_cap)::int
+ORDER BY coalesce(i.served, 0), random()
+LIMIT sqlc.arg(row_limit);
+
+-- name: RecordImpression :exec
+INSERT INTO ads.impressions (campaign_id, user_id, day)
+VALUES (sqlc.arg(campaign_id), sqlc.arg(user_id), sqlc.arg(day))
+ON CONFLICT (campaign_id, user_id, day) DO UPDATE SET served = ads.impressions.served + 1;
+
+-- name: PurgeImpressions :execrows
+DELETE FROM ads.impressions WHERE day < sqlc.arg(before)::date;

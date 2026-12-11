@@ -218,7 +218,8 @@ func run() error {
 			slog.Error("analytics consumer stopped", "err", err)
 		}
 	}()
-	go purgeExpired(ctx, pool, stats, filter)
+	adServer := ads.NewServer(pool)
+	go purgeExpired(ctx, pool, stats, filter, adServer)
 	go func() {
 		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, newAccountHold(pool, cfg.NewAccountHold))); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
@@ -247,7 +248,7 @@ func run() error {
 		Services: api.Services{
 			Users:         people,
 			Content:       videos,
-			Feed:          feed.New(videos),
+			Feed:          feed.New(videos, feed.Deps{Ads: adServer, Reports: standingCache}),
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
@@ -328,8 +329,8 @@ func newAccountHold(pool *pgxpool.Pool, maxAge time.Duration) *content.Hold {
 }
 
 // purgeExpired deletes data past its retention once an hour: raw views,
-// rule hits and notifications.
-func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Service, filter *rules.Engine) {
+// rule hits, notifications and ad impressions.
+func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Service, filter *rules.Engine, adServer ads.Server) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -347,6 +348,11 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 			slog.Error("notifications purge failed", "err", err)
 		} else if n > 0 {
 			slog.Info("notifications purged", "rows", n)
+		}
+		if n, err := adServer.PurgeImpressions(ctx, time.Now()); err != nil {
+			slog.Error("ad impressions purge failed", "err", err)
+		} else if n > 0 {
+			slog.Info("ad impressions purged", "rows", n)
 		}
 		select {
 		case <-ctx.Done():

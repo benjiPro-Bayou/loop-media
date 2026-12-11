@@ -54,3 +54,8 @@ FROM moderation.reports WHERE target_id = sqlc.arg(target_id);
 SELECT target_id, count(*) AS n FROM moderation.reports
 WHERE target_id = ANY(sqlc.arg(target_ids)::uuid[])
 GROUP BY target_id;
+
+-- name: CountOpenReportsOnTargets :many
+SELECT target_id, count(*) AS n FROM moderation.reports
+WHERE target_id = ANY(sqlc.arg(target_ids)::uuid[]) AND status = 'open'
+GROUP BY target_id;

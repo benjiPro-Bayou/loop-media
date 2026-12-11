@@ -54,11 +54,39 @@ credit" tab with credit lines and utilisation, and a "Brand safety" tab.
   a decision, with an audit trail, before any ad is served.
 - Not built, because the services behind them do not exist yet: the
   design's Billing & credit tab (invoices, credit lines, utilisation,
-  overdue accounts), the Brand safety tab, the global search box, ad
-  delivery in the feed, pacing and spend, and advertiser self-service.
+  overdue accounts), the Brand safety tab, the global search box, pacing
+  and spend, and advertiser self-service. Ad delivery in the feed was
+  added later (see "Ad serving" below).
   The tabs are left out rather than shown empty.
 - Budgets are recorded but nothing is charged; no money moves through the
   ledger until billing is decided (OQ-A1).
+
+## Ad serving (2026-12-11, OQ-A2 and OQ-A3 defaults)
+
+Applied with the recommended defaults from the open-decisions document,
+until the owners decide otherwise:
+
+- **Frequency.** `GET /feed` inserts one promoted video after every 8
+  organic videos, never as the first or last item of a page. A campaign
+  is shown at most once per page and at most 3 times a day to the same
+  viewer (`ads.impressions`, one row per campaign, viewer and UTC day,
+  purged after 30 days by the analytics purge job). Least-served
+  campaigns go first.
+- **Eligibility.** Only approved campaigns of verified advertisers, inside
+  their dates, whose video is published. Viewers must be 18 or older and
+  at least the campaign's minimum age, and their country must be in the
+  campaign's countries. Age and country come from the Keycloak user
+  profile attributes `birthdate` and `country` (token claims); a viewer
+  without either sees no ads. No other profile data is used.
+- **Brand safety.** A slot is skipped when either neighbouring video has
+  an open report. A campaign may list up to 20 `excluded_tags`; it is not
+  placed next to a video whose caption carries one of those hashtags.
+- **Clients.** `Video.promotion` (campaign, advertiser name, landing URL)
+  marks a promoted item. Web and mobile show "Sponsored" in place of the
+  time and a "Learn more" link (`rel="sponsored"`). The business portal's
+  new-campaign form takes the excluded hashtags.
+- Still open: creator allow/block lists, category exclusions, pacing and
+  spend against budget, and consent rules for targeting per country.
 
 ## Open questions
 
