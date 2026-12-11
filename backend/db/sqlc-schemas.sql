@@ -13,3 +13,4 @@ CREATE SCHEMA helpdesk;
 CREATE SCHEMA ads;
 CREATE SCHEMA live;
 CREATE SCHEMA analytics;
+CREATE SCHEMA identity;

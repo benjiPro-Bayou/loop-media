@@ -32,6 +32,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
+	"github.com/benjipro-bayou/loop-media/backend/internal/identity"
 	"github.com/benjipro-bayou/loop-media/backend/internal/integrations"
 	"github.com/benjipro-bayou/loop-media/backend/internal/live"
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
@@ -224,6 +225,14 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	var directory identity.Directory
+	if cfg.DirectoryURL != "" {
+		secret, err := identity.ReadSecret(cfg.DirectorySecretFile)
+		if err != nil {
+			return fmt.Errorf("directory secret: %w", err)
+		}
+		directory = identity.NewKeycloak(identity.KeycloakConfig{URL: cfg.DirectoryURL, Realm: cfg.DirectoryRealm, ClientID: cfg.DirectoryClientID, ClientSecret: secret})
+	}
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
@@ -236,6 +245,7 @@ func run() error {
 			Messages:      messages.New(pool, people, soc, filter),
 			Rules:         rules.NewAdmin(filter, stepUp),
 			Logs:          logs,
+			Roles:         identity.New(pool, directory, stepUp),
 			Search:        finder,
 			Payments:      payments.New(pool, stepUp),
 			Integrations:  integrations.New(pool),

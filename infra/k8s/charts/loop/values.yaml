@@ -56,6 +56,10 @@ platform:
   # label). Leave empty to turn the screen off.
   lokiURL: http://loki-gateway.monitoring.svc
   lokiTenant: ""
+  # Admin Roles screen (ADR 0026): core-api changes staff realm roles
+  # through Keycloak's admin API (keycloakInternalURL) with the
+  # core-api-directory service account. false turns the screen off.
+  rolesScreen: true
   namespaces: [data, storage, identity, messaging, vault, monitoring, media]
   ingressNamespace: ingress-nginx
   monitoringNamespace: monitoring
@@ -73,6 +77,7 @@ vault:
   natsPath: kv/data/loop/core-api/nats # keys: password, ca_crt
   searchPath: kv/data/loop/core-api/search # keys: password, ca_crt
   livePath: kv/data/loop/core-api/live # keys: webhook_secret, api_token (shared with OvenMediaEngine)
+  directoryPath: kv/data/loop/core-api/keycloak-directory # key: client_secret of Keycloak client core-api-directory (ADR 0026)
   mediaWorkerRole: loop-media-worker
   mediaWorkerS3Path: kv/data/loop/media-worker/s3     # keys: access_key, secret_key
   mediaWorkerNatsPath: kv/data/loop/media-worker/nats # keys: password, ca_crt

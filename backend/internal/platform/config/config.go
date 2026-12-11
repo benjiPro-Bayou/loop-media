@@ -47,11 +47,17 @@ type CoreAPI struct {
 	CORSOrigins     []string
 	// LIVE (ADR 0020). Without LiveIngestURL and LiveWebhookSecretFile,
 	// creating a stream is refused and the admission webhook refuses all.
-	LiveIngestURL         string // shown to encoders, e.g. rtmp://live.loop.example:1935/app
-	LivePlaybackURL       string // LL-HLS base, e.g. https://live.loop.example
-	LokiURL               string // Loki HTTP API for the admin Logs screen; empty turns it off
-	LokiCAFile            string
-	LokiTenant            string
+	LiveIngestURL   string // shown to encoders, e.g. rtmp://live.loop.example:1935/app
+	LivePlaybackURL string // LL-HLS base, e.g. https://live.loop.example
+	LokiURL         string // Loki HTTP API for the admin Logs screen; empty turns it off
+	LokiCAFile      string
+	LokiTenant      string
+	// Roles & access (ADR 0026): Keycloak admin API through a service
+	// account. An empty DirectoryURL turns the Roles screen off.
+	DirectoryURL          string // Keycloak base URL, e.g. http://keycloak:8080/auth
+	DirectoryRealm        string
+	DirectoryClientID     string
+	DirectorySecretFile   string
 	LiveWebhookSecretFile string // shared with the media server's AdmissionWebhooks
 	LiveAPIURL            string // media server REST API, e.g. http://ome:8081 (moderator stop)
 	LiveAPITokenFile      string
@@ -107,6 +113,10 @@ func LoadCoreAPI() (CoreAPI, error) {
 		LokiURL:               os.Getenv("LOOP_LOKI_URL"),
 		LokiCAFile:            os.Getenv("LOOP_LOKI_CA_FILE"),
 		LokiTenant:            os.Getenv("LOOP_LOKI_TENANT"),
+		DirectoryURL:          os.Getenv("LOOP_KEYCLOAK_ADMIN_URL"),
+		DirectoryRealm:        envOr("LOOP_KEYCLOAK_REALM", "loop"),
+		DirectoryClientID:     envOr("LOOP_DIRECTORY_CLIENT_ID", "core-api-directory"),
+		DirectorySecretFile:   os.Getenv("LOOP_DIRECTORY_SECRET_FILE"),
 	}
 	if c.RateLimit, err = strconv.Atoi(envOr("LOOP_RATE_LIMIT", "300")); err != nil || c.RateLimit < 1 {
 		errs = append(errs, "LOOP_RATE_LIMIT")

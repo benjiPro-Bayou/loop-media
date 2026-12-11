@@ -63,11 +63,11 @@ flowchart LR
 | live | `live` | LIVE streams: one-time stream keys, admission of encoders, viewers, chat, moderator stop (ADR 0020) |
 | analytics | `analytics` | Creator analytics: views and profile views reported by the apps, likes, comments and follows counted from events, overview per period (ADR 0021) |
 | integrations | `integrations` | Connector registry and draft versions; secrets only as Vault references |
+| identity | `identity` | Staff roles: permission matrix, grants and removals through Keycloak's admin API, access requests for admin and finance that need a second admin (ADR 0026) |
 | audit | `audit` | Append-only, hash-chained log of staff actions (ADR 0008) |
 | platform | `platform` | Shared: outbox and its relay to NATS, idempotency keys, HTTP middleware, auth, config, secrets |
 
-Not built yet: identity (beyond Keycloak), admin (beyond connectors), help
-desk, push notifications and real-time delivery (the apps poll).
+Not built yet: push notifications and real-time delivery (the apps poll).
 
 ## Main flows
 
@@ -138,6 +138,7 @@ on 127.0.0.1. Everything else is on the private compose network.
 | core-api | Redis | TLS 6379 | Rate limits | ACL user `core-api`, CA from Vault PKI |
 | core-api | MinIO | HTTP 9000 | Presign, object size | User `core-api`, upload bucket only |
 | core-api | Keycloak | HTTP 8080 | JWKS | None |
+| core-api | Keycloak | HTTP 8080 | Admin API: read users, change realm-role mappings (ADR 0026) | Client credentials of `core-api-directory`, secret from Vault |
 | core-api, media-worker | NATS | TLS 4222 | Events (JetStream) | Own user each; media-worker publishes `loop.media.>` only |
 | Encoder (OBS) | OvenMediaEngine | RTMP 1935 | Publish a LIVE stream | One-time stream key, checked by core-api |
 | gateway | OvenMediaEngine | HTTP 3333 | `/live/app/` LL-HLS playback, GET only | None (stream IDs; admitted streams only) |

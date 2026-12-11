@@ -15,10 +15,14 @@ import { LivePage } from "./LivePage";
 import { LogsPage } from "./LogsPage";
 import { OverviewPage } from "./OverviewPage";
 import { ReportsPage } from "./ReportsPage";
+import { RolesPage } from "./RolesPage";
 import { RulesPage } from "./RulesPage";
 import { useRoles } from "./Shell";
 import { UserPage } from "./UserPage";
 import { UsersPage } from "./UsersPage";
+import { applyWellness } from "./wellness";
+
+applyWellness();
 
 const config = await loadPortalConfig({
   apiBaseUrl: "http://localhost:8080/v1",
@@ -45,6 +49,7 @@ function Routes() {
     if (admin && path === "/audit") return <AuditPage />;
     if (admin && path === "/logs") return <LogsPage />;
     if (admin && path === "/connectors") return <ConnectorsPage />;
+    if (admin && path === "/roles") return <RolesPage />;
     return null;
   })();
   useEffect(() => {

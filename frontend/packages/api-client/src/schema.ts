@@ -599,6 +599,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Role permission matrix
+         * @description What each staff role can do, as the service layer enforces it, with the number of people holding each role (ADR 0026). Roles live in Keycloak; 503 when core-api has no Keycloak admin client. Admin role and step-up MFA required.
+         */
+        get: operations["getRoleMatrix"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Staff members
+         * @description People holding at least one staff role, newest account first, with their roles and whether they have an OTP app. Admin role and step-up MFA required.
+         */
+        get: operations["listStaff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/role-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grant a staff role
+         * @description Gives a user a staff role. Moderator, support, ads and staff are granted at once. Admin and finance are sensitive: the grant becomes an access request that a second administrator must approve (status `pending`). Nobody changes their own roles (422 `self-grant`); a role already held is 422 `role-held`; a second pending request for the same role is 422 `request-pending`. A user without an OTP app must enrol one at the next sign-in. Admin role and step-up MFA required; audited.
+         */
+        post: operations["grantRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/role-removals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove a staff role
+         * @description Takes a staff role away and signs the user out everywhere, so the role is gone from new tokens at once. Nobody changes their own roles (422 `self-grant`); a role not held is 422 `role-not-held`. Admin role and step-up MFA required; audited.
+         */
+        post: operations["removeRole"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Access requests
+         * @description Requests for sensitive roles (admin, finance), newest first. Admin role and step-up MFA required.
+         */
+        get: operations["listAccessRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/access-requests/{request_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access request ID. */
+                request_id: components["parameters"]["AccessRequestId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or reject an access request
+         * @description Approving applies the role in Keycloak. The administrator who asked, and the person the role is for, cannot approve (422 `second-admin`); a decided request is 422 `request-decided`. Admin role and step-up MFA required; audited.
+         */
+        post: operations["decideAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/security": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * SSO and security settings
+         * @description The realm's sign-in policy as Keycloak reports it, read-only, with the step-up window and how many staff have no OTP app yet. Admin role and step-up MFA required.
+         */
+        get: operations["getSecuritySettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/audit": {
         parameters: {
             query?: never;
@@ -3080,6 +3223,116 @@ export interface components {
             total: number;
             next_cursor: string | null;
         };
+        /** @enum {string} */
+        StaffRole: "admin" | "moderator" | "support" | "finance" | "ads" | "staff";
+        /** @enum {string} */
+        RoleLevel: "full" | "scoped" | "none";
+        RolePermission: {
+            key: string;
+            label: string;
+            /** @description The limit on a scoped level */
+            note: string;
+        };
+        RoleColumn: {
+            role: components["schemas"]["StaffRole"];
+            description: string;
+            /** @description Grants need a second administrator. */
+            sensitive: boolean;
+            /** Format: int32 */
+            members: number;
+            /** @description Level per permission key. */
+            levels: {
+                [key: string]: components["schemas"]["RoleLevel"];
+            };
+        };
+        RoleMatrix: {
+            permissions: components["schemas"]["RolePermission"][];
+            roles: components["schemas"]["RoleColumn"][];
+        };
+        StaffMember: {
+            /** Format: uuid */
+            id: string;
+            username: string;
+            email: string;
+            enabled: boolean;
+            /** @description Has an OTP app enrolled. */
+            otp: boolean;
+            /** Format: date-time */
+            created_at: string;
+            roles: components["schemas"]["StaffRole"][];
+        };
+        StaffPage: {
+            items: components["schemas"]["StaffMember"][];
+            next_cursor: string | null;
+        };
+        RoleGrantInput: {
+            username: string;
+            role: components["schemas"]["StaffRole"];
+            reason: string;
+        };
+        RoleGrantResult: {
+            /** @enum {string} */
+            status: "granted" | "pending";
+            /** @description Present when the status is pending. */
+            request?: components["schemas"]["AccessRequest"];
+        };
+        RoleRemovalInput: {
+            /** Format: uuid */
+            user_id: string;
+            role: components["schemas"]["StaffRole"];
+            reason: string;
+        };
+        AccessRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            user_id: string;
+            username: string;
+            role: components["schemas"]["StaffRole"];
+            reason: string;
+            /** Format: uuid */
+            requested_by: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected";
+            /** Format: uuid */
+            decided_by: string | null;
+            decision_note: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        AccessRequestPage: {
+            items: components["schemas"]["AccessRequest"][];
+            next_cursor: string | null;
+        };
+        AccessDecisionInput: {
+            /** @enum {string} */
+            decision: "approve" | "reject";
+            note?: string;
+        };
+        SecuritySettings: {
+            /** @description Staff APIs need a recent OTP sign-in. */
+            step_up_for_staff: boolean;
+            /** Format: int32 */
+            step_up_max_age_seconds: number;
+            password_policy: string;
+            brute_force_protected: boolean;
+            /** Format: int32 */
+            failure_factor: number;
+            /** Format: int32 */
+            session_idle_seconds: number;
+            /** Format: int32 */
+            session_max_seconds: number;
+            /** Format: int32 */
+            access_token_seconds: number;
+            refresh_token_rotates: boolean;
+            registration_allowed: boolean;
+            /** Format: int32 */
+            staff_without_otp: number;
+            /** Format: int64 */
+            pending_requests: number;
+        };
         LogServices: {
             items: string[];
         };
@@ -3328,6 +3581,8 @@ export interface components {
         AdvertiserId: string;
         /** @description Campaign ID. */
         CampaignId: string;
+        /** @description Access request ID. */
+        AccessRequestId: string;
         /** @description Rule ID. */
         RuleId: string;
         /** @description Keyword list ID. */
@@ -4369,6 +4624,220 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LogServices"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRoleMatrix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matrix. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleMatrix"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listStaff: {
+        parameters: {
+            query?: {
+                /** @description Part of a username or email. */
+                q?: string;
+                /** @description Only holders of this role. */
+                role?: components["schemas"]["StaffRole"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of staff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    grantRole: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleGrantInput"];
+            };
+        };
+        responses: {
+            /** @description Granted, or waiting for a second administrator. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleGrantResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeRole: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleRemovalInput"];
+            };
+        };
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listAccessRequests: {
+        parameters: {
+            query?: {
+                /** @description Default `pending`. */
+                status?: "pending" | "approved" | "rejected";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequestPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    decideAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access request ID. */
+                request_id: components["parameters"]["AccessRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description The decided request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessRequest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSecuritySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecuritySettings"];
                 };
             };
             401: components["responses"]["Unauthorized"];

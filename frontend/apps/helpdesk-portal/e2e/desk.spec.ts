@@ -55,7 +55,7 @@ test("an agent answers and solves a customer's ticket, and the customer sees the
   await ticket.getByLabel("Internal note").check();
   await ticket.getByLabel("Note for agents").fill("Checked: payout is with finance.");
   await ticket.getByRole("button", { name: "Add note" }).click();
-  await expect(ticket.getByText("Checked: payout is with finance.")).toBeVisible();
+  await expect(ticket.getByRole("list", { name: "Conversation" }).getByText("Checked: payout is with finance.")).toBeVisible();
   await ticket.getByRole("button", { name: "Payout timing" }).click();
   await ticket.getByRole("button", { name: "Send & solve" }).click();
   await expect(ticket.getByText("Solved", { exact: true })).toBeVisible();

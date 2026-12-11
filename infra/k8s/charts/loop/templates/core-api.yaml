@@ -65,6 +65,11 @@ spec:
         vault.hashicorp.com/agent-inject-template-live-api-token: |
           {{`{{- with secret "`}}{{ .Values.vault.livePath }}{{`" }}{{ .Data.data.api_token }}{{ end }}`}}
         {{- end }}
+        {{- if .Values.platform.rolesScreen }}
+        vault.hashicorp.com/agent-inject-secret-keycloak-directory-secret: {{ .Values.vault.directoryPath | quote }}
+        vault.hashicorp.com/agent-inject-template-keycloak-directory-secret: |
+          {{`{{- with secret "`}}{{ .Values.vault.directoryPath }}{{`" }}{{ .Data.data.client_secret }}{{ end }}`}}
+        {{- end }}
     spec:
       serviceAccountName: core-api
       {{- include "loop.podSecurity" . | nindent 6 }}
@@ -109,6 +114,10 @@ spec:
             {{- end }}
             {{- with .Values.platform.lokiTenant }}
             - { name: LOOP_LOKI_TENANT, value: {{ . | quote }} }
+            {{- end }}
+            {{- if .Values.platform.rolesScreen }}
+            - { name: LOOP_KEYCLOAK_ADMIN_URL, value: {{ .Values.platform.keycloakInternalURL | quote }} }
+            - { name: LOOP_DIRECTORY_SECRET_FILE, value: /vault/secrets/keycloak-directory-secret }
             {{- end }}
             - { name: LOOP_MEDIA_PUBLIC_URL, value: "https://{{ .Values.hosts.uploads }}/{{ .Values.platform.mediaBucket }}" }
             - { name: LOOP_RATE_LIMIT, value: {{ .Values.coreApi.rateLimit | quote }} }

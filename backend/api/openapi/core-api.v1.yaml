@@ -1373,6 +1373,286 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Error"
+  /admin/roles:
+    get:
+      operationId: getRoleMatrix
+      tags: [admin]
+      summary: Role permission matrix
+      description: >-
+        What each staff role can do, as the service layer enforces it, with
+        the number of people holding each role (ADR 0026). Roles live in
+        Keycloak; 503 when core-api has no Keycloak admin client. Admin role
+        and step-up MFA required.
+      responses:
+        "200":
+          description: The matrix.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleMatrix"
+              examples:
+                matrix:
+                  value:
+                    permissions:
+                      - { key: reports, label: Review reports and the queue, note: "" }
+                      - { key: roles, label: Grant and remove staff roles, note: Admin and finance grants need a second admin. }
+                    roles:
+                      - { role: admin, description: "Platform settings, connectors, audit, logs and staff access.", sensitive: true, members: 1, levels: { reports: none, roles: scoped } }
+                      - { role: moderator, description: "Trust & safety.", sensitive: false, members: 4, levels: { reports: full, roles: none } }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/staff:
+    get:
+      operationId: listStaff
+      tags: [admin]
+      summary: Staff members
+      description: >-
+        People holding at least one staff role, newest account first, with
+        their roles and whether they have an OTP app. Admin role and step-up
+        MFA required.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Part of a username or email.
+          schema: { type: string, maxLength: 100 }
+        - name: role
+          in: query
+          required: false
+          description: Only holders of this role.
+          schema:
+            $ref: "#/components/schemas/StaffRole"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of staff.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - { id: 3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b, username: staff, email: staff@loop.example, enabled: true, otp: true, created_at: "2026-12-08T09:00:00Z", roles: [admin, moderator, staff] }
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/role-grants:
+    post:
+      operationId: grantRole
+      tags: [admin]
+      summary: Grant a staff role
+      description: >-
+        Gives a user a staff role. Moderator, support, ads and staff are
+        granted at once. Admin and finance are sensitive: the grant becomes
+        an access request that a second administrator must approve (status
+        `pending`). Nobody changes their own roles (422 `self-grant`); a
+        role already held is 422 `role-held`; a second pending request for
+        the same role is 422 `request-pending`. A user without an OTP app
+        must enrol one at the next sign-in. Admin role and step-up MFA
+        required; audited.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleGrantInput"
+            examples:
+              moderator:
+                value: { username: amara, role: moderator, reason: Joined the T&S night shift }
+      responses:
+        "200":
+          description: Granted, or waiting for a second administrator.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleGrantResult"
+              examples:
+                granted:
+                  value: { status: granted }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/role-removals:
+    post:
+      operationId: removeRole
+      tags: [admin]
+      summary: Remove a staff role
+      description: >-
+        Takes a staff role away and signs the user out everywhere, so the
+        role is gone from new tokens at once. Nobody changes their own roles
+        (422 `self-grant`); a role not held is 422 `role-not-held`. Admin
+        role and step-up MFA required; audited.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RoleRemovalInput"
+            examples:
+              leaver:
+                value: { user_id: 3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b, role: support, reason: Moved to another team }
+      responses:
+        "204":
+          description: Removed.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/access-requests:
+    get:
+      operationId: listAccessRequests
+      tags: [admin]
+      summary: Access requests
+      description: >-
+        Requests for sensitive roles (admin, finance), newest first. Admin
+        role and step-up MFA required.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Default `pending`.
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessRequestPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - { id: 9b2e7c41-0d3a-4f6e-8b15-2a7c9d4e6f80, user_id: 3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b, username: hana, role: finance, reason: Covers payouts while Lea is away, requested_by: 0e4d8a2b-6c1f-4b3a-9d7e-5f2a1c8b4e60, status: pending, decided_by: null, decision_note: "", created_at: "2026-12-10T08:15:00Z", decided_at: null }
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/access-requests/{request_id}/decision:
+    parameters:
+      - $ref: "#/components/parameters/AccessRequestId"
+    post:
+      operationId: decideAccessRequest
+      tags: [admin]
+      summary: Approve or reject an access request
+      description: >-
+        Approving applies the role in Keycloak. The administrator who asked,
+        and the person the role is for, cannot approve (422
+        `second-admin`); a decided request is 422 `request-decided`. Admin
+        role and step-up MFA required; audited.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessDecisionInput"
+            examples:
+              approve:
+                value: { decision: approve, note: Confirmed with the CFO }
+      responses:
+        "200":
+          description: The decided request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessRequest"
+              examples:
+                decided:
+                  $ref: "#/components/examples/AccessRequest"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+  /admin/security:
+    get:
+      operationId: getSecuritySettings
+      tags: [admin]
+      summary: SSO and security settings
+      description: >-
+        The realm's sign-in policy as Keycloak reports it, read-only, with
+        the step-up window and how many staff have no OTP app yet. Admin role
+        and step-up MFA required.
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SecuritySettings"
+              examples:
+                settings:
+                  value: { step_up_for_staff: true, step_up_max_age_seconds: 900, password_policy: length(12) and notUsername, brute_force_protected: true, failure_factor: 5, session_idle_seconds: 1800, session_max_seconds: 36000, access_token_seconds: 600, refresh_token_rotates: true, registration_allowed: true, staff_without_otp: 1, pending_requests: 0 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
   /admin/audit:
     get:
       operationId: listAuditEvents
@@ -4403,6 +4683,14 @@ components:
         type: string
         format: uuid
 
+    AccessRequestId:
+      name: request_id
+      in: path
+      required: true
+      description: Access request ID.
+      schema:
+        type: string
+        format: uuid
     RuleId:
       name: rule_id
       in: path
@@ -6327,6 +6615,123 @@ components:
           items: { $ref: "#/components/schemas/LogBucket" }
         total: { type: integer, format: int64, description: "Matching lines in the whole range." }
         next_cursor: { type: [string, "null"] }
+    StaffRole:
+      type: string
+      enum: [admin, moderator, support, finance, ads, staff]
+    RoleLevel:
+      type: string
+      enum: [full, scoped, none]
+    RolePermission:
+      type: object
+      required: [key, label, note]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        note: { type: string, description: The limit on a scoped level, if any. }
+    RoleColumn:
+      type: object
+      required: [role, description, sensitive, members, levels]
+      properties:
+        role: { $ref: "#/components/schemas/StaffRole" }
+        description: { type: string }
+        sensitive: { type: boolean, description: Grants need a second administrator. }
+        members: { type: integer, format: int32 }
+        levels:
+          type: object
+          description: Level per permission key.
+          additionalProperties: { $ref: "#/components/schemas/RoleLevel" }
+    RoleMatrix:
+      type: object
+      required: [permissions, roles]
+      properties:
+        permissions: { type: array, items: { $ref: "#/components/schemas/RolePermission" } }
+        roles: { type: array, items: { $ref: "#/components/schemas/RoleColumn" } }
+    StaffMember:
+      type: object
+      required: [id, username, email, enabled, otp, created_at, roles]
+      properties:
+        id: { type: string, format: uuid }
+        username: { type: string }
+        email: { type: string }
+        enabled: { type: boolean }
+        otp: { type: boolean, description: Has an OTP app enrolled. }
+        created_at: { type: string, format: date-time }
+        roles: { type: array, items: { $ref: "#/components/schemas/StaffRole" } }
+    StaffPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/StaffMember" } }
+        next_cursor: { type: [string, "null"] }
+    RoleGrantInput:
+      type: object
+      required: [username, role, reason]
+      additionalProperties: false
+      properties:
+        username: { type: string, minLength: 1, maxLength: 255 }
+        role: { $ref: "#/components/schemas/StaffRole" }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+    RoleGrantResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [granted, pending] }
+        request:
+          description: Present when the status is pending.
+          $ref: "#/components/schemas/AccessRequest"
+    RoleRemovalInput:
+      type: object
+      required: [user_id, role, reason]
+      additionalProperties: false
+      properties:
+        user_id: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/StaffRole" }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+    AccessRequest:
+      type: object
+      required: [id, user_id, username, role, reason, requested_by, status, decided_by, decision_note, created_at, decided_at]
+      properties:
+        id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
+        username: { type: string }
+        role: { $ref: "#/components/schemas/StaffRole" }
+        reason: { type: string }
+        requested_by: { type: string, format: uuid }
+        status: { type: string, enum: [pending, approved, rejected] }
+        decided_by: { type: [string, "null"], format: uuid }
+        decision_note: { type: string }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
+    AccessRequestPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AccessRequest" } }
+        next_cursor: { type: [string, "null"] }
+    AccessDecisionInput:
+      type: object
+      required: [decision]
+      additionalProperties: false
+      properties:
+        decision: { type: string, enum: [approve, reject] }
+        note: { type: string, maxLength: 200 }
+    SecuritySettings:
+      type: object
+      required: [step_up_for_staff, step_up_max_age_seconds, password_policy, brute_force_protected, failure_factor, session_idle_seconds, session_max_seconds, access_token_seconds, refresh_token_rotates, registration_allowed, staff_without_otp, pending_requests]
+      properties:
+        step_up_for_staff: { type: boolean, description: Staff APIs need a recent OTP sign-in. }
+        step_up_max_age_seconds: { type: integer, format: int32 }
+        password_policy: { type: string }
+        brute_force_protected: { type: boolean }
+        failure_factor: { type: integer, format: int32 }
+        session_idle_seconds: { type: integer, format: int32 }
+        session_max_seconds: { type: integer, format: int32 }
+        access_token_seconds: { type: integer, format: int32 }
+        refresh_token_rotates: { type: boolean }
+        registration_allowed: { type: boolean }
+        staff_without_otp: { type: integer, format: int32 }
+        pending_requests: { type: integer, format: int64 }
+
     LogServices:
       type: object
       required: [items]
@@ -6421,6 +6826,8 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Appeal" }
   examples:
+    AccessRequest:
+      value: { id: 9b2e7c41-0d3a-4f6e-8b15-2a7c9d4e6f80, user_id: 3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b, username: hana, role: finance, reason: Covers payouts while Lea is away, requested_by: 0e4d8a2b-6c1f-4b3a-9d7e-5f2a1c8b4e60, status: approved, decided_by: 7c3a9e1d-2b4f-4a6c-8e0d-1f5b3a7c9e24, decision_note: Confirmed with the CFO, created_at: "2026-12-10T08:15:00Z", decided_at: "2026-12-10T08:40:00Z" }
     Rule:
       value:
         id: 2c9d7e1a-4b6f-4a3e-9d21-7f8e9a0b1c2d

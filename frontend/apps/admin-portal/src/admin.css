@@ -205,3 +205,30 @@ button.ad-tab[aria-selected="true"] { background: var(--op-card); }
 .ad-raw { margin: 0; background: #1f1e1c; border-radius: 8px; padding: 10px 12px; white-space: pre-wrap; word-break: break-all; color: #e9e6df; }
 .ad-logempty { color: #a8a49b; padding: 16px 14px; margin: 0; }
 .ad-older { margin: 12px 14px 0; }
+
+/* Wellness safeguard (wellness.ts): grayscale always, blurred until the
+   reviewer hovers or focuses the video. */
+:root[data-wellness="on"] .op-main video { filter: grayscale(1) blur(14px); transition: filter 0.2s; }
+:root[data-wellness="on"] .op-main video:hover,
+:root[data-wellness="on"] .op-main video:focus-visible { filter: grayscale(1); }
+@media (prefers-reduced-motion: reduce) { :root[data-wellness="on"] .op-main video { transition: none; } }
+
+/* Roles & access (admin 13) */
+.ad-matrix th[scope="col"] { text-align: center; font-size: 11px; line-height: 1.2; white-space: normal; min-width: 72px; }
+.ad-matrix th[scope="col"]:first-child { text-align: left; min-width: 180px; }
+.ad-matrix td.ad-rlv { text-align: center; }
+.ad-rlv .material-symbols-rounded { font-size: 18px; vertical-align: middle; }
+.ad-rlv-full { color: oklch(0.5 0.13 140); }
+.ad-rlv-scoped { color: oklch(0.55 0.13 75); }
+.ad-rlv-none { color: #8a867e; }
+.ad-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 12.5px; color: var(--op-muted); padding: 10px 14px; }
+.ad-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.ad-roles { display: flex; flex-wrap: wrap; gap: 4px; }
+.ad-rkv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; margin: 10px 0 0; }
+.ad-rkv dt { color: var(--op-muted); }
+.ad-rkv dd { margin: 0; }
+.ad-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { .ad-three { grid-template-columns: 1fr; } }
+.ad-setrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; font-size: 13px; }
+.ad-matrix th[scope="row"] { border-bottom: 1px solid var(--op-line); text-transform: none; letter-spacing: normal; font-size: 13px; font-weight: 400; color: var(--op-ink); background: transparent; min-width: 200px; vertical-align: middle; }
+.ad-matrix th[scope="row"] .op-mu { display: block; margin-top: 2px; }
