@@ -45,8 +45,13 @@ export function CaptionBlock({ video }: { video: Video }) {
     <div className="caption-block">
       <div>
         <strong>{creatorLabel(video.creator_id)}</strong>
-        <span className="muted"> · {timeAgo(video.published_at ?? video.created_at)}</span>
+        <span className="muted"> · {video.promotion ? "Sponsored" : timeAgo(video.published_at ?? video.created_at)}</span>
       </div>
+      {video.promotion ? (
+        <a className="lp-btn" href={video.promotion.landing_url} target="_blank" rel="noopener noreferrer sponsored">
+          Learn more<span className="sr-only"> about {video.promotion.advertiser_name} (opens in a new tab)</span>
+        </a>
+      ) : null}
       {video.caption ? <p>{renderCaption(video.caption)}</p> : null}
     </div>
   );

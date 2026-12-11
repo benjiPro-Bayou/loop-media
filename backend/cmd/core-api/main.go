@@ -217,7 +217,8 @@ func run() error {
 			slog.Error("analytics consumer stopped", "err", err)
 		}
 	}()
-	go purgeAnalytics(ctx, stats, filter)
+	adServer := ads.NewServer(pool)
+	go purgeAnalytics(ctx, stats, filter, adServer)
 	go func() {
 		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool)); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
@@ -246,7 +247,7 @@ func run() error {
 		Services: api.Services{
 			Users:         people,
 			Content:       videos,
-			Feed:          feed.New(videos),
+			Feed:          feed.New(videos, feed.Deps{Ads: adServer, Reports: standingCache}),
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
@@ -317,7 +318,7 @@ func run() error {
 }
 
 // purgeAnalytics deletes raw views past their retention once an hour.
-func purgeAnalytics(ctx context.Context, stats analytics.Service, filter *rules.Engine) {
+func purgeAnalytics(ctx context.Context, stats analytics.Service, filter *rules.Engine, adServer ads.Server) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -330,6 +331,11 @@ func purgeAnalytics(ctx context.Context, stats analytics.Service, filter *rules.
 			slog.Error("rule hits purge failed", "err", err)
 		} else if n > 0 {
 			slog.Info("rule hits purged", "rows", n)
+		}
+		if n, err := adServer.PurgeImpressions(ctx, time.Now()); err != nil {
+			slog.Error("ad impressions purge failed", "err", err)
+		} else if n > 0 {
+			slog.Info("ad impressions purged", "rows", n)
 		}
 		select {
 		case <-ctx.Done():

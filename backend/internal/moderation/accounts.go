@@ -482,6 +482,24 @@ func NewStandingCache(pool *pgxpool.Pool, ttl time.Duration) *StandingCache {
 	return &StandingCache{q: store.New(pool), ttl: ttl, m: map[uuid.UUID]cachedStanding{}}
 }
 
+// OpenReports counts open reports on each target, for callers without a
+// moderator role (the feed's brand-safety check, ADR 0019). It reveals
+// nothing to end users: only whether an ad is placed.
+func (c *StandingCache) OpenReports(ctx context.Context, targets []uuid.UUID) (map[uuid.UUID]int64, error) {
+	out := make(map[uuid.UUID]int64, len(targets))
+	if len(targets) == 0 {
+		return out, nil
+	}
+	rows, err := c.q.CountOpenReportsOnTargets(ctx, targets)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.TargetID] = r.N
+	}
+	return out, nil
+}
+
 // ActiveStrikes counts userID's strikes that still count (StrikeWindow,
 // not voided); LIVE eligibility uses it.
 func (c *StandingCache) ActiveStrikes(ctx context.Context, userID uuid.UUID) (int64, error) {

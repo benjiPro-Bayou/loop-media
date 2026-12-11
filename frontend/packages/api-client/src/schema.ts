@@ -99,7 +99,7 @@ export interface paths {
         };
         /**
          * Feed of published videos
-         * @description Newest published videos first. Ranking is added by feed-service in a later sprint; the contract does not change.
+         * @description Newest published videos first. Ranking is added by feed-service in a later sprint; the contract does not change. Viewers 18 or older with a known country also get sponsored videos (with `promotion`), at most one after every 8 videos and each campaign at most 3 times a day; never next to a video with open reports or a hashtag the campaign excludes. Sponsored videos do not count toward `limit` or the cursor.
          */
         get: operations["getFeed"];
         put?: never;
@@ -2193,6 +2193,8 @@ export interface components {
         /** @enum {string} */
         VideoState: "awaiting_upload" | "uploaded" | "processing" | "published" | "rejected" | "removed";
         Video: {
+            /** @description Set on sponsored videos the feed places between others (at most 1 in 8, ADR 0019). Clients label them "Sponsored". */
+            promotion?: components["schemas"]["Promotion"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -2815,6 +2817,13 @@ export interface components {
         CampaignFormat: "spark" | "in_feed";
         /** @enum {string} */
         RejectReason: "misleading_claims" | "restricted_category" | "targets_minors" | "landing_page" | "brand_safety" | "creative_quality" | "other";
+        Promotion: {
+            /** Format: uuid */
+            campaign_id: string;
+            advertiser_name: string;
+            /** @description The advertiser's https page ("Learn more"). */
+            landing_url: string;
+        };
         CampaignRequest: {
             /** Format: uuid */
             advertiser_id: string;
@@ -2842,6 +2851,8 @@ export interface components {
              * @description On or after starts_on.
              */
             ends_on: string;
+            /** @description Brand safety. Hashtags (without */
+            excluded_tags?: string[];
         };
         Campaign: {
             /** Format: uuid */
@@ -2868,6 +2879,7 @@ export interface components {
             reviewed_at: string | null;
             /** Format: date-time */
             created_at: string;
+            excluded_tags: string[];
         };
         CampaignPage: {
             items: components["schemas"]["Campaign"][];

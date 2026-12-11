@@ -198,7 +198,13 @@ paths:
       operationId: getFeed
       tags: [feed]
       summary: Feed of published videos
-      description: Newest published videos first. Ranking is added by feed-service in a later sprint; the contract does not change.
+      description: >-
+        Newest published videos first. Ranking is added by feed-service in a
+        later sprint; the contract does not change. Viewers 18 or older with
+        a known country also get sponsored videos (with `promotion`), at most
+        one after every 8 videos and each campaign at most 3 times a day;
+        never next to a video with open reports or a hashtag the campaign
+        excludes. Sponsored videos do not count toward `limit` or the cursor.
       parameters:
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
@@ -4010,6 +4016,7 @@ paths:
                         review_note: ""
                         reviewed_at: null
                         created_at: "2026-12-09T10:00:00Z"
+                        excluded_tags: []
                     next_cursor: null
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -4987,6 +4994,9 @@ components:
       type: object
       required: [id, creator_id, state, caption, created_at]
       properties:
+        promotion:
+          description: Set on sponsored videos the feed places between others (at most 1 in 8, ADR 0019). Clients label them "Sponsored".
+          $ref: "#/components/schemas/Promotion"
         id:
           type: string
           format: uuid
@@ -6018,6 +6028,16 @@ components:
       type: string
       enum: [misleading_claims, restricted_category, targets_minors, landing_page, brand_safety, creative_quality, other]
 
+    Promotion:
+      type: object
+      required: [campaign_id, advertiser_name, landing_url]
+      properties:
+        campaign_id: { type: string, format: uuid }
+        advertiser_name: { type: string }
+        landing_url:
+          description: The advertiser's https page ("Learn more").
+          type: string
+
     CampaignRequest:
       type: object
       additionalProperties: false
@@ -6059,11 +6079,19 @@ components:
           description: On or after starts_on.
           type: string
           format: date
+        excluded_tags:
+          description: Brand safety. Hashtags (without #) the ad must never appear next to in the feed.
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 51
 
     Campaign:
       type: object
       required:
-        [id, advertiser_id, name, format, video_id, landing_url, countries, min_age, budget, starts_on, ends_on, status, review_reason, review_note, reviewed_at, created_at]
+        [id, advertiser_id, name, format, video_id, landing_url, countries, min_age, budget, starts_on, ends_on, status, review_reason, review_note, reviewed_at, created_at, excluded_tags]
       properties:
         id: { type: string, format: uuid }
         advertiser_id: { type: string, format: uuid }
@@ -6085,6 +6113,9 @@ components:
         review_note: { type: string }
         reviewed_at: { type: [string, "null"], format: date-time }
         created_at: { type: string, format: date-time }
+        excluded_tags:
+          type: array
+          items: { type: string }
 
     CampaignPage:
       type: object
@@ -7193,6 +7224,7 @@ components:
         review_note: ""
         reviewed_at: null
         created_at: "2026-12-09T10:00:00Z"
+        excluded_tags: [gambling]
 
     LiveStream:
       value:
