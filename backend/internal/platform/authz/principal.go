@@ -39,6 +39,8 @@ type Principal struct {
 	AuthTime time.Time // time of the last interactive login
 	// BirthDate is the date of birth the user gave Keycloak, if any.
 	BirthDate *time.Time
+	// Country is the ISO 3166-1 alpha-2 country the user chose, if any.
+	Country string
 }
 
 // Age is the caller's age in whole years at t; ok is false when no birth

@@ -30,8 +30,18 @@ extra care (open question OQ-A5).
 **New campaign**: advertiser, name, format (Spark ad promotes the
 advertiser's own post; In-feed is a separate ad slot), the video ID of a
 published video of the advertiser's own account, an https landing page,
-countries (for example `US, CA`), minimum age (18 or older), budget and
-dates. It goes to the review queue.
+countries (for example `US, CA`), minimum age (18 or older), budget,
+dates and, under Brand safety, hashtags the ad must never appear next to
+(up to 20, for example `#news, #crash`). It goes to the review queue.
+
+## Where ads appear
+
+Approved campaigns of verified advertisers are shown in the For You feed:
+one ad after every 8 videos, each campaign at most 3 times a day to the
+same person, and only to adults in the campaign's countries who are at
+least its minimum age. An ad is never placed next to a video that has an
+open report or that uses one of the campaign's excluded hashtags. Viewers
+see "Sponsored" and a "Learn more" link to the landing page.
 
 Approved campaigns can be **paused** and **resumed** from the Campaigns
 tab. Nothing is charged yet: billing is an open question (OQ-A1).

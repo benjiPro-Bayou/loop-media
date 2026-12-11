@@ -141,8 +141,11 @@ func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFe
 		return nil, err
 	}
 	items := make([]Video, len(page.Items))
-	for i, v := range page.Items {
-		items[i] = h.videoOut(v)
+	for i, it := range page.Items {
+		items[i] = h.videoOut(it.Video)
+		if p := it.Promotion; p != nil {
+			items[i].Promotion = &Promotion{CampaignId: p.CampaignID, AdvertiserName: p.AdvertiserName, LandingUrl: p.LandingURL}
+		}
 	}
 	return GetFeed200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }

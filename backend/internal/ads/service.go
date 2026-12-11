@@ -93,6 +93,7 @@ type Campaign struct {
 	ReviewNote   string
 	ReviewedAt   *time.Time
 	CreatedAt    time.Time
+	ExcludedTags []string
 }
 
 // NewCampaign is the input to CreateCampaign.
@@ -106,6 +107,8 @@ type NewCampaign struct {
 	Currency         string
 	BudgetMinor      int64
 	StartsOn, EndsOn time.Time
+	// ExcludedTags are hashtags (without #) the ad must not appear next to.
+	ExcludedTags []string
 }
 
 // Review is a decision on a campaign: approve, reject (with a reason) or
@@ -180,7 +183,7 @@ func toCampaign(c store.AdsCampaign) Campaign {
 	return Campaign{ID: c.ID, AdvertiserID: c.AdvertiserID, Name: c.Name, Format: c.Format, VideoID: c.VideoID, LandingURL: c.LandingUrl,
 		Countries: c.Countries, MinAge: int(c.MinAge), Currency: c.Currency, BudgetMinor: c.BudgetMinor, StartsOn: c.StartsOn.Time,
 		EndsOn: c.EndsOn.Time, Status: c.Status, ReviewReason: c.ReviewReason, ReviewNote: c.ReviewNote, ReviewedAt: c.ReviewedAt,
-		CreatedAt: c.CreatedAt}
+		CreatedAt: c.CreatedAt, ExcludedTags: c.ExcludedTags}
 }
 
 func cursorOf[T any](at func(T) (time.Time, uuid.UUID)) func(T) httpx.Cursor {
@@ -355,9 +358,25 @@ func (s *service) CreateCampaign(ctx context.Context, in NewCampaign) (Campaign,
 	if in.StartsOn.IsZero() || in.EndsOn.Before(in.StartsOn) {
 		bad("ends_on", "must be on or after starts_on")
 	}
+	if len(in.ExcludedTags) > MaxExcluded {
+		bad("excluded_tags", "must list at most 20 hashtags")
+	}
+	for i, t := range in.ExcludedTags {
+		t = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t), "#"))
+		if !tagWord.MatchString(t) {
+			bad("excluded_tags", "must be hashtags of letters, digits and _")
+			break
+		}
+		in.ExcludedTags[i] = t
+	}
 	if len(fields) > 0 {
 		return Campaign{}, httpx.Validation("", fields...)
 	}
+	if in.ExcludedTags == nil {
+		in.ExcludedTags = []string{}
+	}
+	slices.Sort(in.ExcludedTags)
+	in.ExcludedTags = slices.Compact(in.ExcludedTags)
 	slices.Sort(in.Countries)
 	in.Countries = slices.Compact(in.Countries)
 	adv, err := s.q.GetAdvertiser(ctx, in.AdvertiserID)
@@ -380,7 +399,8 @@ func (s *service) CreateCampaign(ctx context.Context, in NewCampaign) (Campaign,
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		c, err := s.q.WithTx(tx).InsertCampaign(ctx, store.InsertCampaignParams{ID: uuid.New(), AdvertiserID: adv.ID, Name: in.Name,
 			Format: in.Format, VideoID: in.VideoID, LandingUrl: in.LandingURL, Countries: in.Countries, MinAge: int16(in.MinAge), // #nosec G115 -- checked 18..99 above
-			Currency: in.Currency, BudgetMinor: in.BudgetMinor, StartsOn: date(in.StartsOn), EndsOn: date(in.EndsOn), CreatedBy: p.UserID})
+			Currency: in.Currency, BudgetMinor: in.BudgetMinor, StartsOn: date(in.StartsOn), EndsOn: date(in.EndsOn), CreatedBy: p.UserID,
+			ExcludedTags: in.ExcludedTags})
 		if err != nil {
 			return err
 		}

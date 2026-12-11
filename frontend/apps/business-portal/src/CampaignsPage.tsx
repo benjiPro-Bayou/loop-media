@@ -3,7 +3,7 @@ import { age, navigate, OpsNotice, useLocation } from "@loop/ui/ops";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./api";
 import { message, useAdsData } from "./data";
-import { countriesLabel, day, FORMAT_LABEL, parseCountries, REASON_LABEL, STATUS_LABEL, STATUS_TONE, type Campaign } from "./format";
+import { countriesLabel, day, FORMAT_LABEL, parseCountries, parseTags, REASON_LABEL, STATUS_LABEL, STATUS_TONE, type Campaign } from "./format";
 import { formatMoney, toMinorUnits } from "./money";
 import { AdsShell } from "./Shell";
 
@@ -190,6 +190,7 @@ function NewCampaign({ onCreated }: { onCreated: (c: Campaign) => void }) {
   const [url, setUrl] = useState("https://");
   const [countries, setCountries] = useState("");
   const [minAge, setMinAge] = useState("18");
+  const [excluded, setExcluded] = useState("");
   const [currency, setCurrency] = useState("USD");
   const [budget, setBudget] = useState("");
   const [starts, setStarts] = useState(today);
@@ -219,6 +220,7 @@ function NewCampaign({ onCreated }: { onCreated: (c: Campaign) => void }) {
             landing_url: url.trim(),
             countries: cc,
             min_age: Number(minAge),
+            excluded_tags: parseTags(excluded),
             budget: { currency: cur, minor_units: minor },
             starts_on: starts,
             ends_on: ends,
@@ -278,6 +280,10 @@ function NewCampaign({ onCreated }: { onCreated: (c: Campaign) => void }) {
         <label className="op-field">
           Minimum age <small>18 or older</small>
           <input className="op-input" type="number" required min={18} max={99} value={minAge} onChange={(e) => setMinAge(e.target.value)} />
+        </label>
+        <label className="op-field">
+          Brand safety <small>hashtags to keep the ad away from, e.g. #news, #crash</small>
+          <input className="op-input" value={excluded} onChange={(e) => setExcluded(e.target.value)} />
         </label>
         <div className="bp-money">
           <label className="op-field">

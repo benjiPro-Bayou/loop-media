@@ -34,6 +34,7 @@ type keycloakClaims struct {
 	ACR               string `json:"acr"`
 	AuthTime          int64  `json:"auth_time"`
 	Birthdate         string `json:"birthdate"` // OIDC standard claim, YYYY-MM-DD
+	Country           string `json:"country"`   // ISO 3166-1 alpha-2, from the user profile
 	RealmAccess       struct {
 		Roles []string `json:"roles"`
 	} `json:"realm_access"`
@@ -65,6 +66,9 @@ func (v *JWTVerifier) Verify(_ context.Context, raw string) (Principal, error) {
 	}
 	if d, err := time.Parse(time.DateOnly, c.Birthdate); err == nil {
 		p.BirthDate = &d
+	}
+	if len(c.Country) == 2 && c.Country[0] >= 'A' && c.Country[0] <= 'Z' && c.Country[1] >= 'A' && c.Country[1] <= 'Z' {
+		p.Country = c.Country
 	}
 	return p, nil
 }

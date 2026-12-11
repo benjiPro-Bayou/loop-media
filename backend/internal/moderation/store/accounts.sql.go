@@ -12,6 +12,37 @@ import (
 	"github.com/google/uuid"
 )
 
+const countOpenReportsOnTargets = `-- name: CountOpenReportsOnTargets :many
+SELECT target_id, count(*) AS n FROM moderation.reports
+WHERE target_id = ANY($1::uuid[]) AND status = 'open'
+GROUP BY target_id
+`
+
+type CountOpenReportsOnTargetsRow struct {
+	TargetID uuid.UUID
+	N        int64
+}
+
+func (q *Queries) CountOpenReportsOnTargets(ctx context.Context, targetIds []uuid.UUID) ([]CountOpenReportsOnTargetsRow, error) {
+	rows, err := q.db.Query(ctx, countOpenReportsOnTargets, targetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountOpenReportsOnTargetsRow
+	for rows.Next() {
+		var i CountOpenReportsOnTargetsRow
+		if err := rows.Scan(&i.TargetID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countReportsOnTarget = `-- name: CountReportsOnTarget :one
 SELECT count(*) AS total, count(*) FILTER (WHERE status = 'open') AS open
 FROM moderation.reports WHERE target_id = $1

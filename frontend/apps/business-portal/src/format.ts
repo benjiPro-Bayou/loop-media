@@ -49,6 +49,15 @@ export function parseCountries(input: string): string[] | null {
   return out.length > 50 ? null : out;
 }
 
+/** Brand-safety hashtags: "#news, crash" -> ["crash", "news"]. The API checks the limit (20). */
+export function parseTags(input: string): string[] {
+  const tags = input
+    .split(/[\s,;]+/)
+    .map((p) => p.replace(/^#+/, "").trim().toLowerCase())
+    .filter(Boolean);
+  return [...new Set(tags)].sort();
+}
+
 /** Countries for a card: the first few, then "+N". */
 export function countriesLabel(c: string[], max = 3): string {
   return c.length <= max ? c.join(", ") : `${c.slice(0, max).join(", ")} +${c.length - max}`;

@@ -45,4 +45,12 @@ type AdsCampaign struct {
 	ReviewedAt   *time.Time
 	CreatedBy    uuid.UUID
 	CreatedAt    time.Time
+	ExcludedTags []string
+}
+
+type AdsImpression struct {
+	CampaignID uuid.UUID
+	UserID     uuid.UUID
+	Day        pgtype.Date
+	Served     int32
 }

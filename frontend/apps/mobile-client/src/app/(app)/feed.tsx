@@ -1,7 +1,7 @@
 import { unwrap, type Video } from "@loop/api-client";
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, type ListViewToken, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Linking, type ListViewToken, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Caption } from "../../components/Caption";
 import { CommentsSheet } from "../../components/CommentsSheet";
@@ -70,7 +70,7 @@ export default function Feed() {
         {height > 0 ? (
           <FlatList
             data={data}
-            keyExtractor={(v) => v.id}
+            keyExtractor={(v, i) => (v.promotion ? `${v.id}:ad:${i}` : v.id)}
             pagingEnabled
             snapToInterval={height}
             decelerationRate="fast"
@@ -198,8 +198,20 @@ function Slide({ video, height, active, onComments, onShare, onLongPress }: { vi
       <View style={styles.caption}>
         <Text style={styles.creator}>
           {name}
-          <Text style={styles.time}> · {timeAgo(video.published_at ?? video.created_at)}</Text>
+          <Text style={styles.time}> · {video.promotion ? "Sponsored" : timeAgo(video.published_at ?? video.created_at)}</Text>
         </Text>
+        {video.promotion ? (
+          <Pressable
+            onPress={() => void Linking.openURL(video.promotion!.landing_url)}
+            accessibilityRole="link"
+            accessibilityLabel={`Learn more about ${video.promotion.advertiser_name}`}
+            style={styles.learn}
+            hitSlop={8}
+          >
+            <Text style={styles.learnText}>Learn more</Text>
+            <Icon name="open-in-new" size={14} />
+          </Pressable>
+        ) : null}
         {video.caption ? (
           <Text onPress={long ? () => setMore((m) => !m) : undefined}>
             <Caption text={video.caption} style={styles.captionText} numberOfLines={more ? undefined : 2} />
@@ -238,6 +250,8 @@ const styles = StyleSheet.create({
   caption: { position: "absolute", left: 14, right: 84, bottom: 20, gap: 6 },
   creator: { fontFamily: font.uiBold, fontSize: 15, color: color.text },
   time: { fontFamily: font.ui, fontSize: 13, color: color.text2 },
+  learn: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 6, minHeight: 32, paddingHorizontal: 12, borderRadius: 8, backgroundColor: "rgba(255,255,255,0.16)" },
+  learnText: { fontFamily: font.uiBold, fontSize: 13, color: color.text },
   captionText: { fontFamily: font.ui, fontSize: 14, lineHeight: 20, color: color.text },
   more: { fontFamily: font.uiBold, fontSize: 14, color: color.text2 },
   sound: { flexDirection: "row", alignItems: "center", gap: 6 },
