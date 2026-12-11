@@ -25,6 +25,44 @@ done
 # Self sign-up for the apps' "Sign up" screens (OIDC prompt=create).
 "$KC" update realms/loop "${CFG[@]}" -s registrationAllowed=true
 
+# Second factor (ADR 0026, OQ-RO2 default): a WebAuthn security key or an
+# OTP app; either reaches level 2 (acr "mfa", step-up). Someone with a
+# registered key is asked for the key; everyone else gets the OTP form,
+# which also starts OTP enrolment for staff without one. Keys are added
+# in the account console (Signing in). This converges new and existing
+# realms (loop-realm.json has the original OTP-only level 2).
+L2="authentication/flows/loop%20level%202/executions"
+ex() { "$KC" get "$1" "${CFG[@]}" -r loop --fields id,displayName,level --format csv --noquotes; }
+if ! ex "$L2" | grep -q ',loop security key,0$'; then
+  ex "$L2" | while IFS=, read -r id name level; do
+    if [ "$level:$name" = "0:OTP Form" ]; then "$KC" delete "authentication/executions/$id" "${CFG[@]}" -r loop; fi
+  done
+  for sf in "loop security key" "loop otp"; do
+    "$KC" create "$L2/flow" "${CFG[@]}" -r loop -s alias="$sf" -s type=basic-flow -s description="Second factor" >/dev/null
+  done
+  SK="authentication/flows/loop%20security%20key/executions"
+  OT="authentication/flows/loop%20otp/executions"
+  "$KC" create "$SK/execution" "${CFG[@]}" -r loop -s provider=conditional-user-configured >/dev/null
+  "$KC" create "$SK/execution" "${CFG[@]}" -r loop -s provider=webauthn-authenticator >/dev/null
+  "$KC" create "$OT/execution" "${CFG[@]}" -r loop -s provider=conditional-credential >/dev/null
+  "$KC" create "$OT/execution" "${CFG[@]}" -r loop -s provider=auth-otp-form >/dev/null
+  cid=$(ex "$OT" | grep ',Condition - credential,' | cut -d, -f1)
+  # OTP only when no security key was used in this sign-in.
+  "$KC" create "authentication/executions/$cid/config" "${CFG[@]}" -r loop -s alias=loop-no-security-key \
+    -s config.credentials=webauthn -s config.included=false >/dev/null
+fi
+ex "$L2" | while IFS=, read -r id name level; do
+  case "$level:$name" in
+    "0:loop security key") req=CONDITIONAL p=20 ;;
+    "0:loop otp") req=CONDITIONAL p=30 ;;
+    "1:Condition - user configured" | "1:Condition - credential") req=REQUIRED p=10 ;;
+    "1:WebAuthn Authenticator" | "1:OTP Form") req=REQUIRED p=20 ;;
+    *) continue ;;
+  esac
+  "$KC" update "$L2" "${CFG[@]}" -r loop -b "{\"id\":\"$id\",\"requirement\":\"$req\",\"priority\":$p}"
+done
+"$KC" update realms/loop "${CFG[@]}" -s webAuthnPolicyRpEntityName=Loop -s webAuthnPolicyUserVerificationRequirement=preferred
+
 cid=$("$KC" get clients "${CFG[@]}" -r loop -q clientId=docs-proxy --fields id --format csv --noquotes)
 "$KC" update "clients/$cid" "${CFG[@]}" -r loop -s "secret=$(cat "$S/docs-proxy-client-secret")"
 

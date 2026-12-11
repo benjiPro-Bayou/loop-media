@@ -1,5 +1,5 @@
 #!/bin/bash
-# Development only: removes a dev user's OTP device and asks them to enrol
+# Development only: removes a dev user's OTP device (and security keys) and asks them to enrol
 # again at next sign-in, so end-to-end tests can enrol a known secret.
 # With --no-enrol the device is removed and nothing is asked at next
 # sign-in (for users without a staff role). Run through
@@ -14,7 +14,7 @@ id=$("$KC" get users "${CFG[@]}" -r loop -q "username=$1" -q exact=true --fields
 [ -n "$id" ] || { echo "no such user: $1" >&2; exit 1; }
 "$KC" get "users/$id/credentials" "${CFG[@]}" -r loop --fields id,type --format csv --noquotes |
   while IFS=, read -r cred type; do
-    if [ "$type" = otp ]; then "$KC" delete "users/$id/credentials/$cred" "${CFG[@]}" -r loop; fi
+    case "$type" in otp | webauthn) "$KC" delete "users/$id/credentials/$cred" "${CFG[@]}" -r loop ;; esac
   done
 if [ "${2:-}" = --no-enrol ]; then
   "$KC" update "users/$id" "${CFG[@]}" -r loop -s 'requiredActions=[]'
