@@ -18,3 +18,6 @@ SELECT count(*) FROM notifications.notifications WHERE user_id = sqlc.arg(user_i
 -- name: MarkAllRead :execrows
 UPDATE notifications.notifications SET read_at = now()
 WHERE user_id = sqlc.arg(user_id) AND read_at IS NULL;
+
+-- name: PurgeNotificationsBefore :execrows
+DELETE FROM notifications.notifications WHERE created_at < sqlc.arg(before);

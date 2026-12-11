@@ -30,6 +30,7 @@ type State string
 const (
 	StateAwaitingUpload State = "awaiting_upload"
 	StateUploaded       State = "uploaded"
+	StateInReview       State = "in_review" // new-account hold
 	StatePublished      State = "published"
 	StateRemoved        State = "removed"
 )
@@ -78,7 +79,8 @@ type StartUpload struct {
 type Service interface {
 	StartUpload(ctx context.Context, in StartUpload) (UploadTicket, error)
 	CompleteUpload(ctx context.Context, id uuid.UUID) (Video, error)
-	// Get returns a video the caller may see: published, or their own.
+	// Get returns a video the caller may see: published, or their own;
+	// moderators also see held (in_review) videos.
 	Get(ctx context.Context, id uuid.UUID) (Video, error)
 	ListPublished(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
 	// ListByCreator returns a creator's published videos, newest first;
@@ -90,6 +92,10 @@ type Service interface {
 	// Restore puts a removed video back (it must have been transcoded).
 	// Moderators only; the moderation module calls it inside its checks.
 	Restore(ctx context.Context, id uuid.UUID) (Video, error)
+	// Release publishes a video held by the new-account hold (in_review).
+	// Moderators only; the moderation module calls it when a review
+	// report is closed with no violation. Any other state is left as is.
+	Release(ctx context.Context, id uuid.UUID) (Video, error)
 	// AdminList is the staff content list in any state, newest first.
 	// Moderators only (ADR 0022).
 	AdminList(ctx context.Context, f AdminFilter, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
@@ -247,7 +253,9 @@ func (s *service) Get(ctx context.Context, id uuid.UUID) (Video, error) {
 	if err != nil {
 		return Video{}, err
 	}
-	if v.State != store.ContentVideoStatePublished && v.CreatorID != p.UserID {
+	// Moderators also see held videos, to review them.
+	held := v.State == store.ContentVideoStateInReview && p.HasRole(authz.RoleModerator)
+	if v.State != store.ContentVideoStatePublished && v.CreatorID != p.UserID && !held {
 		return Video{}, httpx.NotFound("")
 	}
 	return toVideo(v), nil
@@ -395,6 +403,32 @@ func (s *service) Restore(ctx context.Context, id uuid.UUID) (Video, error) {
 			return toVideo(cur), nil // already up
 		}
 		return Video{}, httpx.Conflict("only a removed video that was processed can be restored")
+	}
+	if err != nil {
+		return Video{}, err
+	}
+	return toVideo(v), nil
+}
+
+func (s *service) Release(ctx context.Context, id uuid.UUID) (Video, error) {
+	if _, err := authz.RequireRole(ctx, authz.RoleModerator); err != nil {
+		return Video{}, err
+	}
+	var v store.ContentVideo
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if v, err = s.q.WithTx(tx).ReleaseVideo(ctx, id); err != nil {
+			return err
+		}
+		_, err = events.Write(ctx, tx, publishedEvent(v))
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		cur, gerr := s.q.GetVideo(ctx, id)
+		if gerr != nil {
+			return Video{}, httpx.NotFound("")
+		}
+		return toVideo(cur), nil
 	}
 	if err != nil {
 		return Video{}, err

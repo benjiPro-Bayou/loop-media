@@ -68,8 +68,9 @@ var _ StrictServerInterface = (*Handlers)(nil)
 func (h *Handlers) videoOut(v content.Video) Video {
 	out := Video{Id: v.ID, CreatorId: v.CreatorID, State: VideoState(v.State), Caption: v.Caption,
 		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt}
-	// Files are served only while the video is published.
-	if v.Media != nil && v.State == content.StatePublished && h.MediaBaseURL != "" {
+	// Files are served only while the video is published, or held for
+	// review (Get shows those only to the creator and moderators).
+	if v.Media != nil && (v.State == content.StatePublished || v.State == content.StateInReview) && h.MediaBaseURL != "" {
 		base := h.MediaBaseURL + "/" + v.Media.Prefix + "/"
 		p := Playback{HlsUrl: base + "master.m3u8", ThumbnailUrl: base + "thumb.jpg", DurationMs: v.Media.DurationMS}
 		if v.Media.Width > 0 && v.Media.Height > 0 {

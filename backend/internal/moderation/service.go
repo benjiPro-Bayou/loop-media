@@ -380,6 +380,12 @@ func (s *service) Decide(ctx context.Context, id uuid.UUID, status, note string)
 	if err != nil {
 		return Report{}, err
 	}
+	// A held video (new-account hold) is published once cleared.
+	if out.Status == StatusNoViolation && out.TargetType == TargetVideo {
+		if _, err := s.videos.Release(ctx, out.TargetID); err != nil {
+			return Report{}, err
+		}
+	}
 	if out.Status == StatusActionTaken && out.TargetType == TargetVideo {
 		v, err := s.videos.Remove(ctx, out.TargetID)
 		if err != nil {

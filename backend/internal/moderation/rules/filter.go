@@ -266,24 +266,11 @@ func (e *Engine) Review(ctx context.Context, db store.DBTX, v Verdict, author uu
 		codes = append(codes, label)
 	}
 	details := clip("Matched "+strings.Join(codes, ", ")+" on a "+v.Surface+".", 300)
-	r, err := q.InsertReport(ctx, store.InsertReportParams{
-		ID: uuid.New(), ReporterID: SystemReporter, TargetType: t.Type, TargetID: t.ID,
-		Reason: "Automated rule", SubReason: clip(v.Matches[0].Rule, 80), Details: details,
-	})
-	var reportID uuid.NullUUID
-	switch {
-	case err == nil:
-		reportID = uuid.NullUUID{UUID: r.ID, Valid: true}
-	case errors.Is(err, pgx.ErrNoRows):
-		// An open filter report on this target already exists.
-		open, err := q.OpenReportFor(ctx, store.OpenReportForParams{ReporterID: SystemReporter, TargetType: t.Type, TargetID: t.ID})
-		if err != nil {
-			return err
-		}
-		reportID = uuid.NullUUID{UUID: open.ID, Valid: true}
-	default:
+	id, err := FileReview(ctx, db, t, "Automated rule", clip(v.Matches[0].Rule, 80), details)
+	if err != nil {
 		return err
 	}
+	reportID := uuid.NullUUID{UUID: id, Valid: true}
 	tt := t.Type
 	for _, m := range v.Matches {
 		if err := q.InsertRuleHit(ctx, store.InsertRuleHitParams{
@@ -294,6 +281,22 @@ func (e *Engine) Review(ctx context.Context, db store.DBTX, v Verdict, author uu
 		}
 	}
 	return nil
+}
+
+// FileReview files a system report on a target for the moderation queue
+// and returns its id. If an open system report on the target exists, it
+// returns that one instead. db is the caller's transaction or pool.
+func FileReview(ctx context.Context, db store.DBTX, t Target, reason, subReason, details string) (uuid.UUID, error) {
+	q := store.New(db)
+	r, err := q.InsertReport(ctx, store.InsertReportParams{
+		ID: uuid.New(), ReporterID: SystemReporter, TargetType: t.Type, TargetID: t.ID,
+		Reason: reason, SubReason: subReason, Details: details,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		open, err := q.OpenReportFor(ctx, store.OpenReportForParams{ReporterID: SystemReporter, TargetType: t.Type, TargetID: t.ID})
+		return open.ID, err
+	}
+	return r.ID, err
 }
 
 func clip(s string, n int) string {

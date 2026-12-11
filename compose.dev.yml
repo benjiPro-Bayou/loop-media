@@ -374,6 +374,8 @@ services:
       LOOP_S3_ACCESS_KEY_FILE: /run/secrets/s3-access-key
       LOOP_S3_SECRET_KEY_FILE: /run/secrets/s3-secret-key
       LOOP_UPLOAD_BUCKET: quarantine
+      # Dev and e2e accounts are minutes old; the hold is tested in integration tests.
+      LOOP_NEW_ACCOUNT_HOLD: 0s
       LOOP_REDIS_ADDR: redis:6379
       LOOP_REDIS_USER: core-api
       LOOP_REDIS_PASSWORD_FILE: /run/secrets/redis-password

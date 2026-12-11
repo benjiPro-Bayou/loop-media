@@ -168,3 +168,15 @@ func (s *service) Search(ctx context.Context, q string, after *httpx.Cursor, lim
 	}
 	return httpx.BuildPage(us, limit, func(u User) httpx.Cursor { return httpx.Cursor{At: u.CreatedAt, ID: u.ID} }), nil
 }
+
+// CreatedAt returns when a user's profile was created (their first sign-in),
+// or pgx.ErrNoRows. It has no authorization check: it is for background
+// consumers such as the media pipeline's new-account hold, never for a
+// request handler.
+func CreatedAt(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) (time.Time, error) {
+	u, err := store.New(pool).GetUser(ctx, id)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return u.CreatedAt, nil
+}

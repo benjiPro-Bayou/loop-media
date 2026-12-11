@@ -11,6 +11,7 @@ const STATE_LABEL: Record<Video["state"], string> = {
   awaiting_upload: "Waiting for upload",
   uploaded: "Uploaded · processing starts soon",
   processing: "Processing",
+  in_review: "In review · a moderator checks new accounts' first videos",
   published: "Preparing playback",
   rejected: "Not published",
   removed: "Removed",
@@ -22,6 +23,7 @@ export function VideoFrame({ video, children, className }: { video: Video; child
     return (
       <div className={`video-frame video-playing ${className ?? ""}`} data-state={video.state}>
         <Player key={video.id} playback={video.playback} label={`Video by ${creatorLabel(video.creator_id)}`} />
+        {video.state === "in_review" ? <span className="video-badge">{STATE_LABEL.in_review}</span> : null}
         {children}
       </div>
     );

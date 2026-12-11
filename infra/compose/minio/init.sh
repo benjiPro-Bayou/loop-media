@@ -14,6 +14,11 @@ until mc alias set loop http://minio:9000 "$(cat $S/root-user)" "$(cat $S/root-p
   sleep 1
 done
 for b in quarantine media originals restricted; do mc mb --ignore-existing "loop/$b"; done
+# Retention (ADR 0015, OQ-M4 default): unscanned uploads and infected or
+# unreadable files expire after 30 days. Originals and HLS stay while the
+# video exists.
+# Importing replaces the bucket's lifecycle, so a rerun is harmless.
+for b in quarantine restricted; do mc ilm import "loop/$b" </etc/minio-init/expire-30d.json >/dev/null; done
 mc anonymous set-json /etc/minio-init/media-public-read.json loop/media
 mc admin policy create loop core-api /etc/minio-init/core-api-policy.json
 mc admin user add loop core-api "$(cat $S/core-api-secret-key)" >/dev/null

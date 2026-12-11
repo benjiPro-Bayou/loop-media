@@ -96,6 +96,24 @@ func (q *Queries) CountByCreator(ctx context.Context, creatorID uuid.UUID) (Coun
 	return i, err
 }
 
+const countTranscodedByCreator = `-- name: CountTranscodedByCreator :one
+SELECT count(*) FROM content.videos
+WHERE creator_id = $1 AND media_prefix IS NOT NULL AND id <> $2
+`
+
+type CountTranscodedByCreatorParams struct {
+	CreatorID uuid.UUID
+	ID        uuid.UUID
+}
+
+// Videos of a creator that passed the media pipeline, other than this one.
+func (q *Queries) CountTranscodedByCreator(ctx context.Context, arg CountTranscodedByCreatorParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countTranscodedByCreator, arg.CreatorID, arg.ID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getVideo = `-- name: GetVideo :one
 SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason FROM content.videos WHERE id = $1
 `
@@ -397,13 +415,14 @@ func (q *Queries) MarkRejected(ctx context.Context, arg MarkRejectedParams) (Con
 
 const markTranscoded = `-- name: MarkTranscoded :one
 UPDATE content.videos
-SET state = 'published', published_at = $1, media_prefix = $2,
-    duration_ms = $3, width = $4, height = $5
-WHERE id = $6 AND state = 'uploaded'
+SET state = $1, published_at = $2, media_prefix = $3,
+    duration_ms = $4, width = $5, height = $6
+WHERE id = $7 AND state = 'uploaded'
 RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason
 `
 
 type MarkTranscodedParams struct {
+	NewState    ContentVideoState
 	PublishedAt *time.Time
 	MediaPrefix *string
 	DurationMs  pgtype.Int4
@@ -414,8 +433,10 @@ type MarkTranscodedParams struct {
 
 // The media pipeline finished. Only an uploaded video moves on, so a
 // redelivered result (or one for a removed video) changes nothing.
+// new_state is published, or in_review for the new-account hold.
 func (q *Queries) MarkTranscoded(ctx context.Context, arg MarkTranscodedParams) (ContentVideo, error) {
 	row := q.db.QueryRow(ctx, markTranscoded,
+		arg.NewState,
 		arg.PublishedAt,
 		arg.MediaPrefix,
 		arg.DurationMs,
@@ -489,6 +510,37 @@ type PublishVideoParams struct {
 // Used by the moderation gate (later sprint) and by tests.
 func (q *Queries) PublishVideo(ctx context.Context, arg PublishVideoParams) (ContentVideo, error) {
 	row := q.db.QueryRow(ctx, publishVideo, arg.PublishedAt, arg.ID)
+	var i ContentVideo
+	err := row.Scan(
+		&i.ID,
+		&i.CreatorID,
+		&i.State,
+		&i.Caption,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.ObjectKey,
+		&i.CreatedAt,
+		&i.UploadedAt,
+		&i.PublishedAt,
+		&i.MediaToken,
+		&i.MediaPrefix,
+		&i.DurationMs,
+		&i.Width,
+		&i.Height,
+		&i.RejectReason,
+	)
+	return i, err
+}
+
+const releaseVideo = `-- name: ReleaseVideo :one
+UPDATE content.videos SET state = 'published', published_at = now()
+WHERE id = $1 AND state = 'in_review'
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason
+`
+
+// A moderator cleared a held video (new-account hold).
+func (q *Queries) ReleaseVideo(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
+	row := q.db.QueryRow(ctx, releaseVideo, id)
 	var i ContentVideo
 	err := row.Scan(
 		&i.ID,

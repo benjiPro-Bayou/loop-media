@@ -34,7 +34,9 @@ Web: select **Upload a video**, then **Select file**. Mobile: **Post**, then
 - When it finishes, the video is **processing**. Loop scans the file for
   viruses and converts it for streaming (up to 1080p, with a thumbnail);
   then it is published and appears in
-  the feed. A file that fails the scan, or is not a supported video, is
+  the feed. On a brand-new account (under a day old), your first 3 videos
+  are **In review** first: you can watch them, but nobody else sees them
+  until a moderator has checked them, usually within a day. A file that fails the scan, or is not a supported video, is
   rejected and you get a notice in Activity.
 
 ## Go LIVE
