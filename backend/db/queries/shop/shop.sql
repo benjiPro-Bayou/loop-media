@@ -206,3 +206,29 @@ SET status = sqlc.arg(status), seller_note = COALESCE(sqlc.narg(seller_note), se
     carrier = COALESCE(sqlc.narg(carrier), carrier), tracking_number = COALESCE(sqlc.narg(tracking_number), tracking_number), updated_at = now()
 WHERE order_id = sqlc.arg(order_id)
 RETURNING *;
+
+-- name: SettleDueOrders :many
+-- Delivered orders past the return window with no open return: the
+-- seller is paid (ADR 0038).
+SELECT o.id FROM shop.orders o
+LEFT JOIN shop.returns r ON r.order_id = o.id
+WHERE o.status = 'delivered' AND o.delivered_at < sqlc.arg(before) AND (r.order_id IS NULL OR r.status = 'declined')
+ORDER BY o.delivered_at LIMIT 500;
+
+-- name: CompleteOrder :one
+UPDATE shop.orders
+SET status = 'completed', commission_minor = sqlc.arg(commission_minor), payout_minor = sqlc.arg(payout_minor), closed_at = now()
+WHERE id = sqlc.arg(id)
+RETURNING *;
+
+-- name: SetPin :one
+INSERT INTO shop.pins (target_type, target_id, product_id, seller_id)
+VALUES (sqlc.arg(target_type), sqlc.arg(target_id), sqlc.arg(product_id), sqlc.arg(seller_id))
+ON CONFLICT (target_type, target_id) DO UPDATE SET product_id = EXCLUDED.product_id, seller_id = EXCLUDED.seller_id, created_at = now()
+RETURNING *;
+
+-- name: GetPin :one
+SELECT * FROM shop.pins WHERE target_type = sqlc.arg(target_type) AND target_id = sqlc.arg(target_id);
+
+-- name: DeletePin :execrows
+DELETE FROM shop.pins WHERE target_type = sqlc.arg(target_type) AND target_id = sqlc.arg(target_id);

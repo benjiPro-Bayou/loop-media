@@ -30,10 +30,18 @@ is paid 7 days after delivery.
   expired is refunded at once; a resent result for a paid order changes
   nothing; an amount that does not match closes the order.
 - **Ledger**: a paid order posts provider clearing +total and
-  `shop_escrow` (owner = seller) −total. Refunds post the reverse. The money
-  stays in escrow until settlement (sprint 6: 7 days after delivery with no
-  open return, 95% to the seller's payee liability, 5% to
-  `shop_commission`).
+  `shop_escrow` (owner = seller) −total. Refunds post the reverse.
+- **Settlement**: core-api's hourly job settles delivered orders 7 days
+  after delivery when no return is open (a declined return does not hold
+  it). Escrow moves to the seller's `payee_liability` (95%, the same balance
+  creators are paid out from) and `shop_commission` (5%, rounded to the
+  nearest minor unit); the order becomes `completed` and shows the
+  commission and payout. After that, returns are closed.
+- **Pinned products**: a creator who sells can pin one of their products on
+  sale on their own video or LIVE stream (`PUT
+  /shop/pins/{videos|streams}/{id}`, one pin each). Viewers see it as a card
+  that opens the product; a product taken off sale stops showing. Shown on
+  the phone LIVE screen and on the web video and LIVE pages.
 - **Order states**: pending_payment → paid → shipped → delivered →
   completed, or cancelled / refunded. The seller ships with a carrier and
   tracking number. The buyer confirms delivery; an order nobody confirms

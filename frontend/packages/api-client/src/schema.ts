@@ -3151,6 +3151,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/shop/pins/{target_type}/{target_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A video or a LIVE stream. */
+                target_type: components["schemas"]["PinTarget"];
+                /** @description The video or stream ID. */
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The product pinned on a video or LIVE stream
+         * @description 404 when nothing is pinned, or the pinned product is no longer on sale.
+         */
+        get: operations["getPinnedProduct"];
+        /**
+         * Pin a product on your video or LIVE stream
+         * @description Pins one of the caller's products on sale on their own video or stream, replacing any earlier pin. Refusals: 403 for someone else's video or stream; 422 `pin-not-your-product`, `product-unavailable`.
+         */
+        put: operations["pinProduct"];
+        post?: never;
+        /**
+         * Remove the pinned product
+         * @description Removes the pin from the caller's video or stream. Removing a pin that is not there succeeds.
+         */
+        delete: operations["unpinProduct"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3914,6 +3947,10 @@ export interface components {
             seller_name: string;
             status: components["schemas"]["OrderStatus"];
             total: components["schemas"]["Money"];
+            /** @description Loop's 5% commission, once the order is completed and the seller paid. */
+            commission?: components["schemas"]["Money"];
+            /** @description What the seller received, once the order is completed. */
+            payout?: components["schemas"]["Money"];
             address: components["schemas"]["ShippingAddress"];
             /** @description Where the buyer pays, while the order waits for payment. */
             checkout_url: string | null;
@@ -3954,6 +3991,20 @@ export interface components {
             /** @enum {string} */
             decision: "approve" | "decline";
             note?: string;
+        };
+        /** @enum {string} */
+        PinTarget: "videos" | "streams";
+        PinRequest: {
+            /** Format: uuid */
+            product_id: string;
+        };
+        ProductPin: {
+            target_type: components["schemas"]["PinTarget"];
+            /** Format: uuid */
+            target_id: string;
+            product: components["schemas"]["Product"];
+            /** Format: date-time */
+            pinned_at: string;
         };
         Money: {
             /** @description ISO 4217 code. */
@@ -10470,6 +10521,100 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getPinnedProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A video or a LIVE stream. */
+                target_type: components["schemas"]["PinTarget"];
+                /** @description The video or stream ID. */
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pinned product. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPin"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    pinProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A video or a LIVE stream. */
+                target_type: components["schemas"]["PinTarget"];
+                /** @description The video or stream ID. */
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PinRequest"];
+            };
+        };
+        responses: {
+            /** @description The pinned product. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductPin"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unpinProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A video or a LIVE stream. */
+                target_type: components["schemas"]["PinTarget"];
+                /** @description The video or stream ID. */
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unpinned. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

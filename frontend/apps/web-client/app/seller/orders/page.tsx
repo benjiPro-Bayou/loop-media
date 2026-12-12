@@ -168,7 +168,10 @@ function OrderRow({ o, onChange }: { o: Order; onChange: (o: Order) => void }) {
           {[a.line1, a.line2, a.city, a.region, a.postal_code, a.country].filter(Boolean).join(", ")} · {a.phone}
         </span>
       </td>
-      <td className="mono">{money(o.total)}</td>
+      <td className="mono">
+        {money(o.total)}
+        {o.payout ? <div className="muted small">You got {money(o.payout)}</div> : null}
+      </td>
       <td className="mono">{new Date(o.created_at).toLocaleDateString("en", { month: "short", day: "numeric" })}</td>
       <td>
         <div className="sc-actions">

@@ -39,6 +39,10 @@ func (h *Handlers) orderOut(o shop.Order) Order {
 		}
 		out.Items[i] = item
 	}
+	if o.CommissionMinor != nil && o.PayoutMinor != nil {
+		out.Commission = &Money{Currency: o.Currency, MinorUnits: *o.CommissionMinor}
+		out.Payout = &Money{Currency: o.Currency, MinorUnits: *o.PayoutMinor}
+	}
 	if r := o.Return; r != nil {
 		out.Return = &OrderReturn{Status: OrderReturnStatus(r.Status), Reason: ReturnReason(r.Reason), Details: r.Details, SellerNote: optional(r.SellerNote),
 			Carrier: optional(r.Carrier), TrackingNumber: optional(r.TrackingNumber), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
@@ -170,4 +174,42 @@ func (h *Handlers) ListSellerOrders(ctx context.Context, req ListSellerOrdersReq
 		return nil, err
 	}
 	return ListSellerOrders200JSONResponse(h.orderPage(page)), nil
+}
+
+func pinTarget(t PinTarget) string {
+	if t == PinTargetStreams {
+		return shop.PinStream
+	}
+	return shop.PinVideo
+}
+
+func (h *Handlers) pinOut(p shop.Pin) ProductPin {
+	t := PinTargetVideos
+	if p.TargetType == shop.PinStream {
+		t = PinTargetStreams
+	}
+	return ProductPin{TargetType: t, TargetId: p.TargetID, Product: h.productOut(p.Product), PinnedAt: p.PinnedAt}
+}
+
+func (h *Handlers) GetPinnedProduct(ctx context.Context, req GetPinnedProductRequestObject) (GetPinnedProductResponseObject, error) {
+	p, err := h.S.Shop.Pinned(ctx, pinTarget(req.TargetType), req.TargetId)
+	if err != nil {
+		return nil, err
+	}
+	return GetPinnedProduct200JSONResponse(h.pinOut(p)), nil
+}
+
+func (h *Handlers) PinProduct(ctx context.Context, req PinProductRequestObject) (PinProductResponseObject, error) {
+	p, err := h.S.Shop.SetPin(ctx, pinTarget(req.TargetType), req.TargetId, req.Body.ProductId)
+	if err != nil {
+		return nil, err
+	}
+	return PinProduct200JSONResponse(h.pinOut(p)), nil
+}
+
+func (h *Handlers) UnpinProduct(ctx context.Context, req UnpinProductRequestObject) (UnpinProductResponseObject, error) {
+	if err := h.S.Shop.Unpin(ctx, pinTarget(req.TargetType), req.TargetId); err != nil {
+		return nil, err
+	}
+	return UnpinProduct204Response{}, nil
 }

@@ -229,7 +229,7 @@ func run(m *testing.M) int {
 	// TTL 0: tests see standing changes at once.
 	standingCache := moderation.NewStandingCache(pool, 0)
 	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
-	market := shop.New(pool, stepUp, shopImages, shop.WithPayments(shop.CoinsProvider{P: fakePay}))
+	market := shop.New(pool, stepUp, shopImages, shop.WithPayments(shop.CoinsProvider{P: fakePay}), shop.WithPinTargets(pinTargets(videos, streams)))
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
@@ -438,4 +438,19 @@ func mustLogs(l admin.Logs, err error) admin.Logs {
 		panic(err)
 	}
 	return l
+}
+
+// pinTargets lets the Shop check who made a video or LIVE stream before a
+// product is pinned on it.
+func pinTargets(videos content.Service, streams live.Service) shop.PinTargets {
+	return shop.PinTargets{
+		VideoCreator: func(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+			v, err := videos.Get(ctx, id)
+			return v.CreatorID, err
+		},
+		StreamCreator: func(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+			s, err := streams.Get(ctx, id)
+			return s.CreatorID, err
+		},
+	}
 }

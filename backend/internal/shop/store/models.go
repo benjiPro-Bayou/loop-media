@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type ShopCartItem struct {
@@ -18,24 +19,26 @@ type ShopCartItem struct {
 }
 
 type ShopOrder struct {
-	ID             uuid.UUID
-	BuyerID        uuid.UUID
-	SellerID       uuid.UUID
-	Status         string
-	Currency       string
-	TotalMinor     int64
-	Address        []byte
-	Provider       string
-	ProviderRef    *string
-	CheckoutUrl    *string
-	Carrier        *string
-	TrackingNumber *string
-	CancelReason   *string
-	CreatedAt      time.Time
-	PaidAt         *time.Time
-	ShippedAt      *time.Time
-	DeliveredAt    *time.Time
-	ClosedAt       *time.Time
+	ID              uuid.UUID
+	BuyerID         uuid.UUID
+	SellerID        uuid.UUID
+	Status          string
+	Currency        string
+	TotalMinor      int64
+	Address         []byte
+	Provider        string
+	ProviderRef     *string
+	CheckoutUrl     *string
+	Carrier         *string
+	TrackingNumber  *string
+	CancelReason    *string
+	CreatedAt       time.Time
+	PaidAt          *time.Time
+	ShippedAt       *time.Time
+	DeliveredAt     *time.Time
+	ClosedAt        *time.Time
+	CommissionMinor pgtype.Int8
+	PayoutMinor     pgtype.Int8
 }
 
 type ShopOrderItem struct {
@@ -51,6 +54,14 @@ type ShopPaymentEvent struct {
 	Provider   string
 	EventID    string
 	ReceivedAt time.Time
+}
+
+type ShopPin struct {
+	TargetType string
+	TargetID   uuid.UUID
+	ProductID  uuid.UUID
+	SellerID   uuid.UUID
+	CreatedAt  time.Time
 }
 
 type ShopProduct struct {

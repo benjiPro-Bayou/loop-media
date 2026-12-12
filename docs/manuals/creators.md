@@ -116,6 +116,11 @@ refunds the buyer. Under **Returns**, approve or decline a buyer's return
 **Received: refund buyer**. Money for an order reaches your balance 7 days
 after delivery, less Loop's 5% commission.
 
+**Pin a product.** On your LIVE (phone or web) or your video page on the
+web, select **Pin a product** and choose one of your products on sale.
+Viewers see it as a card that opens the product. Select **Change** to pin
+another one or unpin it.
+
 ## Buy in the Shop
 
 Phone: **Discover**, then the shop icon (or **Settings**, then **Shop**).

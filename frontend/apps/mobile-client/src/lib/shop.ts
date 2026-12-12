@@ -240,3 +240,62 @@ export function useOrder(id: string | undefined): {
   );
   return { order, error, act };
 }
+
+export type PinTarget = Schemas["PinTarget"];
+
+/**
+ * The product pinned on a video or LIVE stream (null when none), and for
+ * the creator, pinning one of their own products on sale.
+ */
+export function usePinned(
+  target: PinTarget,
+  id: string | undefined,
+  pollMs = 0,
+): { pin: Schemas["ProductPin"] | null; pinProduct: (product: string | null) => Promise<string | null> } {
+  const { api, me } = useApi();
+  const [pin, setPin] = useState<Schemas["ProductPin"] | null>(null);
+  const load = useCallback(async () => {
+    if (!id) return;
+    const r = await api.GET("/shop/pins/{target_type}/{target_id}", { params: { path: { target_type: target, target_id: id } } });
+    setPin(r.data ?? null);
+  }, [api, target, id]);
+  useEffect(() => {
+    if (!me || !id) return;
+    void load();
+    if (!pollMs) return;
+    const t = setInterval(() => void load(), pollMs);
+    return () => clearInterval(t);
+  }, [me, id, load, pollMs]);
+  const pinProduct = useCallback(
+    async (product: string | null) => {
+      if (!id) return null;
+      const path = { target_type: target, target_id: id };
+      if (product === null) {
+        const r = await api.DELETE("/shop/pins/{target_type}/{target_id}", { params: { path } });
+        if (r.error) return message(r.error);
+        setPin(null);
+        return null;
+      }
+      const r = await api.PUT("/shop/pins/{target_type}/{target_id}", { params: { path }, body: { product_id: product } });
+      if (r.error) return message(r.error);
+      setPin(r.data);
+      return null;
+    },
+    [api, target, id],
+  );
+  return { pin, pinProduct };
+}
+
+/** The caller's products on sale (empty when they don't sell). */
+export function useMyLiveProducts(enabled: boolean): Product[] {
+  const { api, me } = useApi();
+  const [items, setItems] = useState<Product[]>([]);
+  useEffect(() => {
+    if (!enabled || !me) return;
+    api
+      .GET("/shop/seller/products", { params: { query: { status: "live", limit: 50 } } })
+      .then((r) => setItems(r.data?.items ?? []))
+      .catch(() => undefined);
+  }, [api, me, enabled]);
+  return items;
+}

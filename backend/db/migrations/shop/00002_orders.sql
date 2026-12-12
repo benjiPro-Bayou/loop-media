@@ -30,6 +30,8 @@ CREATE TABLE shop.orders (
     shipped_at       timestamptz,
     delivered_at     timestamptz,
     closed_at        timestamptz, -- completed, cancelled or refunded
+    commission_minor bigint      CHECK (commission_minor >= 0), -- set when completed (settled)
+    payout_minor     bigint      CHECK (payout_minor >= 0),
     UNIQUE (provider, provider_ref)
 );
 CREATE INDEX orders_buyer_idx ON shop.orders (buyer_id, created_at DESC, id DESC);

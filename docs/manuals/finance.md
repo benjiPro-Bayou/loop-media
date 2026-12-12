@@ -84,6 +84,17 @@ Sending approved payouts to a bank is not built yet (bank connectors are in
 a later phase). Every request and approval is written to the audit log with
 your user ID.
 
+## Shop money
+
+Buyers pay for Shop orders through the same payment provider as coins. A
+paid order sits in the seller's **shop escrow** account in the journal
+(`shop_order_paid`). Seven days after delivery, with no open return, it is
+settled (`shop_order_settled`): 95% moves to the seller's payee balance,
+paid out like creator earnings, and 5% to **shop commission**. Refunds for
+cancelled or returned orders post `shop_refund`. A refund or chargeback the
+provider reports after the seller was paid is logged as an error for
+finance to recover by hand (ADR 0038).
+
 ## Problems
 
 | What you see | What to do |

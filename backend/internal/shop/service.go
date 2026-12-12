@@ -126,6 +126,7 @@ func ImageKey(product, image uuid.UUID) string {
 // Service is the shop's API.
 type Service interface {
 	Orders
+	Pins
 
 	// Seller is the caller's seller account (404 if they never applied).
 	Seller(ctx context.Context) (Seller, error)
@@ -170,6 +171,7 @@ type service struct {
 	stepUp   authz.StepUpPolicy
 	images   ImageStore
 	payments Payments
+	pins     PinTargets
 	now      func() time.Time
 }
 

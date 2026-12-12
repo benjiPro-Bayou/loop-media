@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
@@ -124,14 +125,16 @@ type Order struct {
 	TotalMinor            int64
 	Address               Address
 	CheckoutURL           string
-	Carrier               string
-	TrackingNumber        string
-	CancelReason          string
-	Items                 []OrderItem
-	Return                *Return
-	CreatedAt             time.Time
-	PaidAt, ShippedAt     *time.Time
-	DeliveredAt, ClosedAt *time.Time
+	// CommissionMinor and PayoutMinor are set once the seller is paid.
+	CommissionMinor, PayoutMinor *int64
+	Carrier                      string
+	TrackingNumber               string
+	CancelReason                 string
+	Items                        []OrderItem
+	Return                       *Return
+	CreatedAt                    time.Time
+	PaidAt, ShippedAt            *time.Time
+	DeliveredAt, ClosedAt        *time.Time
 }
 
 // Orders is the shop's buying and selling API.
@@ -177,7 +180,8 @@ var ErrUnknownCheckout = errors.New("shop: no order for this checkout")
 
 func toOrder(r store.ShopOrder) Order {
 	o := Order{ID: r.ID, BuyerID: r.BuyerID, SellerID: r.SellerID, Status: r.Status, Currency: strings.TrimSpace(r.Currency), TotalMinor: r.TotalMinor,
-		CreatedAt: r.CreatedAt, PaidAt: r.PaidAt, ShippedAt: r.ShippedAt, DeliveredAt: r.DeliveredAt, ClosedAt: r.ClosedAt, Items: []OrderItem{}}
+		CreatedAt: r.CreatedAt, PaidAt: r.PaidAt, ShippedAt: r.ShippedAt, DeliveredAt: r.DeliveredAt, ClosedAt: r.ClosedAt, Items: []OrderItem{},
+		CommissionMinor: int8Ptr(r.CommissionMinor), PayoutMinor: int8Ptr(r.PayoutMinor)}
 	_ = json.Unmarshal(r.Address, &o.Address)
 	for dst, src := range map[*string]*string{&o.CheckoutURL: r.CheckoutUrl, &o.Carrier: r.Carrier, &o.TrackingNumber: r.TrackingNumber, &o.CancelReason: r.CancelReason} {
 		if src != nil {
@@ -188,6 +192,13 @@ func toOrder(r store.ShopOrder) Order {
 		o.CheckoutURL = ""
 	}
 	return o
+}
+
+func int8Ptr(v pgtype.Int8) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int64
 }
 
 // load fills an order's items, return and seller name.
@@ -865,6 +876,52 @@ func AutoDeliver(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int, e
 				return err
 			}
 			_, err = qt.UpdateOrderStatus(ctx, store.UpdateOrderStatusParams{ID: r.ID, Status: OrderDelivered})
+			return err
+		})
+		if err != nil {
+			return i, err
+		}
+	}
+	return len(ids), nil
+}
+
+// Commission is Loop's share of an order total, rounded to the nearest
+// minor unit.
+func Commission(totalMinor int64) int64 {
+	return (totalMinor*CommissionPercent + 50) / 100
+}
+
+// Settle pays sellers for delivered orders once the return window closed
+// with no open return: escrow moves to the seller's payee liability, less
+// Loop's commission, and the order is completed. core-api runs it every
+// hour.
+func Settle(ctx context.Context, pool *pgxpool.Pool, now time.Time) (int, error) {
+	q := store.New(pool)
+	ids, err := q.SettleDueOrders(ctx, new(now.Add(-ReturnWindow)))
+	if err != nil {
+		return 0, err
+	}
+	for i, id := range ids {
+		err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+			qt := q.WithTx(tx)
+			r, err := qt.GetOrderForUpdate(ctx, id)
+			if err != nil || r.Status != OrderDelivered {
+				return err
+			}
+			if ret, err := qt.GetReturn(ctx, r.ID); err == nil && ret.Status != ReturnDeclined {
+				return nil // a return opened since the list was read
+			} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			fee := Commission(r.TotalMinor)
+			payout := r.TotalMinor - fee
+			if err := payments.PostTx(ctx, tx, "shop_order_settled", r.ID, systemActor, strings.TrimSpace(r.Currency),
+				payments.Leg{Code: payments.AccountShopEscrow, Owner: r.SellerID, Amount: r.TotalMinor},
+				payments.Leg{Code: payments.AccountPayeeLiability, Owner: r.SellerID, Amount: -payout},
+				payments.Leg{Code: payments.AccountShopCommission, Amount: -fee}); err != nil {
+				return err
+			}
+			_, err = qt.CompleteOrder(ctx, store.CompleteOrderParams{ID: r.ID, CommissionMinor: pgtype.Int8{Int64: fee, Valid: true}, PayoutMinor: pgtype.Int8{Int64: payout, Valid: true}})
 			return err
 		})
 		if err != nil {

@@ -7474,6 +7474,152 @@ paths:
           $ref: "#/components/responses/Error"
 
 
+  /shop/pins/{target_type}/{target_id}:
+    parameters:
+      - name: target_type
+        in: path
+        required: true
+        description: A video or a LIVE stream.
+        schema:
+          $ref: "#/components/schemas/PinTarget"
+      - name: target_id
+        in: path
+        required: true
+        description: The video or stream ID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPinnedProduct
+      tags: [shop]
+      summary: The product pinned on a video or LIVE stream
+      description: 404 when nothing is pinned, or the pinned product is no longer on sale.
+      responses:
+        "200":
+          description: The pinned product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPin"
+              examples:
+                example:
+                  value:
+                    target_type: streams
+                    target_id: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+                    product:
+                      id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                      seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                      seller_name: Addis Leather
+                      title: Hand-stitched leather wallet
+                      description: Full-grain leather, made in Addis Ababa.
+                      category: fashion
+                      sku: AL-W-01
+                      price: { currency: ETB, minor_units: 250000 }
+                      stock: 12
+                      images:
+                        - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                          url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                      status: live
+                      reject_reason: null
+                      sold: 4
+                      created_at: "2026-12-12T09:00:00Z"
+                      updated_at: "2026-12-12T10:00:00Z"
+                      published_at: "2026-12-12T10:00:00Z"
+                    pinned_at: "2026-12-12T18:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: pinProduct
+      tags: [shop]
+      summary: Pin a product on your video or LIVE stream
+      description: >-
+        Pins one of the caller's products on sale on their own video or
+        stream, replacing any earlier pin. Refusals: 403 for someone else's
+        video or stream; 422 `pin-not-your-product`, `product-unavailable`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PinRequest"
+            examples:
+              example:
+                value:
+                  product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+      responses:
+        "200":
+          description: The pinned product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPin"
+              examples:
+                example:
+                  value:
+                    target_type: streams
+                    target_id: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+                    product:
+                      id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                      seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                      seller_name: Addis Leather
+                      title: Hand-stitched leather wallet
+                      description: Full-grain leather, made in Addis Ababa.
+                      category: fashion
+                      sku: AL-W-01
+                      price: { currency: ETB, minor_units: 250000 }
+                      stock: 12
+                      images:
+                        - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                          url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                      status: live
+                      reject_reason: null
+                      sold: 4
+                      created_at: "2026-12-12T09:00:00Z"
+                      updated_at: "2026-12-12T10:00:00Z"
+                      published_at: "2026-12-12T10:00:00Z"
+                    pinned_at: "2026-12-12T18:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unpinProduct
+      tags: [shop]
+      summary: Remove the pinned product
+      description: Removes the pin from the caller's video or stream. Removing a pin that is not there succeeds.
+      responses:
+        "204":
+          description: Unpinned.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+
 components:
   securitySchemes:
     bearerAuth:
@@ -8989,6 +9135,12 @@ components:
           $ref: "#/components/schemas/OrderStatus"
         total:
           $ref: "#/components/schemas/Money"
+        commission:
+          description: Loop's 5% commission, once the order is completed and the seller paid.
+          $ref: "#/components/schemas/Money"
+        payout:
+          description: What the seller received, once the order is completed.
+          $ref: "#/components/schemas/Money"
         address:
           $ref: "#/components/schemas/ShippingAddress"
         checkout_url:
@@ -9075,6 +9227,32 @@ components:
         note:
           type: string
           maxLength: 500
+    PinTarget:
+      type: string
+      enum: [videos, streams]
+      x-enum-varnames: [PinTargetVideos, PinTargetStreams]
+    PinRequest:
+      type: object
+      additionalProperties: false
+      required: [product_id]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+    ProductPin:
+      type: object
+      required: [target_type, target_id, product, pinned_at]
+      properties:
+        target_type:
+          $ref: "#/components/schemas/PinTarget"
+        target_id:
+          type: string
+          format: uuid
+        product:
+          $ref: "#/components/schemas/Product"
+        pinned_at:
+          type: string
+          format: date-time
     Money:
       type: object
       additionalProperties: false

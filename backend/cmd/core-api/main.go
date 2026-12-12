@@ -274,7 +274,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	market := shop.New(pool, stepUp, storage.Bucket{Store: objects, Name: cfg.MediaBucket}, paymentsFor(payProvider)...)
+	market := shop.New(pool, stepUp, storage.Bucket{Store: objects, Name: cfg.MediaBucket}, append(paymentsFor(payProvider), shop.WithPinTargets(pinTargets(videos, streams)))...)
 	coinSales := coinsService(pool, cfg, stepUp, streams, payProvider, market)
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
@@ -406,6 +406,11 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 			slog.Error("order auto-delivery failed", "err", err)
 		} else if n > 0 {
 			slog.Info("orders marked delivered", "orders", n)
+		}
+		if n, err := shop.Settle(ctx, pool, time.Now()); err != nil {
+			slog.Error("shop settlement failed", "err", err)
+		} else if n > 0 {
+			slog.Info("shop orders settled", "orders", n)
 		}
 		if n, err := adServer.PurgeImpressions(ctx, time.Now()); err != nil {
 			slog.Error("ad impressions purge failed", "err", err)
@@ -682,4 +687,19 @@ func startPushNotices(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Poo
 		}
 	}()
 	return nil
+}
+
+// pinTargets lets the Shop check who made a video or LIVE stream before a
+// product is pinned on it.
+func pinTargets(videos content.Service, streams live.Service) shop.PinTargets {
+	return shop.PinTargets{
+		VideoCreator: func(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+			v, err := videos.Get(ctx, id)
+			return v.CreatorID, err
+		},
+		StreamCreator: func(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+			s, err := streams.Get(ctx, id)
+			return s.CreatorID, err
+		},
+	}
 }

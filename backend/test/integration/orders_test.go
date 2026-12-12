@@ -221,3 +221,101 @@ func expectProblem(t *testing.T, r response, status int, kind string) {
 		t.Fatalf("problem type %q, want %s", p.Type, kind)
 	}
 }
+
+func TestSettlementPaysSellerLessCommission(t *testing.T) {
+	mod := moderatorUser(t)
+	seller := approvedSeller(t, &mod)
+	p := liveProduct(t, &seller, &mod, "Clay pot", 5)
+	buyer := signedUp(t)
+	addToCart(t, &buyer, p.Id, 1)
+	o := checkout(t, &buyer, &seller)
+	orderPaid(t, o)
+	orderAction(t, &seller, o, "shipment", map[string]any{"carrier": "DHL", "tracking_number": "JD0146001"}, 200)
+	orderAction(t, &buyer, o, "received", nil, 200)
+
+	// Still inside the return window: nothing moves.
+	if _, err := shop.Settle(context.Background(), pool, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if o = getOrder(t, &seller, o.Id); o.Status != api.OrderStatusDelivered || o.Payout != nil {
+		t.Fatalf("settled too early: %+v", o)
+	}
+	before := balance(t, payments.AccountPayeeLiability, seller.ID, "ETB")
+	if _, err := shop.Settle(context.Background(), pool, time.Now().Add(shop.ReturnWindow+time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	o = getOrder(t, &seller, o.Id)
+	if o.Status != api.OrderStatusCompleted || o.Commission == nil || o.Commission.MinorUnits != 12500 || o.Payout == nil || o.Payout.MinorUnits != 237500 {
+		t.Fatalf("settled order: %+v", o)
+	}
+	if got := balance(t, payments.AccountPayeeLiability, seller.ID, "ETB") - before; got != -237500 {
+		t.Fatalf("seller payee liability moved %d", got)
+	}
+	if b := balance(t, payments.AccountShopEscrow, seller.ID, "ETB"); b != 0 {
+		t.Fatalf("escrow after settlement: %d", b)
+	}
+	// Too late to return now.
+	orderAction(t, &buyer, o, "return", map[string]any{"reason": "changed_mind"}, 409)
+}
+
+func TestOpenReturnHoldsSettlement(t *testing.T) {
+	mod := moderatorUser(t)
+	seller := approvedSeller(t, &mod)
+	p := liveProduct(t, &seller, &mod, "Lamp", 5)
+	buyer := signedUp(t)
+	addToCart(t, &buyer, p.Id, 1)
+	o := checkout(t, &buyer, &seller)
+	orderPaid(t, o)
+	orderAction(t, &seller, o, "shipment", map[string]any{"carrier": "DHL", "tracking_number": "JD0146002"}, 200)
+	orderAction(t, &buyer, o, "received", nil, 200)
+	orderAction(t, &buyer, o, "return", map[string]any{"reason": "not_as_described"}, 200)
+	if _, err := shop.Settle(context.Background(), pool, time.Now().Add(shop.ReturnWindow+time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if o = getOrder(t, &seller, o.Id); o.Status != api.OrderStatusDelivered {
+		t.Fatalf("an open return must hold settlement: %+v", o)
+	}
+	orderAction(t, &seller, o, "return/decision", map[string]any{"decision": "decline", "note": "Matches the photos."}, 200)
+	if _, err := shop.Settle(context.Background(), pool, time.Now().Add(shop.ReturnWindow+time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if o = getOrder(t, &seller, o.Id); o.Status != api.OrderStatusCompleted {
+		t.Fatalf("declined return should settle: %+v", o)
+	}
+}
+
+func TestPinnedProducts(t *testing.T) {
+	mod := moderatorUser(t)
+	seller := approvedSeller(t, &mod)
+	p := liveProduct(t, &seller, &mod, "Coffee set", 5)
+	video := publishedVideo(t, &seller)
+	stream := liveStream(t, &seller)
+	viewer := signedUp(t)
+	videoPin := "/v1/shop/pins/videos/" + video.String()
+	streamPin := "/v1/shop/pins/streams/" + stream.String()
+
+	expect(t, do(t, req{method: "GET", path: videoPin, as: &viewer}), 404)
+	pin := shopCall[api.ProductPin](t, req{method: "PUT", path: videoPin, as: &seller, body: map[string]any{"product_id": p.Id}}, 200)
+	if pin.Product.Id != p.Id || pin.TargetType != api.PinTargetVideos {
+		t.Fatalf("pin: %+v", pin)
+	}
+	if got := shopCall[api.ProductPin](t, req{method: "GET", path: videoPin, as: &viewer}, 200); got.Product.Id != p.Id {
+		t.Fatalf("viewer sees: %+v", got)
+	}
+	shopCall[api.ProductPin](t, req{method: "PUT", path: streamPin, as: &seller, body: map[string]any{"product_id": p.Id}}, 200)
+	if got := shopCall[api.ProductPin](t, req{method: "GET", path: streamPin, as: &viewer}, 200); got.TargetType != api.PinTargetStreams {
+		t.Fatalf("stream pin: %+v", got)
+	}
+
+	// Only the creator pins, and only their own products on sale.
+	expect(t, do(t, req{method: "PUT", path: videoPin, as: &viewer, body: map[string]any{"product_id": p.Id}}), 403)
+	other := approvedSeller(t, &mod)
+	theirs := liveProduct(t, &other, &mod, "Other mug", 1)
+	expectProblem(t, do(t, req{method: "PUT", path: videoPin, as: &seller, body: map[string]any{"product_id": theirs.Id}}), 422, "pin-not-your-product")
+
+	// A product taken off sale no longer shows as pinned.
+	shopCall[api.Product](t, req{method: "POST", path: "/v1/shop/seller/products/" + p.Id.String() + "/archive", as: &seller}, 200)
+	expect(t, do(t, req{method: "GET", path: videoPin, as: &viewer}), 404)
+	expect(t, do(t, req{method: "DELETE", path: streamPin, as: &seller}), 204)
+	expect(t, do(t, req{method: "GET", path: streamPin, as: &seller}), 404)
+}
