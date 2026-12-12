@@ -63,6 +63,9 @@ once minio-media-worker secret_key="$(gen)"
 # Live streaming (ADR 0020): OvenMediaEngine's admission webhook signing key
 # and its REST API token, shared with core-api.
 once live               webhook_secret="$(gen)" api_token="$(gen)"
+# Coins (ADR 0034): the fake payment provider's webhook signing key, shared
+# by core-api and dev-pay. A real provider's keys replace it in production.
+once payments-fake      webhook_secret="$(gen)"
 # Roles & access (ADR 0026): core-api's Keycloak admin service account.
 once keycloak-directory client_secret="$(gen)"
 # Email (ADR 0030): a test login on the development mail relay (Mailpit,
