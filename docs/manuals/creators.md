@@ -91,6 +91,23 @@ lists your streams with their peak viewers.
 - Audience age and locations are not available yet. Earnings are in the
   finance pages, not in analytics.
 
+## Sell in the Shop
+
+1. Open **Seller Center** on the web. Enter your shop name, the country you
+   ship from and the currency you price in (birr or US dollars), then
+   select **Apply to sell**. You must be 18 or older.
+2. A moderator reviews your application. Once approved, Seller Center shows
+   your **Products**.
+3. Select **Add product**, fill in the details and **Save draft**. Add up
+   to 8 photos (JPEG or PNG); the first is the one buyers see.
+4. Select **Submit for review**. The product goes on sale once a moderator
+   approves it. If it is rejected, the reason shows on the product: fix it
+   and submit again.
+
+Changing the price or stock applies at once. Changing the title,
+description, category or photos of a product on sale sends it back to
+review. **Take off sale** archives it.
+
 ## Account status and appeals
 
 Phone: **Settings**, then **Account status**. It shows whether your

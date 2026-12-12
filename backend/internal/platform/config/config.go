@@ -25,8 +25,10 @@ type CoreAPI struct {
 	S3AccessKeyFile string
 	S3SecretKeyFile string
 	UploadBucket    string
-	UploadMaxBytes  int64
-	UploadURLTTL    time.Duration
+	// MediaBucket holds public media; core-api writes product photos there.
+	MediaBucket    string
+	UploadMaxBytes int64
+	UploadURLTTL   time.Duration
 	// NewAccountHold is how young an account must be for its first
 	// videos to wait for review (0 turns the hold off).
 	NewAccountHold time.Duration
@@ -123,6 +125,7 @@ func LoadCoreAPI() (CoreAPI, error) {
 		S3AccessKeyFile: req("LOOP_S3_ACCESS_KEY_FILE"),
 		S3SecretKeyFile: req("LOOP_S3_SECRET_KEY_FILE"),
 		UploadBucket:    envOr("LOOP_UPLOAD_BUCKET", "quarantine"),
+		MediaBucket:     envOr("LOOP_MEDIA_BUCKET", "media"),
 		StepUpACR:       envOr("LOOP_STEPUP_ACR", "mfa"),
 		RedisAddr:       req("LOOP_REDIS_ADDR"),
 		RedisUser:       envOr("LOOP_REDIS_USER", "core-api"),

@@ -23,6 +23,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 	"github.com/benjipro-bayou/loop-media/backend/internal/search"
+	"github.com/benjipro-bayou/loop-media/backend/internal/shop"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -41,6 +42,7 @@ type Services struct {
 	Search        search.Service
 	Payments      payments.Service
 	Coins         coins.Service
+	Shop          shop.Service
 	Integrations  integrations.Service
 	Audit         AuditTrail
 	Helpdesk      helpdesk.Service

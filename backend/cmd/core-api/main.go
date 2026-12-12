@@ -57,6 +57,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/telemetry"
 	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 	"github.com/benjipro-bayou/loop-media/backend/internal/search"
+	"github.com/benjipro-bayou/loop-media/backend/internal/shop"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -291,6 +292,7 @@ func run() error {
 			Search:        finder,
 			Payments:      payments.New(pool, stepUp),
 			Coins:         coinSales,
+			Shop:          shop.New(pool, stepUp, storage.Bucket{Store: objects, Name: cfg.MediaBucket}),
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
