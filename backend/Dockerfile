@@ -51,6 +51,17 @@ USER 65532:65532
 EXPOSE 4004
 ENTRYPOINT ["/dev-fcm"]
 
+# Development-only checkout page of the fake payment provider (ADR 0034).
+FROM build AS build-dev-pay
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go build -ldflags="-s -w" -o /out/dev-pay ./cmd/dev-pay
+
+FROM ${RUNTIME_IMAGE} AS dev-pay
+COPY --from=build-dev-pay /out/dev-pay /dev-pay
+USER 65532:65532
+EXPOSE 4005
+ENTRYPOINT ["/dev-pay"]
+
 FROM ${RUNTIME_IMAGE} AS migrate
 COPY --from=build /out/migrate /migrate
 USER 65532:65532

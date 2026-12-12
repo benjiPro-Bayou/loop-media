@@ -5,6 +5,7 @@
 {{- range $r := list
   (dict "name" "web-client" "host" .Values.hosts.app "path" "/" "service" "web-client" "port" 80)
   (dict "name" "api" "host" .Values.hosts.api "path" "/v1" "service" "core-api" "port" 8080)
+  (dict "name" "api-payment-webhooks" "host" .Values.hosts.api "path" "/webhooks/payments" "service" "core-api" "port" 8080)
   (dict "name" "api-events" "host" .Values.hosts.api "path" "/v1/events" "service" "core-api" "port" 8080 "stream" true)
   (dict "name" "admin-portal" "host" .Values.hosts.admin "path" "/" "service" "admin-portal" "port" 80)
   (dict "name" "finance-portal" "host" .Values.hosts.finance "path" "/" "service" "finance-portal" "port" 80)

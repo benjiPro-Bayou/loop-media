@@ -36,6 +36,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
 	"github.com/benjipro-bayou/loop-media/backend/internal/analytics"
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
+	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
@@ -239,6 +240,7 @@ func run(m *testing.M) int {
 			DeadLetters:   deadLetters,
 			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),
 			Payments:      payments.New(pool, stepUp),
+			Coins:         coins.New(pool, stepUp, fakePay),
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
@@ -256,6 +258,7 @@ func run(m *testing.M) int {
 		CORS:        httpx.NewCORS([]string{portalOrigin}),
 		Ready:       pool.Ping,
 	}
+	deps.PaymentWebhooks = coins.WebhookHandler(deps.Services.Coins, fakePay)
 	h, err := api.NewRouter(deps)
 	if err != nil {
 		panic(err)

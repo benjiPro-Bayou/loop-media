@@ -2,6 +2,8 @@ package payments
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -23,7 +25,26 @@ const (
 	AccountAdReserve = "ad_reserve"
 	// AccountAdRevenue is recognised ad spend.
 	AccountAdRevenue = "ad_revenue"
+
+	// Coins (ADR 0034). Coins are posted in CoinCurrency; the money paid
+	// for them in the price currency.
+
+	// AccountCoinIssue is coins the platform issued (debit: coins sold).
+	AccountCoinIssue = "coin_issue"
+	// AccountCoinWallet is a user's coins (owner: the user). Credit
+	// (negative) is coins the user holds.
+	AccountCoinWallet = "coin_wallet"
+	// AccountCoinLiability is money paid for coins not yet spent (owner:
+	// the user), deferred revenue.
+	AccountCoinLiability = "coin_liability"
+	// AccountProviderClearing is money a payment provider collected and
+	// has not yet settled to the bank.
+	AccountProviderClearing = "provider_clearing"
 )
+
+// CoinCurrency is the ledger code for Loop coins. X codes are left free
+// by ISO 4217, so it never clashes with a real currency.
+const CoinCurrency = "XLC"
 
 // Leg is one side of a journal entry, by account code and owner
 // (uuid.Nil: an account without owner).
@@ -71,4 +92,31 @@ func BalanceTx(ctx context.Context, tx pgx.Tx, code string, owner uuid.UUID, cur
 		return 0, err
 	}
 	return q.AccountBalance(ctx, a.ID)
+}
+
+// CodeBalance is the sum of every account with one code in one currency.
+type CodeBalance struct {
+	Code     string
+	Currency string
+	// Balance is signed: debit positive, credit negative.
+	Balance int64
+	// Owners counts the owners of these accounts.
+	Owners int64
+}
+
+// BalancesByCode sums the ledger per account code and currency, for other
+// modules' finance views.
+func BalancesByCode(ctx context.Context, d store.DBTX, codes ...string) ([]CodeBalance, error) {
+	rows, err := store.New(d).BalancesByCode(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []CodeBalance
+	for _, r := range rows {
+		if len(codes) > 0 && !slices.Contains(codes, r.Code) {
+			continue
+		}
+		out = append(out, CodeBalance{Code: r.Code, Currency: strings.TrimSpace(r.Currency), Balance: r.Balance, Owners: r.Owners})
+	}
+	return out, nil
 }

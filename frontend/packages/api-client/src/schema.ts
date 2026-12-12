@@ -2319,6 +2319,172 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/coins/packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Coin packs on sale
+         * @description The active coin price list, smallest pack first, optionally for one currency.
+         */
+        get: operations["listCoinPacks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coins/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's coin balance
+         * @description Coins the caller holds, read from the payments ledger.
+         */
+        get: operations["getCoinWallet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coins/wallet/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's wallet history
+         * @description Coins bought, spent and taken back, newest first.
+         */
+        get: operations["listCoinTransactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coins/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Buy a coin pack
+         * @description Starts a purchase and returns the payment provider's checkout page (`checkout_url`). Loop never takes card details. The coins arrive when the provider confirms the payment; poll the purchase until it is `completed` or `failed`. 18 or older only (422 `coins-age`).
+         */
+        post: operations["startCoinPurchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coins/purchases/{purchase_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Purchase ID. */
+                purchase_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One of the caller's purchases
+         * @description The status of a coin purchase. Another user's purchase is 404.
+         */
+        get: operations["getCoinPurchase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/coins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Coins sold and unspent
+         * @description Per price currency: completed purchases, coins sold, gross money and money paid for coins still unspent (deferred revenue); coins held in all wallets. Finance role and step-up MFA required.
+         */
+        get: operations["getCoinsSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/coin-packs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a coin pack to the price list
+         * @description One active pack per size and currency (409). Recorded in the audit log. Finance role and step-up MFA required.
+         */
+        post: operations["createCoinPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/finance/coin-packs/{pack_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Coin pack ID. */
+                pack_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a coin pack off the price list
+         * @description Purchases already started keep their price. Retiring a retired pack changes nothing. Recorded in the audit log. Finance role and step-up MFA required.
+         */
+        post: operations["retireCoinPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2659,6 +2825,104 @@ export interface components {
         CommentPage: {
             items: components["schemas"]["Comment"][];
             next_cursor: string | null;
+        };
+        CoinPack: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            coins: number;
+            price: components["schemas"]["Money"];
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CoinPackList: {
+            items: components["schemas"]["CoinPack"][];
+        };
+        CoinPackRequest: {
+            /** Format: int64 */
+            coins: number;
+            price: components["schemas"]["Money"];
+        };
+        CoinWallet: {
+            /**
+             * Format: int64
+             * @description Coins the caller holds.
+             */
+            coins: number;
+        };
+        CoinTransaction: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "purchase" | "gift_sent" | "refund" | "adjustment";
+            /**
+             * Format: int64
+             * @description Signed; coins received are positive, coins spent negative.
+             */
+            coins: number;
+            /**
+             * Format: uuid
+             * @description The purchase, gift or refund this line belongs to.
+             */
+            reference: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CoinTransactionPage: {
+            items: components["schemas"]["CoinTransaction"][];
+            next_cursor: string | null;
+        };
+        CoinPurchaseRequest: {
+            /** Format: uuid */
+            pack_id: string;
+        };
+        CoinPurchase: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            pack_id: string;
+            /** Format: int64 */
+            coins: number;
+            price: components["schemas"]["Money"];
+            /** @description The payment provider taking the payment. */
+            provider: string;
+            /** @enum {string} */
+            status: "pending" | "completed" | "failed";
+            /** @description The provider's page where the user pays (pending purchases only). */
+            checkout_url: string | null;
+            failure_reason: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            completed_at: string | null;
+        };
+        CoinCurrencySales: {
+            currency: string;
+            /** Format: int64 */
+            purchases: number;
+            /** Format: int64 */
+            coins_sold: number;
+            /**
+             * Format: int64
+             * @description Money taken for coins, minor units.
+             */
+            gross: number;
+            /**
+             * Format: int64
+             * @description Money paid for coins still in wallets (deferred revenue), minor units.
+             */
+            unspent: number;
+        };
+        CoinsSummary: {
+            currencies: components["schemas"]["CoinCurrencySales"][];
+            /**
+             * Format: int64
+             * @description Coins held in all wallets.
+             */
+            coins_outstanding: number;
+            /** Format: int64 */
+            wallets: number;
         };
         Money: {
             /** @description ISO 4217 code. */
@@ -7907,6 +8171,246 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCoinPacks: {
+        parameters: {
+            query?: {
+                /** @description Only packs priced in this ISO 4217 currency. */
+                currency?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The price list. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinPackList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCoinWallet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wallet. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinWallet"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCoinTransactions: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of history. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinTransactionPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    startCoinPurchase: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoinPurchaseRequest"];
+            };
+        };
+        responses: {
+            /** @description The purchase, waiting for payment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinPurchase"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCoinPurchase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Purchase ID. */
+                purchase_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The purchase. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinPurchase"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCoinsSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinsSummary"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createCoinPack: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoinPackRequest"];
+            };
+        };
+        responses: {
+            /** @description The pack. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinPack"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    retireCoinPack: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Coin pack ID. */
+                pack_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The retired pack. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinPack"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

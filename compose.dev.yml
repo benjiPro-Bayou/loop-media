@@ -403,6 +403,9 @@ services:
       LOOP_LIVE_WEBHOOK_SECRET_FILE: /run/secrets/live-webhook-secret
       LOOP_LIVE_API_URL: http://ome:8081
       LOOP_LIVE_API_TOKEN_FILE: /run/secrets/live-api-token
+      # Coins (ADR 0034): the FAKE payment provider; dev-pay is its checkout page.
+      LOOP_PAYMENTS_FAKE_SECRET_FILE: /run/secrets/payments-fake-secret
+      LOOP_PAYMENTS_FAKE_CHECKOUT_URL: http://localhost:4005/checkout
       LOOP_SMTP_ADDR: mailpit:1025
       LOOP_SMTP_USER: loop-mail
       LOOP_SMTP_PASSWORD_FILE: /run/secrets/smtp-password
@@ -699,6 +702,21 @@ services:
   # Development stand-in for Firebase Cloud Messaging (ADR 0031): checks
   # core-api's signed token request with the test service account from
   # Vault and keeps sent pushes in memory (GET /messages); delivers nothing.
+  # Development-only checkout page of the fake payment provider (ADR 0034).
+  dev-pay:
+    <<: *hardened
+    image: loop/dev-pay:dev
+    build: { context: backend, target: dev-pay }
+    read_only: true
+    environment:
+      LOOP_DEV_PAY_SECRET_FILE: /run/secrets/webhook-secret
+      LOOP_DEV_PAY_WEBHOOK_URL: http://core-api:8080/webhooks/payments/fake
+    ports: ["127.0.0.1:4005:4005"]
+    volumes:
+      - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: dev-pay } }
+    depends_on:
+      vault-agent: { condition: service_healthy }
+
   dev-fcm:
     <<: *hardened
     image: loop/dev-fcm:dev

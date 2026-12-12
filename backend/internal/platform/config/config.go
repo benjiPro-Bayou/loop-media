@@ -34,24 +34,24 @@ type CoreAPI struct {
 	// campaigns are refused (LOOP_ADS_ALCOHOL_BLOCKED_COUNTRIES, comma
 	// separated; the list legal confirms, ADR 0033).
 	AdsAlcoholBlockedCountries []string
-	StepUpACR      string
-	StepUpMaxAge   time.Duration
-	RedisAddr      string
-	RedisUser      string
-	RedisPassFile  string
-	RedisCAFile    string // PEM CA for Redis TLS; empty = system roots
-	NATSURL        string // e.g. tls://nats:4222
-	NATSUser       string
-	NATSPassFile   string
-	NATSCAFile     string // PEM CA for NATS TLS; empty = system roots
-	SearchURL      string // OpenSearch, e.g. https://opensearch:9200
-	SearchUser     string // empty = no authentication (development only)
-	SearchPassFile string
-	SearchCAFile   string
-	MediaBaseURL   string // public URL of the media bucket (ADR 0015); empty = no playback URLs
-	RateLimit      int
-	RateWindow     time.Duration
-	CORSOrigins    []string
+	StepUpACR                  string
+	StepUpMaxAge               time.Duration
+	RedisAddr                  string
+	RedisUser                  string
+	RedisPassFile              string
+	RedisCAFile                string // PEM CA for Redis TLS; empty = system roots
+	NATSURL                    string // e.g. tls://nats:4222
+	NATSUser                   string
+	NATSPassFile               string
+	NATSCAFile                 string // PEM CA for NATS TLS; empty = system roots
+	SearchURL                  string // OpenSearch, e.g. https://opensearch:9200
+	SearchUser                 string // empty = no authentication (development only)
+	SearchPassFile             string
+	SearchCAFile               string
+	MediaBaseURL               string // public URL of the media bucket (ADR 0015); empty = no playback URLs
+	RateLimit                  int
+	RateWindow                 time.Duration
+	CORSOrigins                []string
 	// LIVE (ADR 0020). Without LiveIngestURL and LiveWebhookSecretFile,
 	// creating a stream is refused and the admission webhook refuses all.
 	LiveIngestURL   string // shown to encoders, e.g. rtmp://live.loop.example:1935/app
@@ -66,8 +66,13 @@ type CoreAPI struct {
 	DirectoryClientID     string
 	DirectorySecretFile   string
 	LiveWebhookSecretFile string // shared with the media server's AdmissionWebhooks
-	LiveAPIURL            string // media server REST API, e.g. http://ome:8081 (moderator stop)
-	LiveAPITokenFile      string
+	// Coin payments (ADR 0034). PaymentsFakeSecretFile turns on the fake
+	// provider (development, CI, test builds); without a provider coins
+	// are not on sale.
+	PaymentsFakeSecretFile  string
+	PaymentsFakeCheckoutURL string // the fake provider's checkout page (cmd/dev-pay)
+	LiveAPIURL              string // media server REST API, e.g. http://ome:8081 (moderator stop)
+	LiveAPITokenFile        string
 	// LiveMinAccountAge: how old an account must be to go LIVE (default 30
 	// days; 0 in the development stack so the seeded creator can stream).
 	LiveMinAccountAge time.Duration
@@ -127,25 +132,27 @@ func LoadCoreAPI() (CoreAPI, error) {
 		MediaBaseURL:    os.Getenv("LOOP_MEDIA_PUBLIC_URL"),
 		CORSOrigins:     splitList(os.Getenv("LOOP_CORS_ORIGINS")),
 
-		LiveIngestURL:         os.Getenv("LOOP_LIVE_INGEST_URL"),
-		LivePlaybackURL:       os.Getenv("LOOP_LIVE_PLAYBACK_URL"),
-		LiveWebhookSecretFile: os.Getenv("LOOP_LIVE_WEBHOOK_SECRET_FILE"),
-		LiveAPIURL:            os.Getenv("LOOP_LIVE_API_URL"),
-		LiveAPITokenFile:      os.Getenv("LOOP_LIVE_API_TOKEN_FILE"),
-		LokiURL:               os.Getenv("LOOP_LOKI_URL"),
-		LokiCAFile:            os.Getenv("LOOP_LOKI_CA_FILE"),
-		LokiTenant:            os.Getenv("LOOP_LOKI_TENANT"),
-		DirectoryURL:          os.Getenv("LOOP_KEYCLOAK_ADMIN_URL"),
-		DirectoryRealm:        envOr("LOOP_KEYCLOAK_REALM", "loop"),
-		DirectoryClientID:     envOr("LOOP_DIRECTORY_CLIENT_ID", "core-api-directory"),
-		DirectorySecretFile:   os.Getenv("LOOP_DIRECTORY_SECRET_FILE"),
-		SMTPAddr:              os.Getenv("LOOP_SMTP_ADDR"),
-		SMTPUser:              os.Getenv("LOOP_SMTP_USER"),
-		SMTPPasswordFile:      os.Getenv("LOOP_SMTP_PASSWORD_FILE"),
-		SMTPFrom:              os.Getenv("LOOP_SMTP_FROM"),
-		SMTPCAFile:            os.Getenv("LOOP_SMTP_CA_FILE"),
-		FCMCredentialsFile:    os.Getenv("LOOP_FCM_CREDENTIALS_FILE"),
-		FCMURL:                os.Getenv("LOOP_FCM_URL"),
+		LiveIngestURL:           os.Getenv("LOOP_LIVE_INGEST_URL"),
+		LivePlaybackURL:         os.Getenv("LOOP_LIVE_PLAYBACK_URL"),
+		LiveWebhookSecretFile:   os.Getenv("LOOP_LIVE_WEBHOOK_SECRET_FILE"),
+		PaymentsFakeSecretFile:  os.Getenv("LOOP_PAYMENTS_FAKE_SECRET_FILE"),
+		PaymentsFakeCheckoutURL: os.Getenv("LOOP_PAYMENTS_FAKE_CHECKOUT_URL"),
+		LiveAPIURL:              os.Getenv("LOOP_LIVE_API_URL"),
+		LiveAPITokenFile:        os.Getenv("LOOP_LIVE_API_TOKEN_FILE"),
+		LokiURL:                 os.Getenv("LOOP_LOKI_URL"),
+		LokiCAFile:              os.Getenv("LOOP_LOKI_CA_FILE"),
+		LokiTenant:              os.Getenv("LOOP_LOKI_TENANT"),
+		DirectoryURL:            os.Getenv("LOOP_KEYCLOAK_ADMIN_URL"),
+		DirectoryRealm:          envOr("LOOP_KEYCLOAK_REALM", "loop"),
+		DirectoryClientID:       envOr("LOOP_DIRECTORY_CLIENT_ID", "core-api-directory"),
+		DirectorySecretFile:     os.Getenv("LOOP_DIRECTORY_SECRET_FILE"),
+		SMTPAddr:                os.Getenv("LOOP_SMTP_ADDR"),
+		SMTPUser:                os.Getenv("LOOP_SMTP_USER"),
+		SMTPPasswordFile:        os.Getenv("LOOP_SMTP_PASSWORD_FILE"),
+		SMTPFrom:                os.Getenv("LOOP_SMTP_FROM"),
+		SMTPCAFile:              os.Getenv("LOOP_SMTP_CA_FILE"),
+		FCMCredentialsFile:      os.Getenv("LOOP_FCM_CREDENTIALS_FILE"),
+		FCMURL:                  os.Getenv("LOOP_FCM_URL"),
 	}
 	if c.SMTPAddr != "" && (c.SMTPFrom == "" || (c.SMTPUser != "" && c.SMTPPasswordFile == "")) {
 		errs = append(errs, "LOOP_SMTP_FROM and LOOP_SMTP_PASSWORD_FILE (with LOOP_SMTP_ADDR)")

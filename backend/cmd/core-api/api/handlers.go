@@ -8,6 +8,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
 	"github.com/benjipro-bayou/loop-media/backend/internal/analytics"
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
+	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
@@ -39,6 +40,7 @@ type Services struct {
 	Messages      messages.Service
 	Search        search.Service
 	Payments      payments.Service
+	Coins         coins.Service
 	Integrations  integrations.Service
 	Audit         AuditTrail
 	Helpdesk      helpdesk.Service

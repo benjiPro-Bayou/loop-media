@@ -33,6 +33,8 @@ keycloak-init/admin-user-password
 oauth2-proxy/client-secret
 oauth2-proxy/cookie-secret
 core-api/live-webhook-secret
+core-api/payments-fake-secret
+dev-pay/webhook-secret
 core-api/live-api-token
 core-api/keycloak-directory-secret
 keycloak-init/keycloak-directory-secret

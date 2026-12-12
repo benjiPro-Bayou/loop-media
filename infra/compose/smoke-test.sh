@@ -250,4 +250,25 @@ kill "$events_pid" 2>/dev/null || true
 rm -f "$events_out"
 pass "live events: the stream passes the gateway unbuffered and delivers a new notification"
 
+# 15. Coins (ADR 0034): buy a birr pack through the fake provider's
+#     checkout page (dev-pay), which posts a signed webhook to core-api
+#     through its own network; the wallet and the ledger show the coins.
+before=$(curl -sf "${auth[@]}" "$BASE/v1/coins/wallet" | jq .coins)
+pack=$(curl -sf "${auth[@]}" "$BASE/v1/coins/packs?currency=ETB" | jq -r '.items[] | select(.coins == 70) | .id')
+[ -n "$pack" ] || fail "no 70-coin ETB pack on the price list"
+purchase=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" -H 'Content-Type: application/json' \
+  -d "{\"pack_id\":\"$pack\"}" "$BASE/v1/coins/purchases") || fail "start a coin purchase"
+checkout=$(jq -r .checkout_url <<<"$purchase")
+[[ $checkout == http://localhost:4005/checkout?* ]] || fail "unexpected checkout page: $checkout"
+query=${checkout#*\?}
+curl -sf --noproxy '*' "http://127.0.0.1:4005/checkout?$query" | grep -q 'Pay (test)' || fail "dev-pay checkout page"
+ref=$(sed -n 's/.*ref=\([^&]*\).*/\1/p' <<<"$query")
+curl -sf --noproxy '*' -o /dev/null -d "ref=$ref" -d currency=ETB -d amount=15900 -d result=paid http://127.0.0.1:4005/pay || fail "pay on dev-pay"
+pid=$(jq -r .id <<<"$purchase")
+curl -sf "${auth[@]}" "$BASE/v1/coins/purchases/$pid" | jq -e '.status == "completed"' >/dev/null || fail "purchase not completed"
+after=$(curl -sf "${auth[@]}" "$BASE/v1/coins/wallet" | jq .coins)
+[ "$after" -eq $((before + 70)) ] || fail "wallet went from $before to $after, want +70"
+[ "$(status -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/webhooks/payments/fake")" = 401 ] || fail "unsigned webhook accepted"
+pass "coins: bought 70 coins for 159 ETB through the test checkout; unsigned webhooks are refused"
+
 echo "smoke test passed"
