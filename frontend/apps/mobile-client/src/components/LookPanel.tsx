@@ -52,6 +52,8 @@ export function LookPanel({ look, onChange, tab, onTab, onClose }: { look: Look;
         <View style={{ gap: 6, paddingVertical: 4 }}>
           <Slider label="Smooth" value={look.smooth ?? 0} onChange={(v) => onChange({ ...look, smooth: v })} />
           <Slider label="Brighten" value={look.brighten ?? 0} onChange={(v) => onChange({ ...look, brighten: v })} />
+          <Slider label="Slim face" value={look.slim ?? 0} onChange={(v) => onChange({ ...look, slim: v })} />
+          {look.slim ? <Text style={styles.summary}>Face slimming shows live on the camera and in your posted video.</Text> : null}
         </View>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>

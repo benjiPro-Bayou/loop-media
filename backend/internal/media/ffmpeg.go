@@ -1,11 +1,14 @@
 package media
 
 import (
+	"io"
+
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/benjipro-bayou/loop-media/backend/internal/media/face"
 	"math"
 	"os"
 	"os/exec"
@@ -30,6 +33,7 @@ type Probe struct {
 	Width      int32 // as displayed (rotation applied)
 	Height     int32
 	HasAudio   bool
+	FPS        float64 // average frame rate of the video stream; 0 if unknown
 }
 
 // Rendition is one HLS variant.
@@ -67,7 +71,7 @@ func (f FFmpeg) Probe(ctx context.Context, path string) (Probe, error) {
 	// #nosec G204 -- operator-configured binary, fixed flags; path is a file the worker wrote in its own work dir
 	cmd := exec.CommandContext(ctx, f.bin(f.FFprobePath, "ffprobe"), "-v", "error",
 		"-protocol_whitelist", "file", "-format_whitelist", allowedFormats,
-		"-show_entries", "format=format_name,duration:stream=codec_type,width,height:stream_side_data=rotation",
+		"-show_entries", "format=format_name,duration:stream=codec_type,width,height,avg_frame_rate:stream_side_data=rotation",
 		"-of", "json", path)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
@@ -89,6 +93,7 @@ type probeJSON struct {
 		Type     string `json:"codec_type"`
 		Width    int32  `json:"width"`
 		Height   int32  `json:"height"`
+		AvgFPS   string `json:"avg_frame_rate"`
 		SideData []struct {
 			Rotation float64 `json:"rotation"`
 		} `json:"side_data_list"`
@@ -126,6 +131,7 @@ func parseProbe(b []byte) (Probe, error) {
 			}
 			found = true
 			p.Width, p.Height = s.Width, s.Height
+			p.FPS = parseRate(s.AvgFPS)
 			for _, sd := range s.SideData {
 				if r := int(math.Abs(sd.Rotation)) % 180; r == 90 {
 					p.Width, p.Height = p.Height, p.Width
@@ -139,6 +145,25 @@ func parseProbe(b []byte) (Probe, error) {
 		return Probe{}, fmt.Errorf("%w: no video stream", ErrUnreadable)
 	}
 	return p, nil
+}
+
+// parseRate reads an FFmpeg rate such as "30000/1001"; 0 if unusable.
+func parseRate(r string) float64 {
+	n, d, ok := strings.Cut(r, "/")
+	num, err := strconv.ParseFloat(n, 64)
+	if err != nil {
+		return 0
+	}
+	den := 1.0
+	if ok {
+		if den, err = strconv.ParseFloat(d, 64); err != nil || den == 0 {
+			return 0
+		}
+	}
+	if f := num / den; f > 0 && f <= 240 {
+		return f
+	}
+	return 0
 }
 
 // Output is what Transcode wrote into its folder.
@@ -204,12 +229,13 @@ func (f FFmpeg) Transcode(ctx context.Context, src string, p Probe, dir string) 
 // quality H.264, audio copied) to dir/baked.mkv and returns its path and
 // probe. A neutral look returns src unchanged.
 func (f FFmpeg) Bake(ctx context.Context, src string, p Probe, look Look, dir string) (string, Probe, error) {
+	look = look.Clean()
 	cube := filepath.Join(dir, "look.cube")
 	if strings.ContainsAny(cube, "'\\:,;[]") {
 		return "", Probe{}, fmt.Errorf("media: work dir %q cannot be used in a filter graph", dir)
 	}
 	graph, useCube := look.filterGraph(p.Width, p.Height, cube)
-	if graph == "" {
+	if graph == "" && look.Slim == 0 {
 		return src, p, nil
 	}
 	if useCube {
@@ -218,11 +244,20 @@ func (f FFmpeg) Bake(ctx context.Context, src string, p Probe, look Look, dir st
 		}
 	}
 	out := filepath.Join(dir, "baked.mkv")
-	if err := f.run(ctx, []string{"-nostdin", "-hide_banner", "-loglevel", "error",
-		"-protocol_whitelist", "file", "-format_whitelist", allowedFormats, "-f", p.Format, "-i", src,
-		"-map", "0:v:0", "-map", "0:a:0?", "-vf", graph,
-		"-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
-		"-c:a", "copy", "-f", "matroska", out}); err != nil {
+	encode := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
+		"-c:a", "copy", "-f", "matroska", out}
+	if graph != "" {
+		encode = append([]string{"-vf", graph}, encode...)
+	}
+	var err error
+	if look.Slim > 0 {
+		err = f.bakeSlim(ctx, src, p, look.Slim, encode)
+	} else {
+		err = f.run(ctx, append([]string{"-nostdin", "-hide_banner", "-loglevel", "error",
+			"-protocol_whitelist", "file", "-format_whitelist", allowedFormats, "-f", p.Format, "-i", src,
+			"-map", "0:v:0", "-map", "0:a:0?"}, encode...))
+	}
+	if err != nil {
 		return "", Probe{}, err
 	}
 	bp, err := f.Probe(ctx, out)
@@ -230,6 +265,88 @@ func (f FFmpeg) Bake(ctx context.Context, src string, p Probe, look Look, dir st
 		return "", Probe{}, err
 	}
 	return out, bp, nil
+}
+
+// bakeSlim decodes the video to raw RGB frames at a constant rate, finds
+// and tracks faces (every third frame) and slims them in Go, then encodes
+// the frames with the rest of the look and the original audio.
+func (f FFmpeg) bakeSlim(ctx context.Context, src string, p Probe, slim float64, encode []string) error {
+	w, h := int(p.Width), int(p.Height)
+	if w < 2 || h < 2 || w*h > 4096*4096 {
+		return fmt.Errorf("%w: frame size %dx%d", ErrUnreadable, w, h)
+	}
+	fps := p.FPS
+	if fps <= 0 {
+		fps = 30
+	}
+	rate := strconv.FormatFloat(fps, 'f', 6, 64)
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	// #nosec G204 -- operator-configured binary; fixed flags and a work-dir path
+	dec := exec.CommandContext(ctx, f.bin(f.FFmpegPath, "ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
+		"-protocol_whitelist", "file", "-format_whitelist", allowedFormats, "-f", p.Format, "-i", src,
+		"-map", "0:v:0", "-fps_mode", "cfr", "-r", rate, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+	var decErr, encErr bytes.Buffer
+	dec.Stderr = &decErr
+	frames, err := dec.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	// #nosec G204 -- operator-configured binary; fixed flags, numbers formatted here and work-dir paths
+	enc := exec.CommandContext(ctx, f.bin(f.FFmpegPath, "ffmpeg"), append([]string{"-nostdin", "-hide_banner", "-loglevel", "error",
+		"-f", "rawvideo", "-pix_fmt", "rgb24", "-video_size", fmt.Sprintf("%dx%d", w, h), "-framerate", rate, "-i", "pipe:0",
+		"-protocol_whitelist", "file", "-format_whitelist", allowedFormats, "-f", p.Format, "-i", src,
+		"-map", "0:v:0", "-map", "1:a:0?"}, encode...)...)
+	enc.Stderr = &encErr
+	sink, err := enc.StdinPipe()
+	if err != nil {
+		return err
+	}
+	if err := dec.Start(); err != nil {
+		return err
+	}
+	if err := enc.Start(); err != nil {
+		cancel()
+		_ = dec.Wait()
+		return err
+	}
+	in := make([]byte, w*h*3)
+	out := make([]byte, w*h*3)
+	var tracker face.Tracker
+	var faces []face.Face
+	var loopErr error
+	for n := 0; ; n++ {
+		if _, err := io.ReadFull(frames, in); err != nil {
+			if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+				loopErr = err
+			}
+			break
+		}
+		if n%3 == 0 {
+			faces = tracker.Update(face.Detect(in, w, h))
+		}
+		copy(out, in)
+		face.Warp(out, in, w, h, faces, slim)
+		if _, err := sink.Write(out); err != nil {
+			loopErr = err
+			break
+		}
+	}
+	_ = sink.Close()
+	if loopErr != nil {
+		cancel()
+	}
+	decWait, encWait := dec.Wait(), enc.Wait()
+	switch {
+	case ctx.Err() != nil && loopErr == nil:
+		return ctx.Err()
+	case encWait != nil:
+		return fmt.Errorf("%w: %s", ErrUnreadable, firstLine(encErr.String()))
+	case decWait != nil:
+		return fmt.Errorf("%w: %s", ErrUnreadable, firstLine(decErr.String()))
+	}
+	return loopErr
 }
 
 // scaled keeps the aspect ratio with the short side at target; both sides
