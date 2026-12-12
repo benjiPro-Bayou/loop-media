@@ -158,8 +158,19 @@ installed from their own charts or operators:
 - Vault HA with TLS and auto-unseal, the agent injector, and one Kubernetes
   auth role per workload (`loop-core-api`, `loop-migrate`).
 - PostgreSQL with streaming replication and WAL archiving (see the backup
-  guide), Redis with persistence, MinIO in distributed mode (or the outcome
-  of OQ-F1), Keycloak in production mode with its own database.
+  guide), Redis with persistence, Keycloak in production mode with its own
+  database.
+- Object storage: Ceph RGW (ADR 0033; MinIO is for development and test
+  only). Create the buckets `quarantine`, `media`, `originals` and
+  `restricted`; apply the same rules as `infra/compose/minio/`: a 30-day
+  expiry lifecycle on `quarantine` and `restricted`, anonymous GET on
+  `media/videos/*` only, and one RGW user each for core-api and
+  media-worker with the permissions in `core-api-policy.json` and
+  `media-worker-policy.json`. Set `platform.s3Endpoint` and put the keys in
+  `vault.s3Path` and `vault.mediaWorkerS3Path`.
+- Search: a dedicated 3-node OpenSearch cluster with security on and TLS
+  (ADR 0033); user `core-api` with access to the `loop-*` indexes only.
+- Images: private GHCR until Harbor runs (ADR 0033, OQ-H3).
 - Prometheus with the rules in `infra/observability/prometheus/alerts.yml`
   and Alertmanager routing (ADR 0029): render
   `infra/observability/alertmanager/alertmanager.yml.ctmpl` with
@@ -183,6 +194,23 @@ deployment, swap each one; no code changes:
 | LIVE ingest (ADR 0020) | `live-tls` on 127.0.0.1:1936 with a dev PKI certificate | TLS ends at the TCP load balancer on `live.<domain>:443` with the real certificate; set `platform.liveIngestURL` to `rtmps://live.<domain>:443/app` |
 
 Roll core-api after changing Vault values (it reads them at start).
+
+### Before a public launch
+
+These are decided (ADR 0033) but need people or agreements outside the
+code:
+
+- **Child sexual abuse and terrorist content (blocker).** Apply for
+  Microsoft PhotoDNA Cloud, set up mandatory reporting with NCMEC or the
+  national hotline, and join GIFCT later. Legal owns the agreements. Until
+  hash matching runs, do not open sign-up to the public.
+- **Licences.** OvenMediaEngine (AGPL) and FFmpeg with libx264 (GPL) are
+  used unmodified and on-prem; legal confirms, and the decision is
+  revisited if images are ever shipped to third parties.
+- **Restricted ad categories.** Legal confirms the per-country list for
+  alcohol, financial services and health (ADR 0019, "Billing and
+  categories").
+- **Owners.** Fill in the names in the close report, section 7.
 
 ## 4. Test APK and sample data
 
