@@ -12,40 +12,63 @@ import (
 )
 
 type AdsAdvertiser struct {
-	ID           uuid.UUID
-	Name         string
-	Category     string
-	Country      string
-	AccountID    uuid.UUID
-	KybStatus    string
-	KybNote      string
-	KybDecidedBy uuid.NullUUID
-	KybDecidedAt *time.Time
-	CreatedBy    uuid.UUID
-	CreatedAt    time.Time
+	ID            uuid.UUID
+	Name          string
+	Category      string
+	Country       string
+	AccountID     uuid.UUID
+	KybStatus     string
+	KybNote       string
+	KybDecidedBy  uuid.NullUUID
+	KybDecidedAt  *time.Time
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+	LicenceNumber string
 }
 
 type AdsCampaign struct {
+	ID            uuid.UUID
+	AdvertiserID  uuid.UUID
+	Name          string
+	Format        string
+	VideoID       uuid.UUID
+	LandingUrl    string
+	Countries     []string
+	MinAge        int16
+	Currency      string
+	BudgetMinor   int64
+	StartsOn      pgtype.Date
+	EndsOn        pgtype.Date
+	Status        string
+	ReviewReason  string
+	ReviewNote    string
+	ReviewedBy    uuid.NullUUID
+	ReviewedAt    *time.Time
+	CreatedBy     uuid.UUID
+	CreatedAt     time.Time
+	ExcludedTags  []string
+	ReservedMinor int64
+	SpentMinor    int64
+}
+
+type AdsCreditLimit struct {
+	AdvertiserID uuid.UUID
+	Currency     string
+	LimitMinor   int64
+	RequestID    uuid.UUID
+	UpdatedAt    time.Time
+}
+
+type AdsCreditLimitRequest struct {
 	ID           uuid.UUID
 	AdvertiserID uuid.UUID
-	Name         string
-	Format       string
-	VideoID      uuid.UUID
-	LandingUrl   string
-	Countries    []string
-	MinAge       int16
 	Currency     string
-	BudgetMinor  int64
-	StartsOn     pgtype.Date
-	EndsOn       pgtype.Date
+	LimitMinor   int64
 	Status       string
-	ReviewReason string
-	ReviewNote   string
-	ReviewedBy   uuid.NullUUID
-	ReviewedAt   *time.Time
-	CreatedBy    uuid.UUID
+	RequestedBy  uuid.UUID
+	ApprovedBy   uuid.NullUUID
 	CreatedAt    time.Time
-	ExcludedTags []string
+	ApprovedAt   *time.Time
 }
 
 type AdsImpression struct {
@@ -53,4 +76,14 @@ type AdsImpression struct {
 	UserID     uuid.UUID
 	Day        pgtype.Date
 	Served     int32
+}
+
+type AdsTopUp struct {
+	ID            uuid.UUID
+	AdvertiserID  uuid.UUID
+	Currency      string
+	AmountMinor   int64
+	BankReference string
+	RecordedBy    uuid.UUID
+	CreatedAt     time.Time
 }

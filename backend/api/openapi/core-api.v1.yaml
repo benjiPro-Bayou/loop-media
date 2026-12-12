@@ -3911,7 +3911,7 @@ paths:
       operationId: listAdvertisers
       tags: [ads]
       summary: Advertisers
-      description: Newest first, optionally by business verification (KYB) status. Ads role and step-up MFA required.
+      description: Newest first, optionally by business verification (KYB) status. Ads or finance role and step-up MFA required.
       parameters:
         - name: kyb_status
           in: query
@@ -3937,6 +3937,7 @@ paths:
                         category: food
                         country: US
                         account_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        licence_number: ""
                         kyb_status: pending
                         kyb_note: ""
                         kyb_decided_at: null
@@ -4009,7 +4010,7 @@ paths:
       operationId: getAdvertiser
       tags: [ads]
       summary: One advertiser
-      description: Ads role and step-up MFA required.
+      description: Ads or finance role and step-up MFA required.
       responses:
         "200":
           description: The advertiser.
@@ -4073,6 +4074,268 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/advertisers/{advertiser_id}/billing:
+    parameters:
+      - $ref: "#/components/parameters/AdvertiserId"
+    get:
+      operationId: getAdvertiserBilling
+      tags: [ads]
+      summary: An advertiser's money
+      description: >-
+        Per currency: prepaid funds, credit line, budget reserved by approved
+        campaigns, budget spent, what new approvals can reserve, and a credit
+        line awaiting approval. Ads or finance role and step-up MFA required
+        (ADR 0019, "Billing and categories").
+      responses:
+        "200":
+          description: The advertiser's billing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdvertiserBilling"
+              examples:
+                billing:
+                  value:
+                    advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                    currencies:
+                      - currency: USD
+                        funds: 250000
+                        credit_limit: 500000
+                        reserved: 120000
+                        spent: 30000
+                        available: 750000
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/advertisers/{advertiser_id}/top-ups:
+    parameters:
+      - $ref: "#/components/parameters/AdvertiserId"
+    post:
+      operationId: recordTopUp
+      tags: [ads]
+      summary: Record a bank transfer from an advertiser
+      description: >-
+        Adds prepaid money: posts bank clearing against the advertiser's
+        balance on the ledger. No card payments are taken. Recorded in the
+        audit log. Finance role and step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TopUpRequest"
+            examples:
+              transfer:
+                value:
+                  amount: { currency: USD, minor_units: 250000 }
+                  bank_reference: NW-2026-12-001
+      responses:
+        "201":
+          description: The top-up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopUp"
+              examples:
+                topUp:
+                  value:
+                    id: 2a4c6e8a-0c2e-4a6c-8e0a-2c4e6a8c0e2a
+                    advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                    amount: { currency: USD, minor_units: 250000 }
+                    bank_reference: NW-2026-12-001
+                    recorded_by: 6e8a0c2e-4f6a-4b8c-9d0e-1f2a3b4c5d6e
+                    created_at: "2026-12-12T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/advertisers/{advertiser_id}/credit-limit-requests:
+    parameters:
+      - $ref: "#/components/parameters/AdvertiserId"
+    post:
+      operationId: requestCreditLimit
+      tags: [ads]
+      summary: Set a credit line (maker)
+      description: >-
+        Applies once a different finance user approves it. Only verified
+        advertisers (422 otherwise); one pending request per currency (409).
+        0 removes the line. Recorded in the audit log. Finance role and
+        step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreditLimitRequestBody"
+            examples:
+              line:
+                value:
+                  limit: { currency: USD, minor_units: 500000 }
+      responses:
+        "201":
+          description: The request, awaiting approval.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLimitRequest"
+              examples:
+                pending:
+                  value:
+                    id: 5b7d9f1a-3c5e-4a7b-9d1f-3a5c7e9b1d3f
+                    advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                    limit: { currency: USD, minor_units: 500000 }
+                    status: pending
+                    requested_by: 6e8a0c2e-4f6a-4b8c-9d0e-1f2a3b4c5d6e
+                    approved_by: null
+                    created_at: "2026-12-12T09:00:00Z"
+                    approved_at: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/credit-limit-requests:
+    get:
+      operationId: listCreditLimitRequests
+      tags: [ads]
+      summary: Credit lines awaiting approval, or approved
+      description: Oldest first. Finance role and step-up MFA required.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Default pending.
+          schema:
+            type: string
+            enum: [pending, approved]
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLimitRequestPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 5b7d9f1a-3c5e-4a7b-9d1f-3a5c7e9b1d3f
+                        advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                        limit: { currency: USD, minor_units: 500000 }
+                        status: pending
+                        requested_by: 6e8a0c2e-4f6a-4b8c-9d0e-1f2a3b4c5d6e
+                        approved_by: null
+                        created_at: "2026-12-12T09:00:00Z"
+                        approved_at: null
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/credit-limit-requests/{request_id}/approval:
+    parameters:
+      - name: request_id
+        in: path
+        required: true
+        description: Credit limit request ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: approveCreditLimit
+      tags: [ads]
+      summary: Approve a credit line (checker)
+      description: >-
+        The approver must differ from the requester (403). Sets the
+        advertiser's credit line. Recorded in the audit log. Finance role and
+        step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The approved request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreditLimitRequest"
+              examples:
+                approved:
+                  value:
+                    id: 5b7d9f1a-3c5e-4a7b-9d1f-3a5c7e9b1d3f
+                    advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                    limit: { currency: USD, minor_units: 500000 }
+                    status: approved
+                    requested_by: 6e8a0c2e-4f6a-4b8c-9d0e-1f2a3b4c5d6e
+                    approved_by: 7f9b1d3f-5a7b-4c9d-8e1f-2a3b4c5d6e7f
+                    created_at: "2026-12-12T09:00:00Z"
+                    approved_at: "2026-12-12T09:30:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
@@ -4242,7 +4505,10 @@ paths:
         In review can be approved or rejected (a rejection needs a reason);
         approved can be paused; paused can be approved again or rejected.
         Other changes return 409. Approval needs a KYB-verified advertiser
-        (422). The same decision again changes nothing. Recorded in the audit
+        (422) and reserves the unspent budget from the advertiser's prepaid
+        money and credit line (422 insufficient-funds). Pausing recognises
+        the budget earned by the days so far and returns the rest. The same
+        decision again changes nothing. Recorded in the audit
         log. Ads role and step-up MFA required.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -6100,7 +6366,12 @@ components:
 
     AdvertiserCategory:
       type: string
-      enum: [beauty, electronics, entertainment, financial, food, gaming, health, retail, travel, other]
+      description: >-
+        alcohol, financial and health are restricted (extra review; financial
+        needs a licence number). gambling, crypto, weapons, adult and
+        tobacco_vaping are banned: registering one returns 422
+        banned-category (ADR 0033).
+      enum: [alcohol, beauty, electronics, entertainment, financial, food, gaming, health, retail, travel, other, gambling, crypto, weapons, adult, tobacco_vaping]
 
     AdvertiserRequest:
       type: object
@@ -6121,13 +6392,18 @@ components:
           description: The Loop account whose published videos this advertiser may promote.
           type: string
           format: uuid
+        licence_number:
+          description: The regulator's licence number; required for financial services, checked at KYB.
+          type: string
+          maxLength: 60
 
     Advertiser:
       type: object
-      required: [id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_at, created_at]
+      required: [id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_at, created_at, licence_number]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        licence_number: { type: string, description: "Licence number (financial services); empty when none." }
         category: { $ref: "#/components/schemas/AdvertiserCategory" }
         country: { type: string }
         account_id: { type: string, format: uuid }
@@ -6261,6 +6537,130 @@ components:
         excluded_tags:
           type: array
           items: { type: string }
+        reserved:
+          description: Budget committed from the advertiser's money while approved (ADR 0019 "Billing and categories").
+          type: integer
+          format: int64
+          minimum: 0
+        spent:
+          description: Budget recognised as ad revenue.
+          type: integer
+          format: int64
+          minimum: 0
+
+    AdvertiserBilling:
+      type: object
+      required: [advertiser_id, currencies]
+      properties:
+        advertiser_id: { type: string, format: uuid }
+        currencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/CurrencyBilling"
+
+    CurrencyBilling:
+      type: object
+      description: Amounts in the currency's minor unit.
+      required: [currency, funds, credit_limit, reserved, spent, available]
+      properties:
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        funds:
+          description: Prepaid money left; negative when the advertiser owes money under its credit line.
+          type: integer
+          format: int64
+        credit_limit: { type: integer, format: int64, minimum: 0 }
+        reserved:
+          description: Budget committed to approved campaigns.
+          type: integer
+          format: int64
+          minimum: 0
+        spent:
+          description: Budget recognised as ad revenue.
+          type: integer
+          format: int64
+          minimum: 0
+        available:
+          description: What new campaign approvals can reserve (funds + credit_limit).
+          type: integer
+          format: int64
+        pending_credit_limit:
+          description: Present while a credit-limit change waits for a second finance user's approval.
+          $ref: "#/components/schemas/CreditLimitRequest"
+
+    TopUpRequest:
+      type: object
+      additionalProperties: false
+      required: [amount, bank_reference]
+      properties:
+        amount: { $ref: "#/components/schemas/Money" }
+        bank_reference:
+          description: The bank's reference for the transfer received.
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: "[^\t\n\v\f\r \u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]" # not only whitespace; the server trims
+
+    TopUp:
+      type: object
+      required: [id, advertiser_id, amount, bank_reference, recorded_by, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        advertiser_id: { type: string, format: uuid }
+        amount: { $ref: "#/components/schemas/Money" }
+        bank_reference: { type: string }
+        recorded_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+
+    CreditLimitRequestBody:
+      type: object
+      additionalProperties: false
+      required: [limit]
+      properties:
+        limit:
+          description: The new credit line; 0 removes it.
+          type: object
+          additionalProperties: false
+          required: [currency, minor_units]
+          properties:
+            currency:
+              type: string
+              pattern: "^[A-Z]{3}$"
+            minor_units:
+              type: integer
+              format: int64
+              minimum: 0
+              maximum: 10000000000
+
+    CreditLimitRequest:
+      type: object
+      required: [id, advertiser_id, limit, status, requested_by, approved_by, created_at, approved_at]
+      properties:
+        id: { type: string, format: uuid }
+        advertiser_id: { type: string, format: uuid }
+        limit:
+          type: object
+          required: [currency, minor_units]
+          properties:
+            currency: { type: string }
+            minor_units: { type: integer, format: int64, minimum: 0 }
+        status:
+          type: string
+          enum: [pending, approved]
+        requested_by: { type: string, format: uuid }
+        approved_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+        approved_at: { type: [string, "null"], format: date-time }
+
+    CreditLimitRequestPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreditLimitRequest"
+        next_cursor:
+          type: [string, "null"]
 
     CampaignPage:
       type: object
@@ -7358,6 +7758,7 @@ components:
         category: food
         country: US
         account_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        licence_number: ""
         kyb_status: verified
         kyb_note: Business registration and tax ID checked.
         kyb_decided_at: "2026-12-09T09:00:00Z"

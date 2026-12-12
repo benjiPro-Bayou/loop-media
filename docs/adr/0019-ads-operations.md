@@ -58,8 +58,8 @@ credit" tab with credit lines and utilisation, and a "Brand safety" tab.
   and spend, and advertiser self-service. Ad delivery in the feed was
   added later (see "Ad serving" below).
   The tabs are left out rather than shown empty.
-- Budgets are recorded but nothing is charged; no money moves through the
-  ledger until billing is decided (OQ-A1).
+- Budgets were recorded but not charged until billing was decided; see
+  "Billing and categories" below (OQ-A1, 2026-12-12).
 
 ## Ad serving (2026-12-11, OQ-A2 and OQ-A3 defaults)
 
@@ -88,6 +88,43 @@ until the owners decide otherwise:
 - Still open: creator allow/block lists, category exclusions, pacing and
   spend against budget, and consent rules for targeting per country.
 
+## Billing and categories (2026-12-12, OQ-A1 and OQ-A5, ADR 0033)
+
+Sol accepted the recommended defaults on 2026-12-12.
+
+- **Prepaid by bank transfer.** Finance records each transfer received
+  as a top-up (`POST /ads/advertisers/{id}/top-ups`, Idempotency-Key,
+  bank reference): debit `bank_clearing`, credit the advertiser's
+  `advertiser_balance` account on the payments ledger. Loop never
+  collects card details, so PCI DSS stays out of scope.
+- **Credit lines.** Only verified advertisers (KYB) get one. One finance
+  user sets the limit (`POST .../credit-limit-requests`), a different
+  finance user approves it (`POST /ads/credit-limit-requests/{id}/approval`,
+  403 for the same user), as with payouts. One pending request per
+  advertiser and currency; 0 removes the line; at most 100 million in
+  major units. `GET .../billing` shows funds, credit line, reserved,
+  spent, available and any pending request per currency, to ads ops and
+  finance (step-up MFA).
+- **Reserve and spend.** Approving a campaign reserves its unspent budget:
+  debit `advertiser_balance`, credit the campaign's `ad_reserve`. When
+  funds plus credit line do not cover it, approval fails with 422
+  `insufficient-funds`. The budget is recognised as `ad_revenue` evenly
+  over the campaign's days. Pausing recognises the days so far and
+  returns the rest; the hourly job in core-api recognises the whole
+  remaining reserve once the last day has passed. Each step is a balanced
+  journal entry (`ad_reserve`, `ad_spend`, `ad_release`) and top-ups and
+  credit lines are in the audit log.
+- **Categories.** Banned, refused with 422 `banned-category`: gambling,
+  crypto, weapons, adult, tobacco and vaping. Restricted, shown to
+  reviewers: alcohol (adults only, never to a country in
+  `LOOP_ADS_ALCOHOL_BLOCKED_COUNTRIES`, 422 `restricted-category`),
+  financial services (a licence number is required, checked at KYB) and
+  health and pharmacy. Legal confirms the per-country list before launch.
+- Still open: OQ-A6, whether spend should follow delivered impressions
+  (CPM) rather than flight time once pacing exists; invoices and
+  statements for advertisers; matching `bank_clearing` against the bank
+  statement in reconciliation.
+
 ## Open questions
 
 - OQ-A1: Billing: prepaid, invoiced on credit lines, or card? Who sets
@@ -102,3 +139,5 @@ until the owners decide otherwise:
 - OQ-A5: Restricted categories policy: which categories are restricted or
   banned per country, and what extra checks they need (for example
   licences for financial services).
+- OQ-A6: Charge by delivered impressions (CPM) instead of spreading the
+  budget over flight time, once pacing exists?

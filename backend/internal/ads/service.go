@@ -32,11 +32,18 @@ import (
 
 // Values the API accepts.
 var (
-	Categories    = []string{"beauty", "electronics", "entertainment", "financial", "food", "gaming", "health", "retail", "travel", "other"}
+	Categories    = []string{"alcohol", "beauty", "electronics", "entertainment", "financial", "food", "gaming", "health", "retail", "travel", "other"}
+	// BannedCategories are never advertised (ADR 0033 row 4); the API
+	// knows them so that the refusal says why.
+	BannedCategories = []string{"gambling", "crypto", "weapons", "adult", "tobacco_vaping"}
 	Formats       = []string{"spark", "in_feed"}
 	RejectReasons = []string{"misleading_claims", "restricted_category", "targets_minors", "landing_page", "brand_safety", "creative_quality", "other"}
-	// RestrictedCategories need extra review (shown to reviewers).
-	RestrictedCategories = []string{"financial", "health"}
+	// RestrictedCategories need extra review (shown to reviewers):
+	// alcohol only to adults and where legal, financial services with a
+	// licence number, health and pharmacy.
+	RestrictedCategories = []string{"alcohol", "financial", "health"}
+	// LicenceCategories must give a licence number, checked at KYB.
+	LicenceCategories = []string{"financial"}
 )
 
 const (
@@ -66,12 +73,15 @@ type Advertiser struct {
 	KYBNote      string
 	KYBDecidedAt *time.Time
 	CreatedAt    time.Time
+	// LicenceNumber is the regulator's licence number (financial services).
+	LicenceNumber string
 }
 
 // NewAdvertiser is the input to CreateAdvertiser.
 type NewAdvertiser struct {
 	Name, Category, Country string
 	AccountID               uuid.UUID
+	LicenceNumber           string
 }
 
 // Campaign promotes one video.
@@ -94,6 +104,10 @@ type Campaign struct {
 	ReviewedAt   *time.Time
 	CreatedAt    time.Time
 	ExcludedTags []string
+	// ReservedMinor is budget committed on the ledger; SpentMinor is budget
+	// recognised as ad revenue (ADR 0019 "Billing and categories").
+	ReservedMinor int64
+	SpentMinor    int64
 }
 
 // NewCampaign is the input to CreateCampaign.
@@ -151,11 +165,34 @@ type Service interface {
 	Campaign(ctx context.Context, id uuid.UUID) (Campaign, error)
 	ReviewCampaign(ctx context.Context, id uuid.UUID, r Review) (Campaign, error)
 	Stats(ctx context.Context, now time.Time) (Stats, error)
+
+	// Billing (ads or finance role): money per currency.
+	Billing(ctx context.Context, advertiserID uuid.UUID) (Billing, error)
+	// TopUp records a bank transfer received (finance role).
+	TopUp(ctx context.Context, advertiserID uuid.UUID, currency string, amount int64, bankReference string) (TopUp, error)
+	// RequestCreditLimit sets a credit line, applied once a second finance
+	// user approves it (finance role).
+	RequestCreditLimit(ctx context.Context, advertiserID uuid.UUID, currency string, limit int64) (CreditLimitRequest, error)
+	ApproveCreditLimit(ctx context.Context, requestID uuid.UUID) (CreditLimitRequest, error)
+	CreditLimitRequests(ctx context.Context, status string, after *httpx.Cursor, limit int) (httpx.Page[CreditLimitRequest], error)
+}
+
+// Option configures the service.
+type Option func(*service)
+
+// WithAlcoholBlockedCountries refuses alcohol campaigns aimed at these
+// countries (ISO 3166-1 alpha-2), the list legal confirms (ADR 0033).
+func WithAlcoholBlockedCountries(codes []string) Option {
+	return func(s *service) { s.alcoholBlocked = codes }
 }
 
 // New returns the PostgreSQL-backed service.
-func New(pool *pgxpool.Pool, videos content.Service, people users.Service, stepUp authz.StepUpPolicy) Service {
-	return &service{pool: pool, q: store.New(pool), videos: videos, users: people, stepUp: stepUp}
+func New(pool *pgxpool.Pool, videos content.Service, people users.Service, stepUp authz.StepUpPolicy, opts ...Option) Service {
+	s := &service{pool: pool, q: store.New(pool), videos: videos, users: people, stepUp: stepUp}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 type service struct {
@@ -164,6 +201,8 @@ type service struct {
 	videos content.Service
 	users  users.Service
 	stepUp authz.StepUpPolicy
+	// alcoholBlocked: countries where alcohol ads are not allowed.
+	alcoholBlocked []string
 }
 
 func (s *service) authorize(ctx context.Context) (authz.Principal, error) {
@@ -175,7 +214,7 @@ func (s *service) authorize(ctx context.Context) (authz.Principal, error) {
 }
 
 func toAdvertiser(a store.AdsAdvertiser) Advertiser {
-	return Advertiser{ID: a.ID, Name: a.Name, Category: a.Category, Country: a.Country, AccountID: a.AccountID, KYBStatus: a.KybStatus,
+	return Advertiser{ID: a.ID, Name: a.Name, Category: a.Category, Country: a.Country, AccountID: a.AccountID, KYBStatus: a.KybStatus, LicenceNumber: a.LicenceNumber,
 		KYBNote: a.KybNote, KYBDecidedAt: a.KybDecidedAt, CreatedAt: a.CreatedAt}
 }
 
@@ -183,7 +222,7 @@ func toCampaign(c store.AdsCampaign) Campaign {
 	return Campaign{ID: c.ID, AdvertiserID: c.AdvertiserID, Name: c.Name, Format: c.Format, VideoID: c.VideoID, LandingURL: c.LandingUrl,
 		Countries: c.Countries, MinAge: int(c.MinAge), Currency: c.Currency, BudgetMinor: c.BudgetMinor, StartsOn: c.StartsOn.Time,
 		EndsOn: c.EndsOn.Time, Status: c.Status, ReviewReason: c.ReviewReason, ReviewNote: c.ReviewNote, ReviewedAt: c.ReviewedAt,
-		CreatedAt: c.CreatedAt, ExcludedTags: c.ExcludedTags}
+		CreatedAt: c.CreatedAt, ExcludedTags: c.ExcludedTags, ReservedMinor: c.ReservedMinor, SpentMinor: c.SpentMinor}
 }
 
 func cursorOf[T any](at func(T) (time.Time, uuid.UUID)) func(T) httpx.Cursor {
@@ -200,14 +239,27 @@ func (s *service) CreateAdvertiser(ctx context.Context, in NewAdvertiser) (Adver
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > 80 {
 		fields = append(fields, httpx.FieldError{Field: "name", Message: "must be 1 to 80 characters"})
 	}
-	if !slices.Contains(Categories, in.Category) {
+	in.LicenceNumber = strings.TrimSpace(in.LicenceNumber)
+	switch {
+	case slices.Contains(BannedCategories, in.Category):
+		// Checked below, after field errors, so the refusal is a 422.
+	case !slices.Contains(Categories, in.Category):
 		fields = append(fields, httpx.FieldError{Field: "category", Message: "unknown category"})
+	case slices.Contains(LicenceCategories, in.Category) && in.LicenceNumber == "":
+		fields = append(fields, httpx.FieldError{Field: "licence_number", Message: "is required for financial services"})
+	}
+	if utf8.RuneCountInString(in.LicenceNumber) > 60 {
+		fields = append(fields, httpx.FieldError{Field: "licence_number", Message: "must be at most 60 characters"})
 	}
 	if !countryCode.MatchString(in.Country) {
 		fields = append(fields, httpx.FieldError{Field: "country", Message: "must be an ISO 3166-1 alpha-2 code"})
 	}
 	if len(fields) > 0 {
 		return Advertiser{}, httpx.Validation("", fields...)
+	}
+	if slices.Contains(BannedCategories, in.Category) {
+		return Advertiser{}, httpx.Unprocessable("banned-category", "Category not allowed",
+			"Loop does not advertise gambling, crypto, weapons, adult content, tobacco or vaping")
 	}
 	if _, err := s.users.Get(ctx, in.AccountID); err != nil {
 		if httpx.IsStatus(err, 404) {
@@ -218,7 +270,7 @@ func (s *service) CreateAdvertiser(ctx context.Context, in NewAdvertiser) (Adver
 	var out Advertiser
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		a, err := s.q.WithTx(tx).InsertAdvertiser(ctx, store.InsertAdvertiserParams{ID: uuid.New(), Name: in.Name, Category: in.Category,
-			Country: in.Country, AccountID: in.AccountID, CreatedBy: p.UserID})
+			Country: in.Country, AccountID: in.AccountID, LicenceNumber: in.LicenceNumber, CreatedBy: p.UserID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return httpx.Conflict("this account already belongs to an advertiser")
 		}
@@ -236,7 +288,7 @@ func (s *service) CreateAdvertiser(ctx context.Context, in NewAdvertiser) (Adver
 }
 
 func (s *service) Advertisers(ctx context.Context, kyb string, after *httpx.Cursor, limit int) (httpx.Page[Advertiser], error) {
-	if _, err := s.authorize(ctx); err != nil {
+	if _, err := s.authorizeRead(ctx); err != nil {
 		return httpx.Page[Advertiser]{}, err
 	}
 	arg := store.ListAdvertisersParams{RowLimit: httpx.RowLimit(limit)}
@@ -262,7 +314,7 @@ func (s *service) Advertisers(ctx context.Context, kyb string, after *httpx.Curs
 }
 
 func (s *service) Advertiser(ctx context.Context, id uuid.UUID) (Advertiser, error) {
-	if _, err := s.authorize(ctx); err != nil {
+	if _, err := s.authorizeRead(ctx); err != nil {
 		return Advertiser{}, err
 	}
 	a, err := s.q.GetAdvertiser(ctx, id)
@@ -316,6 +368,12 @@ func (s *service) DecideKYB(ctx context.Context, id uuid.UUID, status, note stri
 }
 
 func date(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }
+
+// today is the start of the current UTC day.
+func today() time.Time {
+	n := time.Now().UTC()
+	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
+}
 
 func (s *service) CreateCampaign(ctx context.Context, in NewCampaign) (Campaign, error) {
 	p, err := s.authorize(ctx)
@@ -385,6 +443,14 @@ func (s *service) CreateCampaign(ctx context.Context, in NewCampaign) (Campaign,
 	}
 	if err != nil {
 		return Campaign{}, err
+	}
+	if adv.Category == "alcohol" {
+		for _, c := range in.Countries {
+			if slices.Contains(s.alcoholBlocked, c) {
+				return Campaign{}, httpx.Unprocessable("restricted-category", "Alcohol ads not allowed there",
+					"alcohol may not be advertised in "+c)
+			}
+		}
 	}
 	v, err := s.videos.Get(ctx, in.VideoID)
 	if err != nil && !httpx.IsStatus(err, 404) {
@@ -500,6 +566,18 @@ func (s *service) ReviewCampaign(ctx context.Context, id uuid.UUID, r Review) (C
 			}
 			if a.KybStatus != KYBVerified {
 				return httpx.Unprocessable("advertiser-not-verified", "Advertiser not verified", "verify the advertiser (KYB) before approving its campaigns")
+			}
+		}
+		// Money: approving reserves the unspent budget; pausing recognises
+		// what the days so far earned and returns the rest.
+		switch next {
+		case StatusApproved:
+			if err := reserve(ctx, tx, q, c, p.UserID); err != nil {
+				return err
+			}
+		case StatusPaused:
+			if err := settle(ctx, tx, q, c, today(), true, p.UserID); err != nil {
+				return err
 			}
 		}
 		c, err = q.ReviewCampaign(ctx, store.ReviewCampaignParams{ID: id, Status: next, ReviewReason: r.Reason, ReviewNote: r.Note,

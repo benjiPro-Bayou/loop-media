@@ -15,7 +15,7 @@ import (
 
 func advertiserOut(a ads.Advertiser) Advertiser {
 	return Advertiser{Id: a.ID, Name: a.Name, Category: AdvertiserCategory(a.Category), Country: a.Country, AccountId: a.AccountID,
-		KybStatus: KybStatus(a.KYBStatus), KybNote: a.KYBNote, KybDecidedAt: a.KYBDecidedAt, CreatedAt: a.CreatedAt}
+		KybStatus: KybStatus(a.KYBStatus), KybNote: a.KYBNote, KybDecidedAt: a.KYBDecidedAt, CreatedAt: a.CreatedAt, LicenceNumber: a.LicenceNumber}
 }
 
 func campaignOut(c ads.Campaign) Campaign {
@@ -33,6 +33,8 @@ func campaignOut(c ads.Campaign) Campaign {
 		r := c.ReviewReason
 		out.ReviewReason = &r
 	}
+	reserved, spent := c.ReservedMinor, c.SpentMinor
+	out.Reserved, out.Spent = &reserved, &spent
 	return out
 }
 
@@ -58,7 +60,11 @@ func (h *Handlers) ListAdvertisers(ctx context.Context, req ListAdvertisersReque
 
 func (h *Handlers) CreateAdvertiser(ctx context.Context, req CreateAdvertiserRequestObject) (CreateAdvertiserResponseObject, error) {
 	b := req.Body
-	a, err := h.S.Ads.CreateAdvertiser(ctx, ads.NewAdvertiser{Name: b.Name, Category: string(b.Category), Country: b.Country, AccountID: b.AccountId})
+	in := ads.NewAdvertiser{Name: b.Name, Category: string(b.Category), Country: b.Country, AccountID: b.AccountId}
+	if b.LicenceNumber != nil {
+		in.LicenceNumber = *b.LicenceNumber
+	}
+	a, err := h.S.Ads.CreateAdvertiser(ctx, in)
 	if err != nil {
 		return nil, err
 	}

@@ -47,6 +47,7 @@ platform:
   s3Secure: true
   uploadBucket: quarantine
   newAccountHold: 24h             # first 3 videos of younger accounts wait for review (ADR 0015); 0s turns it off
+  adsAlcoholBlockedCountries: ""  # comma-separated ISO country codes where alcohol ads are refused; legal confirms the list (ADR 0019)
   mediaBucket: media              # anonymous GET on videos/* objects only, no listing (ADR 0015)
   clamdAddr: clamav.media.svc:3310
   # Live streaming (ADR 0020). OvenMediaEngine runs in the media namespace

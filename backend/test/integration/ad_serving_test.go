@@ -36,6 +36,8 @@ func TestAdServing(t *testing.T) {
 	if len(c.ExcludedTags) != 1 || c.ExcludedTags[0] != "noadshere" {
 		t.Fatalf("excluded tags = %q", c.ExcludedTags)
 	}
+	fin := newFinance(t)
+	topUp(t, &fin, adv.Id, 50000)
 	adsCall[api.Campaign](t, req{method: "POST", path: "/v1/ads/campaigns/" + c.Id.String() + "/review", as: &ops, idem: uuid.NewString(),
 		body: map[string]any{"decision": "approve"}}, 200)
 

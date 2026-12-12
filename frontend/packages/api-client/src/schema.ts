@@ -1787,7 +1787,7 @@ export interface paths {
         };
         /**
          * Advertisers
-         * @description Newest first, optionally by business verification (KYB) status. Ads role and step-up MFA required.
+         * @description Newest first, optionally by business verification (KYB) status. Ads or finance role and step-up MFA required.
          */
         get: operations["listAdvertisers"];
         put?: never;
@@ -1814,7 +1814,7 @@ export interface paths {
         };
         /**
          * One advertiser
-         * @description Ads role and step-up MFA required.
+         * @description Ads or finance role and step-up MFA required.
          */
         get: operations["getAdvertiser"];
         put?: never;
@@ -1842,6 +1842,118 @@ export interface paths {
          * @description Verified advertisers can have campaigns approved. The same decision again changes nothing. Recorded in the audit log. Ads role and step-up MFA required.
          */
         post: operations["decideAdvertiserKyb"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/advertisers/{advertiser_id}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * An advertiser's money
+         * @description Per currency: prepaid funds, credit line, budget reserved by approved campaigns, budget spent, what new approvals can reserve, and a credit line awaiting approval. Ads or finance role and step-up MFA required (ADR 0019, "Billing and categories").
+         */
+        get: operations["getAdvertiserBilling"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/advertisers/{advertiser_id}/top-ups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a bank transfer from an advertiser
+         * @description Adds prepaid money: posts bank clearing against the advertiser's balance on the ledger. No card payments are taken. Recorded in the audit log. Finance role and step-up MFA required.
+         */
+        post: operations["recordTopUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/advertisers/{advertiser_id}/credit-limit-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a credit line (maker)
+         * @description Applies once a different finance user approves it. Only verified advertisers (422 otherwise); one pending request per currency (409). 0 removes the line. Recorded in the audit log. Finance role and step-up MFA required.
+         */
+        post: operations["requestCreditLimit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/credit-limit-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Credit lines awaiting approval, or approved
+         * @description Oldest first. Finance role and step-up MFA required.
+         */
+        get: operations["listCreditLimitRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/credit-limit-requests/{request_id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Credit limit request ID. */
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a credit line (checker)
+         * @description The approver must differ from the requester (403). Sets the advertiser's credit line. Recorded in the audit log. Finance role and step-up MFA required.
+         */
+        post: operations["approveCreditLimit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1909,7 +2021,7 @@ export interface paths {
         put?: never;
         /**
          * Approve, reject or pause a campaign
-         * @description In review can be approved or rejected (a rejection needs a reason); approved can be paused; paused can be approved again or rejected. Other changes return 409. Approval needs a KYB-verified advertiser (422). The same decision again changes nothing. Recorded in the audit log. Ads role and step-up MFA required.
+         * @description In review can be approved or rejected (a rejection needs a reason); approved can be paused; paused can be approved again or rejected. Other changes return 409. Approval needs a KYB-verified advertiser (422) and reserves the unspent budget from the advertiser's prepaid money and credit line (422 insufficient-funds). Pausing recognises the budget earned by the days so far and returns the rest. The same decision again changes nothing. Recorded in the audit log. Ads role and step-up MFA required.
          */
         post: operations["reviewCampaign"];
         delete?: never;
@@ -2856,8 +2968,11 @@ export interface components {
          * @enum {string}
          */
         KybStatus: "pending" | "verified" | "rejected";
-        /** @enum {string} */
-        AdvertiserCategory: "beauty" | "electronics" | "entertainment" | "financial" | "food" | "gaming" | "health" | "retail" | "travel" | "other";
+        /**
+         * @description alcohol, financial and health are restricted (extra review; financial needs a licence number). gambling, crypto, weapons, adult and tobacco_vaping are banned: registering one returns 422 banned-category (ADR 0033).
+         * @enum {string}
+         */
+        AdvertiserCategory: "alcohol" | "beauty" | "electronics" | "entertainment" | "financial" | "food" | "gaming" | "health" | "retail" | "travel" | "other" | "gambling" | "crypto" | "weapons" | "adult" | "tobacco_vaping";
         AdvertiserRequest: {
             name: string;
             category: components["schemas"]["AdvertiserCategory"];
@@ -2868,11 +2983,15 @@ export interface components {
              * @description The Loop account whose published videos this advertiser may promote.
              */
             account_id: string;
+            /** @description The regulator's licence number; required for financial services, checked at KYB. */
+            licence_number?: string;
         };
         Advertiser: {
             /** Format: uuid */
             id: string;
             name: string;
+            /** @description Licence number (financial services); empty when none. */
+            licence_number: string;
             category: components["schemas"]["AdvertiserCategory"];
             country: string;
             /** Format: uuid */
@@ -2966,6 +3085,99 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             excluded_tags: string[];
+            /**
+             * Format: int64
+             * @description Budget committed from the advertiser's money while approved (ADR 0019 "Billing and categories").
+             */
+            reserved?: number;
+            /**
+             * Format: int64
+             * @description Budget recognised as ad revenue.
+             */
+            spent?: number;
+        };
+        AdvertiserBilling: {
+            /** Format: uuid */
+            advertiser_id: string;
+            currencies: components["schemas"]["CurrencyBilling"][];
+        };
+        /** @description Amounts in the currency's minor unit. */
+        CurrencyBilling: {
+            currency: string;
+            /**
+             * Format: int64
+             * @description Prepaid money left; negative when the advertiser owes money under its credit line.
+             */
+            funds: number;
+            /** Format: int64 */
+            credit_limit: number;
+            /**
+             * Format: int64
+             * @description Budget committed to approved campaigns.
+             */
+            reserved: number;
+            /**
+             * Format: int64
+             * @description Budget recognised as ad revenue.
+             */
+            spent: number;
+            /**
+             * Format: int64
+             * @description What new campaign approvals can reserve (funds + credit_limit).
+             */
+            available: number;
+            /** @description Present while a credit-limit change waits for a second finance user's approval. */
+            pending_credit_limit?: components["schemas"]["CreditLimitRequest"];
+        };
+        TopUpRequest: {
+            amount: components["schemas"]["Money"];
+            /** @description The bank's reference for the transfer received. */
+            bank_reference: string;
+        };
+        TopUp: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            advertiser_id: string;
+            amount: components["schemas"]["Money"];
+            bank_reference: string;
+            /** Format: uuid */
+            recorded_by: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CreditLimitRequestBody: {
+            /** @description The new credit line; 0 removes it. */
+            limit: {
+                currency: string;
+                /** Format: int64 */
+                minor_units: number;
+            };
+        };
+        CreditLimitRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            advertiser_id: string;
+            limit: {
+                currency: string;
+                /** Format: int64 */
+                minor_units: number;
+            };
+            /** @enum {string} */
+            status: "pending" | "approved";
+            /** Format: uuid */
+            requested_by: string;
+            /** Format: uuid */
+            approved_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            approved_at: string | null;
+        };
+        CreditLimitRequestPage: {
+            items: components["schemas"]["CreditLimitRequest"][];
+            next_cursor: string | null;
         };
         CampaignPage: {
             items: components["schemas"]["Campaign"][];
@@ -6926,6 +7138,187 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getAdvertiserBilling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The advertiser's billing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvertiserBilling"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    recordTopUp: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopUpRequest"];
+            };
+        };
+        responses: {
+            /** @description The top-up. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TopUp"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    requestCreditLimit: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Advertiser ID. */
+                advertiser_id: components["parameters"]["AdvertiserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditLimitRequestBody"];
+            };
+        };
+        responses: {
+            /** @description The request, awaiting approval. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditLimitRequest"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listCreditLimitRequests: {
+        parameters: {
+            query?: {
+                /** @description Default pending. */
+                status?: "pending" | "approved";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditLimitRequestPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    approveCreditLimit: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Credit limit request ID. */
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The approved request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditLimitRequest"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];

@@ -242,7 +242,7 @@ func run(m *testing.M) int {
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
-			Ads:           ads.New(pool, videos, people, stepUp),
+			Ads:           ads.New(pool, videos, people, stepUp, ads.WithAlcoholBlockedCountries([]string{"SA"})),
 			Live:          liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc}),
 			Analytics:     stats,
 			Roles:         identity.New(pool, directory, stepUp),

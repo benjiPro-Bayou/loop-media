@@ -7,6 +7,7 @@ export type Category = Schemas["AdvertiserCategory"];
 export type Reason = Schemas["RejectReason"];
 
 export const CATEGORY_LABEL: Record<Category, string> = {
+  alcohol: "Alcohol",
   beauty: "Beauty",
   electronics: "Electronics",
   entertainment: "Entertainment",
@@ -17,10 +18,21 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   retail: "Retail",
   travel: "Travel",
   other: "Other",
+  gambling: "Gambling",
+  crypto: "Crypto",
+  weapons: "Weapons",
+  adult: "Adult",
+  tobacco_vaping: "Tobacco & vaping",
 };
 
+/** Categories Loop does not advertise (core-api's ads.BannedCategories, ADR 0019). */
+export const BANNED: Category[] = ["gambling", "crypto", "weapons", "adult", "tobacco_vaping"];
+
 /** Categories that need a closer look (core-api's ads.RestrictedCategories). */
-export const RESTRICTED: Category[] = ["financial", "health"];
+export const RESTRICTED: Category[] = ["alcohol", "financial", "health"];
+
+/** Categories that must give a licence number (core-api's ads.LicenceCategories). */
+export const LICENCE: Category[] = ["financial"];
 
 export const REASON_LABEL: Record<Reason, string> = {
   misleading_claims: "Misleading claims",
