@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Empty, Header, IconButton, PreviewTag, SmallButton, goBack, kit } from "../../../components/kit";
+import { PinnedProduct } from "../../../components/PinnedProduct";
 import { Avatar, Button, Icon, Screen } from "../../../components/ui";
 import { useApi } from "../../../lib/api";
 import { useEngagement } from "../../../lib/engagement";
@@ -17,7 +18,8 @@ import { compact, useProfile } from "../../../lib/videos";
 // Screen 18 LIVE viewer (ADR 0020): the LL-HLS stream, host bar with
 // follow, viewer count, chat (polled) and share. "now" opens the stream
 // with the most viewers. Viewers send gifts from the gift bar with their
-// coins (ADR 0035); gifts show in the chat for everyone.
+// coins (ADR 0035); gifts show in the chat for everyone. The host can pin
+// one of their products (ADR 0038), shown above the chat.
 export default function Live() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { items, loading } = useLiveStreams(id === "now");
@@ -135,6 +137,7 @@ function Room({ id }: { id: string }) {
         </View>
       ) : null}
       <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+        {live ? <PinnedProduct target="streams" id={id} mine={mine} pollMs={30_000} /> : null}
         <ScrollView ref={scroll} style={{ maxHeight: 200 }} contentContainerStyle={{ gap: 6 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
           {chat.map((c) => (
             <ChatLine key={c.id} author={c.author_id} body={c.body} gift={c.gift} />

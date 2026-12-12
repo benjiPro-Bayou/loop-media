@@ -52,6 +52,7 @@ tags:
   - name: ads
   - name: live
   - name: coins
+  - name: shop
   - name: analytics
   - name: admin
 paths:
@@ -5655,6 +5656,1970 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /shop/seller:
+    get:
+      operationId: getMySeller
+      tags: [shop]
+      summary: The caller's seller account
+      description: The caller's seller application or account. 404 if they never applied.
+      responses:
+        "200":
+          description: The seller account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seller"
+              examples:
+                example:
+                  value:
+                    user_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    name: Addis Leather
+                    country: ET
+                    currency: ETB
+                    status: approved
+                    note: null
+                    created_at: "2026-12-12T09:00:00Z"
+                    decided_at: "2026-12-12T09:30:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: applySeller
+      tags: [shop]
+      summary: Apply to sell, or change the application
+      description: >-
+        Creates or changes the caller's seller application, which a moderator
+        then approves. 18 or older only (422 `seller-age`). An approved seller
+        can change only the shop name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SellerApplication"
+            examples:
+              example:
+                value:
+                  name: Addis Leather
+                  country: ET
+                  currency: ETB
+      responses:
+        "200":
+          description: The seller account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seller"
+              examples:
+                example:
+                  value:
+                    user_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    name: Addis Leather
+                    country: ET
+                    currency: ETB
+                    status: approved
+                    note: null
+                    created_at: "2026-12-12T09:00:00Z"
+                    decided_at: "2026-12-12T09:30:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/seller/summary:
+    get:
+      operationId: getSellerSummary
+      tags: [shop]
+      summary: The caller's products by state
+      description: Counts for the Seller Center overview.
+      responses:
+        "200":
+          description: Product counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SellerSummary"
+              examples:
+                example:
+                  value:
+                    live: 46
+                    drafts: 3
+                    in_review: 1
+                    needs_attention: 5
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/seller/products:
+    get:
+      operationId: listMyProducts
+      tags: [shop]
+      summary: The caller's products
+      description: The caller's products in every state, newest first.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only products in this state.
+          schema:
+            $ref: "#/components/schemas/ProductStatus"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPage"
+              examples:
+                example:
+                  value:
+                    items:
+                      - id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                        seller_name: Addis Leather
+                        title: Hand-stitched leather wallet
+                        description: Full-grain leather, made in Addis Ababa.
+                        category: fashion
+                        sku: AL-W-01
+                        price: { currency: ETB, minor_units: 250000 }
+                        stock: 12
+                        images:
+                          - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                            url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        status: live
+                        reject_reason: null
+                        sold: 4
+                        created_at: "2026-12-12T09:00:00Z"
+                        updated_at: "2026-12-12T10:00:00Z"
+                        published_at: "2026-12-12T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createProduct
+      tags: [shop]
+      summary: Add a product
+      description: >-
+        Adds a draft product, priced in the seller's currency. Approved
+        sellers only (422 `seller-not-approved`). Add photos, then submit it
+        for review.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductCreate"
+            examples:
+              example:
+                value:
+                  title: Hand-stitched leather wallet
+                  description: Full-grain leather, made in Addis Ababa.
+                  category: fashion
+                  sku: AL-W-01
+                  price: { currency: ETB, minor_units: 250000 }
+                  stock: 12
+      responses:
+        "201":
+          description: The draft product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+              examples:
+                example:
+                  value:
+                    id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    title: Hand-stitched leather wallet
+                    description: Full-grain leather, made in Addis Ababa.
+                    category: fashion
+                    sku: AL-W-01
+                    price: { currency: ETB, minor_units: 250000 }
+                    stock: 12
+                    images:
+                      - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                        url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                    status: draft
+                    reject_reason: null
+                    sold: 4
+                    created_at: "2026-12-12T09:00:00Z"
+                    updated_at: "2026-12-12T10:00:00Z"
+                    published_at: "2026-12-12T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/seller/products/{product_id}:
+    parameters:
+      - name: product_id
+        in: path
+        required: true
+        description: Product ID.
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateProduct
+      tags: [shop]
+      summary: Change a product
+      description: >-
+        Changes the caller's product. Price, stock and SKU change at once;
+        changing the title, description, category or photos of a live
+        product sends it back to review. `images` reorders or removes photos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductUpdate"
+            examples:
+              example:
+                value:
+                  stock: 20
+                  price: { currency: ETB, minor_units: 240000 }
+      responses:
+        "200":
+          description: The product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+              examples:
+                example:
+                  value:
+                    id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    title: Hand-stitched leather wallet
+                    description: Full-grain leather, made in Addis Ababa.
+                    category: fashion
+                    sku: AL-W-01
+                    price: { currency: ETB, minor_units: 250000 }
+                    stock: 12
+                    images:
+                      - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                        url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                    status: live
+                    reject_reason: null
+                    sold: 4
+                    created_at: "2026-12-12T09:00:00Z"
+                    updated_at: "2026-12-12T10:00:00Z"
+                    published_at: "2026-12-12T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/seller/products/{product_id}/images:
+    parameters:
+      - name: product_id
+        in: path
+        required: true
+        description: Product ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: addProductImage
+      tags: [shop]
+      summary: Add a photo to a product
+      description: >-
+        Uploads one photo (JPEG or PNG, up to 5 MB and 4096 x 4096 pixels).
+        It is stored re-encoded as JPEG, without metadata. At most 8 photos.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: The product with the new photo last.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+              examples:
+                example:
+                  value:
+                    id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    title: Hand-stitched leather wallet
+                    description: Full-grain leather, made in Addis Ababa.
+                    category: fashion
+                    sku: AL-W-01
+                    price: { currency: ETB, minor_units: 250000 }
+                    stock: 12
+                    images:
+                      - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                        url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                    status: draft
+                    reject_reason: null
+                    sold: 4
+                    created_at: "2026-12-12T09:00:00Z"
+                    updated_at: "2026-12-12T10:00:00Z"
+                    published_at: "2026-12-12T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/seller/products/{product_id}/submit:
+    parameters:
+      - name: product_id
+        in: path
+        required: true
+        description: Product ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: submitProduct
+      tags: [shop]
+      summary: Send a product to review
+      description: A moderator reviews it before it goes on sale. It needs at least one photo (422 `product-needs-photo`).
+      x-loop-idempotency: natural
+      responses:
+        "200":
+          description: The product, in review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+              examples:
+                example:
+                  value:
+                    id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    title: Hand-stitched leather wallet
+                    description: Full-grain leather, made in Addis Ababa.
+                    category: fashion
+                    sku: AL-W-01
+                    price: { currency: ETB, minor_units: 250000 }
+                    stock: 12
+                    images:
+                      - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                        url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                    status: in_review
+                    reject_reason: null
+                    sold: 4
+                    created_at: "2026-12-12T09:00:00Z"
+                    updated_at: "2026-12-12T10:00:00Z"
+                    published_at: "2026-12-12T10:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/seller/products/{product_id}/archive:
+    parameters:
+      - name: product_id
+        in: path
+        required: true
+        description: Product ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: archiveProduct
+      tags: [shop]
+      summary: Take a product off sale
+      description: The product leaves the Shop; submit it again to sell it.
+      x-loop-idempotency: natural
+      responses:
+        "200":
+          description: The archived product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+              examples:
+                example:
+                  value:
+                    id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    title: Hand-stitched leather wallet
+                    description: Full-grain leather, made in Addis Ababa.
+                    category: fashion
+                    sku: AL-W-01
+                    price: { currency: ETB, minor_units: 250000 }
+                    stock: 12
+                    images:
+                      - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                        url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                    status: archived
+                    reject_reason: null
+                    sold: 4
+                    created_at: "2026-12-12T09:00:00Z"
+                    updated_at: "2026-12-12T10:00:00Z"
+                    published_at: "2026-12-12T10:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/products:
+    get:
+      operationId: listProducts
+      tags: [shop]
+      summary: Browse the Shop
+      description: Products on sale from approved sellers, newest first.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Words in the product title.
+          schema:
+            type: string
+            maxLength: 100
+        - name: category
+          in: query
+          required: false
+          description: Only this category.
+          schema:
+            $ref: "#/components/schemas/ProductCategory"
+        - name: seller_id
+          in: query
+          required: false
+          description: Only this seller's products.
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPage"
+              examples:
+                example:
+                  value:
+                    items:
+                      - id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                        seller_name: Addis Leather
+                        title: Hand-stitched leather wallet
+                        description: Full-grain leather, made in Addis Ababa.
+                        category: fashion
+                        sku: AL-W-01
+                        price: { currency: ETB, minor_units: 250000 }
+                        stock: 12
+                        images:
+                          - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                            url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        status: live
+                        reject_reason: null
+                        sold: 4
+                        created_at: "2026-12-12T09:00:00Z"
+                        updated_at: "2026-12-12T10:00:00Z"
+                        published_at: "2026-12-12T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/products/{product_id}:
+    parameters:
+      - name: product_id
+        in: path
+        required: true
+        description: Product ID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getProduct
+      tags: [shop]
+      summary: One product
+      description: A product on sale. Sellers also see their own products in any state, and moderators every product.
+      responses:
+        "200":
+          description: The product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+              examples:
+                example:
+                  value:
+                    id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    title: Hand-stitched leather wallet
+                    description: Full-grain leather, made in Addis Ababa.
+                    category: fashion
+                    sku: AL-W-01
+                    price: { currency: ETB, minor_units: 250000 }
+                    stock: 12
+                    images:
+                      - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                        url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                    status: live
+                    reject_reason: null
+                    sold: 4
+                    created_at: "2026-12-12T09:00:00Z"
+                    updated_at: "2026-12-12T10:00:00Z"
+                    published_at: "2026-12-12T10:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/shop/sellers:
+    get:
+      operationId: listSellerApplications
+      tags: [admin]
+      summary: Sellers by status
+      description: Seller applications and accounts in one status, oldest first (default pending). Moderator role and step-up MFA.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Seller status (default pending).
+          schema:
+            $ref: "#/components/schemas/SellerStatus"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of sellers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SellerPage"
+              examples:
+                example:
+                  value:
+                    items:
+                      - user_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                        name: Addis Leather
+                        country: ET
+                        currency: ETB
+                        status: pending
+                        note: null
+                        created_at: "2026-12-12T09:00:00Z"
+                        decided_at: "2026-12-12T09:30:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/shop/sellers/{user_id}/decision:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        description: The seller's user ID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: decideSeller
+      tags: [admin]
+      summary: Approve, reject or suspend a seller
+      description: >-
+        Approves a pending (or suspended) seller, rejects a pending one, or
+        suspends an approved one, which takes their products off sale. A note
+        is required to reject or suspend. Moderator role and step-up MFA;
+        audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SellerDecision"
+            examples:
+              example:
+                value:
+                  decision: approve
+      responses:
+        "200":
+          description: The seller.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seller"
+              examples:
+                example:
+                  value:
+                    user_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    name: Addis Leather
+                    country: ET
+                    currency: ETB
+                    status: approved
+                    note: null
+                    created_at: "2026-12-12T09:00:00Z"
+                    decided_at: "2026-12-12T09:30:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/shop/products:
+    get:
+      operationId: listProductReviews
+      tags: [admin]
+      summary: Products waiting for review
+      description: Products in review, oldest first. Moderator role and step-up MFA.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPage"
+              examples:
+                example:
+                  value:
+                    items:
+                      - id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                        seller_name: Addis Leather
+                        title: Hand-stitched leather wallet
+                        description: Full-grain leather, made in Addis Ababa.
+                        category: fashion
+                        sku: AL-W-01
+                        price: { currency: ETB, minor_units: 250000 }
+                        stock: 12
+                        images:
+                          - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                            url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        status: in_review
+                        reject_reason: null
+                        sold: 4
+                        created_at: "2026-12-12T09:00:00Z"
+                        updated_at: "2026-12-12T10:00:00Z"
+                        published_at: "2026-12-12T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/shop/products/{product_id}/decision:
+    parameters:
+      - name: product_id
+        in: path
+        required: true
+        description: Product ID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: decideProduct
+      tags: [admin]
+      summary: Approve, reject or remove a product
+      description: >-
+        Approves or rejects a product in review, or removes one on sale. A
+        reason is required to reject or remove. Moderator role and step-up
+        MFA; audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProductDecision"
+            examples:
+              example:
+                value:
+                  decision: reject
+                  reason: photo
+      responses:
+        "200":
+          description: The product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+              examples:
+                example:
+                  value:
+                    id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    title: Hand-stitched leather wallet
+                    description: Full-grain leather, made in Addis Ababa.
+                    category: fashion
+                    sku: AL-W-01
+                    price: { currency: ETB, minor_units: 250000 }
+                    stock: 12
+                    images:
+                      - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                        url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                    status: rejected
+                    reject_reason: photo
+                    sold: 4
+                    created_at: "2026-12-12T09:00:00Z"
+                    updated_at: "2026-12-12T10:00:00Z"
+                    published_at: "2026-12-12T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+
+  /shop/cart:
+    get:
+      operationId: getCart
+      tags: [shop]
+      summary: The caller's cart
+      description: Products in the caller's cart, newest first. Checkout buys one seller's lines at a time.
+      responses:
+        "200":
+          description: The cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+              examples:
+                example:
+                  value:
+                    items:
+                      - product:
+                          id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                          seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                          seller_name: Addis Leather
+                          title: Hand-stitched leather wallet
+                          description: Full-grain leather, made in Addis Ababa.
+                          category: fashion
+                          sku: AL-W-01
+                          price: { currency: ETB, minor_units: 250000 }
+                          stock: 12
+                          images:
+                            - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                              url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                          status: live
+                          reject_reason: null
+                          sold: 4
+                          created_at: "2026-12-12T09:00:00Z"
+                          updated_at: "2026-12-12T10:00:00Z"
+                          published_at: "2026-12-12T10:00:00Z"
+                        quantity: 2
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/cart/{product_id}:
+    parameters:
+      - name: product_id
+        in: path
+        required: true
+        description: Product ID.
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setCartItem
+      tags: [shop]
+      summary: Set a product's quantity in the cart
+      description: >-
+        Sets how many of a product are in the caller's cart; 0 removes it.
+        Only products on sale, and not the caller's own (422 `own-product`,
+        `product-unavailable`, `out-of-stock`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CartQuantity"
+            examples:
+              example:
+                value:
+                  quantity: 2
+      responses:
+        "200":
+          description: The cart.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Cart"
+              examples:
+                example:
+                  value:
+                    items:
+                      - product:
+                          id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                          seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                          seller_name: Addis Leather
+                          title: Hand-stitched leather wallet
+                          description: Full-grain leather, made in Addis Ababa.
+                          category: fashion
+                          sku: AL-W-01
+                          price: { currency: ETB, minor_units: 250000 }
+                          stock: 12
+                          images:
+                            - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                              url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                          status: live
+                          reject_reason: null
+                          sold: 4
+                          created_at: "2026-12-12T09:00:00Z"
+                          updated_at: "2026-12-12T10:00:00Z"
+                          published_at: "2026-12-12T10:00:00Z"
+                        quantity: 2
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/orders:
+    get:
+      operationId: listMyOrders
+      tags: [shop]
+      summary: The caller's orders
+      description: Orders the caller bought, newest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPage"
+              examples:
+                example:
+                  value:
+                    items:
+                      - id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                        buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                        seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                        seller_name: Addis Leather
+                        status: paid
+                        total: { currency: ETB, minor_units: 500000 }
+                        address:
+                          name: Abebe Kebede
+                          phone: "+251911234567"
+                          line1: Bole Road, House 12
+                          line2: null
+                          city: Addis Ababa
+                          region: null
+                          postal_code: "1000"
+                          country: ET
+                        checkout_url: null
+                        carrier: null
+                        tracking_number: null
+                        cancel_reason: null
+                        items:
+                          - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                            title: Hand-stitched leather wallet
+                            image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                            price: { currency: ETB, minor_units: 250000 }
+                            quantity: 2
+                        created_at: "2026-12-12T11:00:00Z"
+                        paid_at: "2026-12-12T11:02:00Z"
+                        shipped_at: null
+                        delivered_at: null
+                        closed_at: null
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: checkout
+      tags: [shop]
+      summary: Check out one seller's cart lines
+      description: >-
+        Turns the caller's cart lines from one seller into an order, holds
+        the stock for an hour and starts the payment provider's checkout.
+        Pay at `checkout_url`; the order becomes `paid` when the provider
+        confirms. Refusals: 422 `cart-empty`, `seller-unavailable`,
+        `product-unavailable`, `out-of-stock`, `shop-payments-unavailable`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckoutRequest"
+            examples:
+              example:
+                value:
+                  seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                  address:
+                    name: Abebe Kebede
+                    phone: "+251911234567"
+                    line1: Bole Road, House 12
+                    line2: null
+                    city: Addis Ababa
+                    region: null
+                    postal_code: "1000"
+                    country: ET
+      responses:
+        "201":
+          description: The order, waiting for payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                example:
+                  value:
+                    id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    status: pending_payment
+                    total: { currency: ETB, minor_units: 500000 }
+                    address:
+                      name: Abebe Kebede
+                      phone: "+251911234567"
+                      line1: Bole Road, House 12
+                      line2: null
+                      city: Addis Ababa
+                      region: null
+                      postal_code: "1000"
+                      country: ET
+                    checkout_url: https://pay.example/checkout?ref=fake_7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    carrier: null
+                    tracking_number: null
+                    cancel_reason: null
+                    items:
+                      - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        title: Hand-stitched leather wallet
+                        image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        price: { currency: ETB, minor_units: 250000 }
+                        quantity: 2
+                    created_at: "2026-12-12T11:00:00Z"
+                    paid_at: null
+                    shipped_at: null
+                    delivered_at: null
+                    closed_at: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/orders/{order_id}:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        description: Order ID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getOrder
+      tags: [shop]
+      summary: One order
+      description: An order, for its buyer or its seller.
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                example:
+                  value:
+                    id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    status: paid
+                    total: { currency: ETB, minor_units: 500000 }
+                    address:
+                      name: Abebe Kebede
+                      phone: "+251911234567"
+                      line1: Bole Road, House 12
+                      line2: null
+                      city: Addis Ababa
+                      region: null
+                      postal_code: "1000"
+                      country: ET
+                    checkout_url: null
+                    carrier: null
+                    tracking_number: null
+                    cancel_reason: null
+                    items:
+                      - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        title: Hand-stitched leather wallet
+                        image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        price: { currency: ETB, minor_units: 250000 }
+                        quantity: 2
+                    created_at: "2026-12-12T11:00:00Z"
+                    paid_at: "2026-12-12T11:02:00Z"
+                    shipped_at: null
+                    delivered_at: null
+                    closed_at: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/orders/{order_id}/cancel:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        description: Order ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: cancelOrder
+      tags: [shop]
+      summary: Cancel an order
+      description: >-
+        Cancels an order that has not shipped. The buyer can cancel before or after paying; the seller once it is paid. A paid order is refunded in full and the stock goes back.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderCancel"
+            examples:
+              example:
+                value:
+                  reason: Ordered the wrong colour
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                example:
+                  value:
+                    id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    status: cancelled
+                    total: { currency: ETB, minor_units: 500000 }
+                    address:
+                      name: Abebe Kebede
+                      phone: "+251911234567"
+                      line1: Bole Road, House 12
+                      line2: null
+                      city: Addis Ababa
+                      region: null
+                      postal_code: "1000"
+                      country: ET
+                    checkout_url: null
+                    carrier: null
+                    tracking_number: null
+                    cancel_reason: cancelled_by_buyer
+                    items:
+                      - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        title: Hand-stitched leather wallet
+                        image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        price: { currency: ETB, minor_units: 250000 }
+                        quantity: 2
+                    created_at: "2026-12-12T11:00:00Z"
+                    paid_at: "2026-12-12T11:02:00Z"
+                    shipped_at: null
+                    delivered_at: null
+                    closed_at: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/orders/{order_id}/received:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        description: Order ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: confirmDelivery
+      tags: [shop]
+      summary: Confirm an order arrived
+      description: >-
+        The buyer confirms a shipped order arrived. Orders not confirmed count as delivered 14 days after shipping.
+      x-loop-idempotency: natural
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                example:
+                  value:
+                    id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    status: shipped
+                    total: { currency: ETB, minor_units: 500000 }
+                    address:
+                      name: Abebe Kebede
+                      phone: "+251911234567"
+                      line1: Bole Road, House 12
+                      line2: null
+                      city: Addis Ababa
+                      region: null
+                      postal_code: "1000"
+                      country: ET
+                    checkout_url: null
+                    carrier: EMS Ethiopia
+                    tracking_number: EE123456789ET
+                    cancel_reason: null
+                    items:
+                      - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        title: Hand-stitched leather wallet
+                        image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        price: { currency: ETB, minor_units: 250000 }
+                        quantity: 2
+                    created_at: "2026-12-12T11:00:00Z"
+                    paid_at: "2026-12-12T11:02:00Z"
+                    shipped_at: "2026-12-13T08:00:00Z"
+                    delivered_at: "2026-12-16T15:00:00Z"
+                    closed_at: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/orders/{order_id}/shipment:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        description: Order ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: shipOrder
+      tags: [shop]
+      summary: Mark an order shipped
+      description: >-
+        The seller records the carrier and tracking number of a paid order.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Shipment"
+            examples:
+              example:
+                value:
+                  carrier: EMS Ethiopia
+                  tracking_number: EE123456789ET
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                example:
+                  value:
+                    id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    status: shipped
+                    total: { currency: ETB, minor_units: 500000 }
+                    address:
+                      name: Abebe Kebede
+                      phone: "+251911234567"
+                      line1: Bole Road, House 12
+                      line2: null
+                      city: Addis Ababa
+                      region: null
+                      postal_code: "1000"
+                      country: ET
+                    checkout_url: null
+                    carrier: EMS Ethiopia
+                    tracking_number: EE123456789ET
+                    cancel_reason: null
+                    items:
+                      - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        title: Hand-stitched leather wallet
+                        image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        price: { currency: ETB, minor_units: 250000 }
+                        quantity: 2
+                    created_at: "2026-12-12T11:00:00Z"
+                    paid_at: "2026-12-12T11:02:00Z"
+                    shipped_at: "2026-12-13T08:00:00Z"
+                    delivered_at: null
+                    closed_at: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/orders/{order_id}/return:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        description: Order ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: requestReturn
+      tags: [shop]
+      summary: Ask to return an order
+      description: >-
+        The buyer asks the seller to take a delivered order back, within 7 days of delivery (422 `return-window-closed`).
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReturnRequest"
+            examples:
+              example:
+                value:
+                  reason: damaged
+                  details: The stitching came apart.
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                example:
+                  value:
+                    id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    status: shipped
+                    total: { currency: ETB, minor_units: 500000 }
+                    address:
+                      name: Abebe Kebede
+                      phone: "+251911234567"
+                      line1: Bole Road, House 12
+                      line2: null
+                      city: Addis Ababa
+                      region: null
+                      postal_code: "1000"
+                      country: ET
+                    checkout_url: null
+                    carrier: EMS Ethiopia
+                    tracking_number: EE123456789ET
+                    cancel_reason: null
+                    items:
+                      - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        title: Hand-stitched leather wallet
+                        image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        price: { currency: ETB, minor_units: 250000 }
+                        quantity: 2
+                    return:
+                      status: requested
+                      reason: damaged
+                      details: The stitching came apart.
+                      seller_note: null
+                      carrier: null
+                      tracking_number: null
+                      created_at: "2026-12-17T09:00:00Z"
+                      updated_at: "2026-12-17T09:00:00Z"
+                    created_at: "2026-12-12T11:00:00Z"
+                    paid_at: "2026-12-12T11:02:00Z"
+                    shipped_at: "2026-12-13T08:00:00Z"
+                    delivered_at: "2026-12-16T15:00:00Z"
+                    closed_at: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/orders/{order_id}/return/decision:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        description: Order ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: decideReturn
+      tags: [shop]
+      summary: Approve or decline a return
+      description: >-
+        The seller approves or declines a return request. Declining needs a
+        note for the buyer (422 `return-note-required`).
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReturnDecision"
+            examples:
+              example:
+                value:
+                  decision: approve
+                  note: Send it back with the box, please.
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                example:
+                  value:
+                    id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    status: shipped
+                    total: { currency: ETB, minor_units: 500000 }
+                    address:
+                      name: Abebe Kebede
+                      phone: "+251911234567"
+                      line1: Bole Road, House 12
+                      line2: null
+                      city: Addis Ababa
+                      region: null
+                      postal_code: "1000"
+                      country: ET
+                    checkout_url: null
+                    carrier: EMS Ethiopia
+                    tracking_number: EE123456789ET
+                    cancel_reason: null
+                    items:
+                      - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        title: Hand-stitched leather wallet
+                        image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        price: { currency: ETB, minor_units: 250000 }
+                        quantity: 2
+                    return:
+                      status: approved
+                      reason: damaged
+                      details: The stitching came apart.
+                      seller_note: null
+                      carrier: null
+                      tracking_number: null
+                      created_at: "2026-12-17T09:00:00Z"
+                      updated_at: "2026-12-17T09:00:00Z"
+                    created_at: "2026-12-12T11:00:00Z"
+                    paid_at: "2026-12-12T11:02:00Z"
+                    shipped_at: "2026-12-13T08:00:00Z"
+                    delivered_at: "2026-12-16T15:00:00Z"
+                    closed_at: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/orders/{order_id}/return/shipment:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        description: Order ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: shipReturn
+      tags: [shop]
+      summary: Send an approved return back
+      description: >-
+        The buyer records how the item is sent back.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Shipment"
+            examples:
+              example:
+                value:
+                  carrier: EMS Ethiopia
+                  tracking_number: EE123456789ET
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                example:
+                  value:
+                    id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    status: shipped
+                    total: { currency: ETB, minor_units: 500000 }
+                    address:
+                      name: Abebe Kebede
+                      phone: "+251911234567"
+                      line1: Bole Road, House 12
+                      line2: null
+                      city: Addis Ababa
+                      region: null
+                      postal_code: "1000"
+                      country: ET
+                    checkout_url: null
+                    carrier: EMS Ethiopia
+                    tracking_number: EE123456789ET
+                    cancel_reason: null
+                    items:
+                      - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        title: Hand-stitched leather wallet
+                        image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        price: { currency: ETB, minor_units: 250000 }
+                        quantity: 2
+                    return:
+                      status: shipped_back
+                      reason: damaged
+                      details: The stitching came apart.
+                      seller_note: null
+                      carrier: null
+                      tracking_number: null
+                      created_at: "2026-12-17T09:00:00Z"
+                      updated_at: "2026-12-17T09:00:00Z"
+                    created_at: "2026-12-12T11:00:00Z"
+                    paid_at: "2026-12-12T11:02:00Z"
+                    shipped_at: "2026-12-13T08:00:00Z"
+                    delivered_at: "2026-12-16T15:00:00Z"
+                    closed_at: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/orders/{order_id}/return/received:
+    parameters:
+      - name: order_id
+        in: path
+        required: true
+        description: Order ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: receiveReturn
+      tags: [shop]
+      summary: Confirm a return came back
+      description: >-
+        The seller confirms the returned item arrived; the buyer is refunded in full.
+      x-loop-idempotency: natural
+      responses:
+        "200":
+          description: The order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+              examples:
+                example:
+                  value:
+                    id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                    buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                    seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                    seller_name: Addis Leather
+                    status: shipped
+                    total: { currency: ETB, minor_units: 500000 }
+                    address:
+                      name: Abebe Kebede
+                      phone: "+251911234567"
+                      line1: Bole Road, House 12
+                      line2: null
+                      city: Addis Ababa
+                      region: null
+                      postal_code: "1000"
+                      country: ET
+                    checkout_url: null
+                    carrier: EMS Ethiopia
+                    tracking_number: EE123456789ET
+                    cancel_reason: null
+                    items:
+                      - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                        title: Hand-stitched leather wallet
+                        image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                        price: { currency: ETB, minor_units: 250000 }
+                        quantity: 2
+                    return:
+                      status: refunded
+                      reason: damaged
+                      details: The stitching came apart.
+                      seller_note: null
+                      carrier: null
+                      tracking_number: null
+                      created_at: "2026-12-17T09:00:00Z"
+                      updated_at: "2026-12-17T09:00:00Z"
+                    created_at: "2026-12-12T11:00:00Z"
+                    paid_at: "2026-12-12T11:02:00Z"
+                    shipped_at: "2026-12-13T08:00:00Z"
+                    delivered_at: "2026-12-16T15:00:00Z"
+                    closed_at: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /shop/seller/orders:
+    get:
+      operationId: listSellerOrders
+      tags: [shop]
+      summary: Orders for the caller's shop
+      description: Paid and later orders for the caller's shop, newest first.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only orders in this state.
+          schema:
+            $ref: "#/components/schemas/OrderStatus"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPage"
+              examples:
+                example:
+                  value:
+                    items:
+                      - id: 7d3e1a9c-2b4f-4e6a-8c1d-3f5a7b9c1e2d
+                        buyer_id: 9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d
+                        seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                        seller_name: Addis Leather
+                        status: paid
+                        total: { currency: ETB, minor_units: 500000 }
+                        address:
+                          name: Abebe Kebede
+                          phone: "+251911234567"
+                          line1: Bole Road, House 12
+                          line2: null
+                          city: Addis Ababa
+                          region: null
+                          postal_code: "1000"
+                          country: ET
+                        checkout_url: null
+                        carrier: null
+                        tracking_number: null
+                        cancel_reason: null
+                        items:
+                          - product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                            title: Hand-stitched leather wallet
+                            image_url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                            price: { currency: ETB, minor_units: 250000 }
+                            quantity: 2
+                        created_at: "2026-12-12T11:00:00Z"
+                        paid_at: "2026-12-12T11:02:00Z"
+                        shipped_at: null
+                        delivered_at: null
+                        closed_at: null
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+
+  /shop/pins/{target_type}/{target_id}:
+    parameters:
+      - name: target_type
+        in: path
+        required: true
+        description: A video or a LIVE stream.
+        schema:
+          $ref: "#/components/schemas/PinTarget"
+      - name: target_id
+        in: path
+        required: true
+        description: The video or stream ID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getPinnedProduct
+      tags: [shop]
+      summary: The product pinned on a video or LIVE stream
+      description: 404 when nothing is pinned, or the pinned product is no longer on sale.
+      responses:
+        "200":
+          description: The pinned product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPin"
+              examples:
+                example:
+                  value:
+                    target_type: streams
+                    target_id: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+                    product:
+                      id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                      seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                      seller_name: Addis Leather
+                      title: Hand-stitched leather wallet
+                      description: Full-grain leather, made in Addis Ababa.
+                      category: fashion
+                      sku: AL-W-01
+                      price: { currency: ETB, minor_units: 250000 }
+                      stock: 12
+                      images:
+                        - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                          url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                      status: live
+                      reject_reason: null
+                      sold: 4
+                      created_at: "2026-12-12T09:00:00Z"
+                      updated_at: "2026-12-12T10:00:00Z"
+                      published_at: "2026-12-12T10:00:00Z"
+                    pinned_at: "2026-12-12T18:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: pinProduct
+      tags: [shop]
+      summary: Pin a product on your video or LIVE stream
+      description: >-
+        Pins one of the caller's products on sale on their own video or
+        stream, replacing any earlier pin. Refusals: 403 for someone else's
+        video or stream; 422 `pin-not-your-product`, `product-unavailable`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PinRequest"
+            examples:
+              example:
+                value:
+                  product_id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+      responses:
+        "200":
+          description: The pinned product.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPin"
+              examples:
+                example:
+                  value:
+                    target_type: streams
+                    target_id: 5c4b3a29-1807-4f6e-9d5c-4b3a29180716
+                    product:
+                      id: 0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b
+                      seller_id: 3f2c9a7e-1b4d-4c6e-8f0a-2b4d6f8a0c1e
+                      seller_name: Addis Leather
+                      title: Hand-stitched leather wallet
+                      description: Full-grain leather, made in Addis Ababa.
+                      category: fashion
+                      sku: AL-W-01
+                      price: { currency: ETB, minor_units: 250000 }
+                      stock: 12
+                      images:
+                        - id: 6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f
+                          url: https://loop.example/media/products/0b8e2f4a-6c1d-4e3f-9a5b-7c2d4e6f8a1b/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+                      status: live
+                      reject_reason: null
+                      sold: 4
+                      created_at: "2026-12-12T09:00:00Z"
+                      updated_at: "2026-12-12T10:00:00Z"
+                      published_at: "2026-12-12T10:00:00Z"
+                    pinned_at: "2026-12-12T18:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unpinProduct
+      tags: [shop]
+      summary: Remove the pinned product
+      description: Removes the pin from the caller's video or stream. Removing a pin that is not there succeeds.
+      responses:
+        "204":
+          description: Unpinned.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+
 components:
   securitySchemes:
     bearerAuth:
@@ -6792,6 +8757,502 @@ components:
           items:
             $ref: "#/components/schemas/CoinPurchase"
 
+    SellerStatus:
+      type: string
+      enum: [pending, approved, rejected, suspended]
+      x-enum-varnames: [SellerStatusPending, SellerStatusApproved, SellerStatusRejected, SellerStatusSuspended]
+
+    SellerApplication:
+      type: object
+      additionalProperties: false
+      required: [name, country, currency]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 60
+          description: The shop name buyers see.
+        country:
+          type: string
+          pattern: "^[A-Z]{2}$"
+          description: ISO 3166 alpha-2 country the seller ships from.
+        currency:
+          type: string
+          enum: [USD, ETB]
+          x-enum-varnames: [SellerCurrencyUSD, SellerCurrencyETB]
+          description: The currency the seller prices in and is paid in.
+
+    Seller:
+      type: object
+      required: [user_id, name, country, currency, status, note, created_at, decided_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        country:
+          type: string
+        currency:
+          type: string
+        status:
+          $ref: "#/components/schemas/SellerStatus"
+        note:
+          type: [string, "null"]
+          description: Why the application was rejected or the account suspended.
+        created_at:
+          type: string
+          format: date-time
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+
+    SellerPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Seller"
+        next_cursor:
+          type: [string, "null"]
+
+    SellerDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject, suspend]
+          x-enum-varnames: [SellerDecisionApprove, SellerDecisionReject, SellerDecisionSuspend]
+        note:
+          type: string
+          maxLength: 500
+          description: Shown to the seller; required to reject or suspend.
+
+    SellerSummary:
+      type: object
+      required: [live, drafts, in_review, needs_attention]
+      properties:
+        live:
+          type: integer
+          format: int64
+        drafts:
+          type: integer
+          format: int64
+        in_review:
+          type: integer
+          format: int64
+        needs_attention:
+          type: integer
+          format: int64
+          description: Rejected or removed products, and live ones with 5 or fewer in stock.
+
+    ProductCategory:
+      type: string
+      enum: [fashion, beauty, home, kitchen, electronics, sports, toys, books, crafts, other]
+      x-enum-varnames: [ProductCategoryFashion, ProductCategoryBeauty, ProductCategoryHome, ProductCategoryKitchen, ProductCategoryElectronics, ProductCategorySports, ProductCategoryToys, ProductCategoryBooks, ProductCategoryCrafts, ProductCategoryOther]
+
+    ProductStatus:
+      type: string
+      enum: [draft, in_review, live, rejected, removed, archived]
+      x-enum-varnames: [ProductStatusDraft, ProductStatusInReview, ProductStatusLive, ProductStatusRejected, ProductStatusRemoved, ProductStatusArchived]
+
+    ProductImage:
+      type: object
+      required: [id, url]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+
+    Product:
+      type: object
+      required: [id, seller_id, seller_name, title, description, category, sku, price, stock, images, status, reject_reason, sold, created_at, updated_at, published_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        seller_id:
+          type: string
+          format: uuid
+        seller_name:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          $ref: "#/components/schemas/ProductCategory"
+        sku:
+          type: [string, "null"]
+        price:
+          $ref: "#/components/schemas/Money"
+        stock:
+          type: integer
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductImage"
+        status:
+          $ref: "#/components/schemas/ProductStatus"
+        reject_reason:
+          type: [string, "null"]
+          description: Why a moderator rejected or removed it (photo, description, prohibited_item, counterfeit, misleading_price, other, seller_suspended).
+        sold:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        published_at:
+          type: [string, "null"]
+          format: date-time
+
+    ProductPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+        next_cursor:
+          type: [string, "null"]
+
+    ProductCreate:
+      type: object
+      additionalProperties: false
+      required: [title, category, price]
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 4000
+        category:
+          $ref: "#/components/schemas/ProductCategory"
+        sku:
+          type: string
+          pattern: "^[A-Za-z0-9._-]{1,40}$"
+        price:
+          $ref: "#/components/schemas/Money"
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+
+    ProductUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 3
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 4000
+        category:
+          $ref: "#/components/schemas/ProductCategory"
+        sku:
+          type: string
+          pattern: "^([A-Za-z0-9._-]{1,40})?$"
+          description: Empty clears it.
+        price:
+          $ref: "#/components/schemas/Money"
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        images:
+          type: array
+          maxItems: 8
+          description: The product's photo IDs in the new order; leaving one out removes it.
+          items:
+            type: string
+            format: uuid
+
+    ProductDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, reject, remove]
+          x-enum-varnames: [ProductDecisionApprove, ProductDecisionReject, ProductDecisionRemove]
+        reason:
+          type: string
+          enum: [photo, description, prohibited_item, counterfeit, misleading_price, other]
+          x-enum-varnames: [ProductReasonPhoto, ProductReasonDescription, ProductReasonProhibitedItem, ProductReasonCounterfeit, ProductReasonMisleadingPrice, ProductReasonOther]
+          description: Required to reject or remove.
+
+    Cart:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CartLine"
+    CartLine:
+      type: object
+      required: [product, quantity]
+      properties:
+        product:
+          $ref: "#/components/schemas/Product"
+        quantity:
+          type: integer
+    CartQuantity:
+      type: object
+      additionalProperties: false
+      required: [quantity]
+      properties:
+        quantity:
+          type: integer
+          minimum: 0
+          maximum: 99
+          description: 0 removes the product from the cart.
+    ShippingAddress:
+      type: object
+      additionalProperties: false
+      required: [name, phone, line1, city, country]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 30
+        line1:
+          type: string
+          minLength: 1
+          maxLength: 200
+        line2:
+          type: [string, "null"]
+          maxLength: 200
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+        region:
+          type: [string, "null"]
+          maxLength: 100
+        postal_code:
+          type: [string, "null"]
+          maxLength: 20
+        country:
+          type: string
+          pattern: "^[A-Z]{2}$"
+          description: ISO 3166 alpha-2 code.
+    CheckoutRequest:
+      type: object
+      additionalProperties: false
+      required: [seller_id, address]
+      properties:
+        seller_id:
+          type: string
+          format: uuid
+        address:
+          $ref: "#/components/schemas/ShippingAddress"
+    OrderStatus:
+      type: string
+      enum: [pending_payment, paid, shipped, delivered, completed, cancelled, refunded]
+      x-enum-varnames: [OrderStatusPendingPayment, OrderStatusPaid, OrderStatusShipped, OrderStatusDelivered, OrderStatusCompleted, OrderStatusCancelled, OrderStatusRefunded]
+    OrderItem:
+      type: object
+      required: [product_id, title, image_url, price, quantity]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        image_url:
+          type: [string, "null"]
+        price:
+          $ref: "#/components/schemas/Money"
+        quantity:
+          type: integer
+    ReturnReason:
+      type: string
+      enum: [damaged, not_as_described, wrong_item, changed_mind, other]
+      x-enum-varnames: [ReturnReasonDamaged, ReturnReasonNotAsDescribed, ReturnReasonWrongItem, ReturnReasonChangedMind, ReturnReasonOther]
+    OrderReturn:
+      type: object
+      required: [status, reason, details, seller_note, carrier, tracking_number, created_at, updated_at]
+      properties:
+        status:
+          type: string
+          enum: [requested, approved, declined, shipped_back, refunded]
+          x-enum-varnames: [ReturnStatusRequested, ReturnStatusApproved, ReturnStatusDeclined, ReturnStatusShippedBack, ReturnStatusRefunded]
+        reason:
+          $ref: "#/components/schemas/ReturnReason"
+        details:
+          type: string
+        seller_note:
+          type: [string, "null"]
+        carrier:
+          type: [string, "null"]
+        tracking_number:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Order:
+      type: object
+      description: One seller's products bought in one checkout. The address is shown only to the buyer and the seller.
+      required: [id, buyer_id, seller_id, seller_name, status, total, address, checkout_url, carrier, tracking_number, cancel_reason, items, created_at, paid_at, shipped_at, delivered_at, closed_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        buyer_id:
+          type: string
+          format: uuid
+        seller_id:
+          type: string
+          format: uuid
+        seller_name:
+          type: string
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        total:
+          $ref: "#/components/schemas/Money"
+        commission:
+          description: Loop's 5% commission, once the order is completed and the seller paid.
+          $ref: "#/components/schemas/Money"
+        payout:
+          description: What the seller received, once the order is completed.
+          $ref: "#/components/schemas/Money"
+        address:
+          $ref: "#/components/schemas/ShippingAddress"
+        checkout_url:
+          type: [string, "null"]
+          description: Where the buyer pays, while the order waits for payment.
+        carrier:
+          type: [string, "null"]
+        tracking_number:
+          type: [string, "null"]
+        cancel_reason:
+          type: [string, "null"]
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItem"
+        return:
+          description: Present once the buyer asked to return the order.
+          $ref: "#/components/schemas/OrderReturn"
+        created_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: [string, "null"]
+          format: date-time
+        shipped_at:
+          type: [string, "null"]
+          format: date-time
+        delivered_at:
+          type: [string, "null"]
+          format: date-time
+        closed_at:
+          type: [string, "null"]
+          format: date-time
+    OrderPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Order"
+        next_cursor:
+          type: [string, "null"]
+    OrderCancel:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 200
+    Shipment:
+      type: object
+      additionalProperties: false
+      required: [carrier, tracking_number]
+      properties:
+        carrier:
+          type: string
+          minLength: 2
+          maxLength: 40
+          pattern: "^\\S(.*\\S)?$"
+          description: The carrier's name, without spaces at the ends.
+        tracking_number:
+          type: string
+          pattern: "^[A-Za-z0-9._-]{4,40}$"
+    ReturnRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          $ref: "#/components/schemas/ReturnReason"
+        details:
+          type: string
+          maxLength: 1000
+    ReturnDecision:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, decline]
+          x-enum-varnames: [ReturnDecisionApprove, ReturnDecisionDecline]
+        note:
+          type: string
+          maxLength: 500
+    PinTarget:
+      type: string
+      enum: [videos, streams]
+      x-enum-varnames: [PinTargetVideos, PinTargetStreams]
+    PinRequest:
+      type: object
+      additionalProperties: false
+      required: [product_id]
+      properties:
+        product_id:
+          type: string
+          format: uuid
+    ProductPin:
+      type: object
+      required: [target_type, target_id, product, pinned_at]
+      properties:
+        target_type:
+          $ref: "#/components/schemas/PinTarget"
+        target_id:
+          type: string
+          format: uuid
+        product:
+          $ref: "#/components/schemas/Product"
+        pinned_at:
+          type: string
+          format: date-time
     Money:
       type: object
       additionalProperties: false

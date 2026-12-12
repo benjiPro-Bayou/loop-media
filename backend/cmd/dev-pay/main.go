@@ -47,7 +47,7 @@ button{width:100%;padding:14px;border:0;border-radius:12px;font-size:16px;font-w
 .note{font-size:13px;margin-top:16px}
 </style></head><body><main>
 {{if .Done}}<h1>{{.Done}}</h1><p>You can close this page and go back to Loop.</p>
-{{else}}<h1>Test checkout</h1><p>{{.Coins}} Loop coins</p>
+{{else}}<h1>Test checkout</h1><p>{{if .Coins}}{{.Coins}} Loop coins{{else}}Shop order{{end}}</p>
 <div class="price">{{.Price}} {{.Currency}}</div>
 <form method="post" action="/pay"><input type="hidden" name="ref" value="{{.Ref}}"><input type="hidden" name="currency" value="{{.Currency}}">
 <input type="hidden" name="amount" value="{{.Amount}}">

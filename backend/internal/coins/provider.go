@@ -28,6 +28,9 @@ type Provider interface {
 	// ParseWebhook checks a webhook's signature and decodes it. A bad or
 	// stale signature returns ErrBadSignature.
 	ParseWebhook(h http.Header, body []byte, now time.Time) (ProviderEvent, error)
+	// Refund pays back a completed checkout, fully or in part. The Shop
+	// uses it for cancelled orders and returns (ADR 0038).
+	Refund(ctx context.Context, ref, currency string, amountMinor int64) error
 }
 
 // Checkout is what a provider needs to take a payment.
@@ -90,6 +93,10 @@ const SignatureTolerance = 5 * time.Minute
 
 // Name implements Provider.
 func (f FakeProvider) Name() string { return "fake" }
+
+// Refund implements Provider. The fake provider moves no money, so a
+// refund always succeeds and sends no webhook.
+func (f FakeProvider) Refund(context.Context, string, string, int64) error { return nil }
 
 // CreateCheckout implements Provider.
 func (f FakeProvider) CreateCheckout(_ context.Context, c Checkout) (CheckoutSession, error) {

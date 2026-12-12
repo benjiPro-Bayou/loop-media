@@ -103,3 +103,17 @@ creator. Comment removal is not available yet.
 
 A decision is final. Sending the same decision again is harmless; sending
 a different one returns 409.
+
+## Shop review
+
+**Shop review** (under Manage) has two tabs:
+
+- **Products in review**: every product, before it goes on sale. Check the
+  photos, title, price and description. **Approve** puts it on sale;
+  **Reject** needs a reason (photo, description, prohibited item,
+  counterfeit, misleading price, other), which the seller sees.
+- **Sellers**: applications to sell, and approved or suspended sellers.
+  **Approve** a pending application; **Reject** or **Suspend** needs a
+  note for the seller. Suspending takes all their products off sale.
+
+Every decision needs step-up MFA and is in the audit trail.

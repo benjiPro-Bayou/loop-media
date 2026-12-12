@@ -16,4 +16,5 @@ current, and has been reviewed by the receiving team.
 | User and admin manuals | Workflows for creators, finance, admins and testers | Support, operations | [manuals/](manuals/README.md) |
 | Test reports | Unit, integration, contract, end-to-end, security scans, restore drill | QA, management | [reports/test-report-2026-12-08.md](reports/test-report-2026-12-08.md), [reports/restore-drill-2026-12-08.md](reports/restore-drill-2026-12-08.md), [reports/security-assessment-2026-12-08.md](reports/security-assessment-2026-12-08.md) |
 | Project close report | Status against the checklist, open risks and items, lessons learned | Management | [reports/project-close-report.md](reports/project-close-report.md) |
+| Release 2 close report | Coins, gifts and Shop: what shipped, tests, open questions | Management | [reports/release-2-close-report.md](reports/release-2-close-report.md) |
 | Gate I review | Gaps found in the handover and what was added | Management, receiving team | [reports/gate-i-review.md](reports/gate-i-review.md) |

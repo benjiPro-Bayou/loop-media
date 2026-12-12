@@ -11,22 +11,24 @@ import { useApi } from "@/lib/api";
 const NAV = [
   { href: "/", icon: "home", label: "For You" },
   { href: "/live", icon: "sensors", label: "LIVE" },
+  { href: "/shop", icon: "shopping_bag", label: "Shop" },
   { href: "/upload", icon: "add_box", label: "Upload" },
   { href: "/studio/analytics", icon: "insights", label: "Analytics" },
+  { href: "/seller", icon: "storefront", label: "Seller Center" },
 ];
 
-export function AppShell({ children, studio = false }: { children: ReactNode; studio?: boolean }) {
+export function AppShell({ children, studio = false, suffix }: { children: ReactNode; studio?: boolean; suffix?: string }) {
   const path = usePathname();
   const { me } = useApi();
   return (
     <div className="web-shell">
       <header className="web-top">
         <Link href="/">
-          <Logo suffix={studio ? "Studio" : undefined} />
+          <Logo suffix={suffix ?? (studio ? "Studio" : undefined)} />
           <span className="sr-only"> home</span>
         </Link>
         <div className="web-top-right">
-          {!studio && (
+          {!studio && !suffix && (
             <Link href="/upload" className="lp-btn web-upload-btn">
               <Icon name="add" size={20} /> Upload
             </Link>

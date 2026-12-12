@@ -91,6 +91,46 @@ lists your streams with their peak viewers.
 - Audience age and locations are not available yet. Earnings are in the
   finance pages, not in analytics.
 
+## Sell in the Shop
+
+1. Open **Seller Center** on the web. Enter your shop name, the country you
+   ship from and the currency you price in (birr or US dollars), then
+   select **Apply to sell**. You must be 18 or older.
+2. A moderator reviews your application. Once approved, Seller Center shows
+   your **Products**.
+3. Select **Add product**, fill in the details and **Save draft**. Add up
+   to 8 photos (JPEG or PNG); the first is the one buyers see.
+4. Select **Submit for review**. The product goes on sale once a moderator
+   approves it. If it is rejected, the reason shows on the product: fix it
+   and submit again.
+
+Changing the price or stock applies at once. Changing the title,
+description, category or photos of a product on sale sends it back to
+review. **Take off sale** archives it.
+
+**Orders.** In Seller Center select **Orders and returns**. Orders under
+**To ship** are paid: pack them, then select **Ship** and enter the carrier
+and tracking number. You can cancel a paid order before shipping, which
+refunds the buyer. Under **Returns**, approve or decline a buyer's return
+(declining needs a note for the buyer). When the item comes back, select
+**Received: refund buyer**. Money for an order reaches your balance 7 days
+after delivery, less Loop's 5% commission.
+
+**Pin a product.** On your LIVE (phone or web) or your video page on the
+web, select **Pin a product** and choose one of your products on sale.
+Viewers see it as a card that opens the product. Select **Change** to pin
+another one or unpin it.
+
+## Buy in the Shop
+
+Phone: **Discover**, then the shop icon (or **Settings**, then **Shop**).
+Web: **Shop** in the side bar. Add products to your cart, then check out
+one shop at a time: enter your shipping address and pay on the payment
+provider's page. **My orders** shows each order's state and tracking
+number. Select **I got it** when it arrives. You can cancel until the seller
+ships it, and return it within 7 days of delivery for a full refund once
+the seller gets it back.
+
 ## Account status and appeals
 
 Phone: **Settings**, then **Account status**. It shows whether your
