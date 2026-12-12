@@ -6,8 +6,11 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CameraStage } from "../../components/CameraStage";
 import { Chip, Group, IconButton, Row, Tile, goBack } from "../../components/kit";
+import { LookPanel, type LookTab } from "../../components/LookPanel";
 import { Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
 import { useApi } from "../../lib/api";
+import { setCreation, useCreation } from "../../lib/creation";
+import { isNeutral } from "../../lib/look";
 import { createLive, ELIGIBILITY_TEXT, endLive, useLiveEligibility, useLiveStream, type LiveSetup } from "../../lib/live";
 import { usePref } from "../../lib/prefs";
 import { color, font, radius } from "../../lib/theme";
@@ -22,12 +25,17 @@ import { compact } from "../../lib/videos";
 // default); "Who can watch" offers followers only. LIVE moderators and
 // gifts (coins, release 2) are not offered.
 // "Pin products" belongs to Shop and is out of the first release.
+// Enhance and Effects open the look panel (ADR 0039): the preview shows it
+// live. Viewers see what the encoder sends, so the look reaches the stream
+// once the phone itself publishes (phase 2); the panel says so.
 const TOPICS = ["DIY", "Cooking", "Gaming", "Music", "Chat", "Fitness"];
 
 export default function GoLive() {
   const { api } = useApi();
   const insets = useSafeAreaInsets();
   const [facing, setFacing] = useState<CameraType>("front");
+  const { look } = useCreation();
+  const [panel, setPanel] = useState<LookTab | null>(null);
   const [title, setTitle] = useState("");
   const [topic, setTopic] = usePref<string | null>("live.topic", null);
   const [setup, setSetup] = useState<LiveSetup | null>(null);
@@ -36,10 +44,10 @@ export default function GoLive() {
   const blocked = eligibility && !eligibility.eligible ? eligibility.reasons : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const tools: { n: string; i: IconName; run?: () => void }[] = [
+  const tools: { n: string; i: IconName; run?: () => void; on?: boolean }[] = [
     { n: "Flip", i: "flip-camera-ios", run: () => setFacing((f) => (f === "front" ? "back" : "front")) },
-    { n: "Enhance", i: "face-retouching-natural" },
-    { n: "Effects", i: "auto-awesome" },
+    { n: "Enhance", i: "face-retouching-natural", run: () => setPanel((p) => (p === "Beauty" ? null : "Beauty")), on: !!(look.smooth || look.brighten) },
+    { n: "Effects", i: "auto-awesome", run: () => setPanel((p) => (p === "Effects" ? null : "Effects")), on: !isNeutral(look) },
     { n: "Audio", i: "mic" },
   ];
   const start = async () => {
@@ -53,7 +61,7 @@ export default function GoLive() {
   if (setup) return <OnAir setup={setup} onDone={() => goBack()} />;
   return (
     <Screen style={{ backgroundColor: "#000" }}>
-      <CameraStage facing={facing} label="FRONT CAMERA PREVIEW">
+      <CameraStage facing={facing} look={look} label="FRONT CAMERA PREVIEW">
         <View style={[styles.top, { paddingTop: insets.top + 6 }]}>
           <IconButton icon="close" label="Close" onPress={() => goBack()} />
           <IconButton icon="settings" label="LIVE settings" onPress={() => router.push("/settings/privacy")} />
@@ -61,11 +69,19 @@ export default function GoLive() {
         <View style={[styles.tools, { top: insets.top + 60 }]}>
           {tools.map((t) => (
             <Pressable key={t.n} onPress={t.run} accessibilityRole="button" accessibilityLabel={t.n} style={styles.tool}>
-              <Icon name={t.i} size={24} />
+              <Icon name={t.i} size={24} tint={t.on ? color.accent : color.text} />
               <Text style={styles.toolText}>{t.n}</Text>
             </Pressable>
           ))}
         </View>
+        {panel ? (
+          <>
+            <View style={styles.lookNote}>
+              <Notice tone="ok" title="Preview only for now" detail="Viewers see what your streaming app sends. The look reaches viewers once LIVE streams straight from the phone." />
+            </View>
+            <LookPanel look={look} onChange={(l) => setCreation({ look: l })} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} />
+          </>
+        ) : null}
       </CameraStage>
       <View style={styles.panel}>
         <View style={styles.head}>
@@ -201,6 +217,7 @@ function Field({ label, value, secret, onCopy }: { label: string; value: string;
 }
 
 const styles = StyleSheet.create({
+  lookNote: { position: "absolute", left: 12, right: 12, top: "30%" },
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 10 },
   tools: { position: "absolute", right: 10, gap: 12, alignItems: "center" },
   tool: { alignItems: "center", gap: 2, minWidth: 48, minHeight: 44 },

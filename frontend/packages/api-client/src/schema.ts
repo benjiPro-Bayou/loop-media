@@ -3227,6 +3227,29 @@ export interface components {
              */
             size_bytes: number;
             caption?: string;
+            look?: components["schemas"]["CameraLook"];
+        };
+        /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing and brightening, and one effect. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
+        CameraLook: {
+            /** @enum {string} */
+            filter?: "vivid" | "warm" | "cool" | "golden" | "cinema" | "dusk" | "mint" | "pastel" | "fade" | "mono" | "noir" | "sepia";
+            /**
+             * Format: double
+             * @description Filter strength; 1 when left out.
+             */
+            strength?: number;
+            /**
+             * Format: double
+             * @description Beauty skin smoothing (edge-preserving).
+             */
+            smooth?: number;
+            /**
+             * Format: double
+             * @description Beauty brightening.
+             */
+            brighten?: number;
+            /** @enum {string} */
+            effect?: "vignette" | "grain" | "chroma" | "mirror" | "pixelate" | "glow";
         };
         UploadTicket: {
             /** Format: uuid */

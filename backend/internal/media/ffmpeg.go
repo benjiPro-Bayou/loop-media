@@ -200,6 +200,38 @@ func (f FFmpeg) Transcode(ctx context.Context, src string, p Probe, dir string) 
 	return out, nil
 }
 
+// Bake writes src with the look applied (display orientation, high
+// quality H.264, audio copied) to dir/baked.mkv and returns its path and
+// probe. A neutral look returns src unchanged.
+func (f FFmpeg) Bake(ctx context.Context, src string, p Probe, look Look, dir string) (string, Probe, error) {
+	cube := filepath.Join(dir, "look.cube")
+	if strings.ContainsAny(cube, "'\\:,;[]") {
+		return "", Probe{}, fmt.Errorf("media: work dir %q cannot be used in a filter graph", dir)
+	}
+	graph, useCube := look.filterGraph(p.Width, p.Height, cube)
+	if graph == "" {
+		return src, p, nil
+	}
+	if useCube {
+		if err := look.Colour().writeCube(cube); err != nil {
+			return "", Probe{}, err
+		}
+	}
+	out := filepath.Join(dir, "baked.mkv")
+	if err := f.run(ctx, []string{"-nostdin", "-hide_banner", "-loglevel", "error",
+		"-protocol_whitelist", "file", "-format_whitelist", allowedFormats, "-f", p.Format, "-i", src,
+		"-map", "0:v:0", "-map", "0:a:0?", "-vf", graph,
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
+		"-c:a", "copy", "-f", "matroska", out}); err != nil {
+		return "", Probe{}, err
+	}
+	bp, err := f.Probe(ctx, out)
+	if err != nil {
+		return "", Probe{}, err
+	}
+	return out, bp, nil
+}
+
 // scaled keeps the aspect ratio with the short side at target; both sides
 // even, as H.264 4:2:0 needs.
 func scaled(w, h, target int32) (int32, int32) {

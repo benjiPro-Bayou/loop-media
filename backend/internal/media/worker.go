@@ -36,6 +36,8 @@ type Store interface {
 type Transcoder interface {
 	Probe(ctx context.Context, path string) (Probe, error)
 	Transcode(ctx context.Context, src string, p Probe, dir string) (Output, error)
+	// Bake applies a camera look (ADR 0039); a neutral look returns src.
+	Bake(ctx context.Context, src string, p Probe, look Look, dir string) (string, Probe, error)
 }
 
 // Publisher sends a result to JetStream with a fixed message ID.
@@ -87,6 +89,7 @@ type uploaded struct {
 	ObjectKey   string    `json:"object_key"`
 	ContentType string    `json:"content_type"`
 	MediaToken  string    `json:"media_token"`
+	Look        *Look     `json:"look,omitempty"`
 }
 
 var token = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -162,6 +165,19 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 			return err
 		}
 		return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
+	}
+	if err == nil && e.Look != nil && !e.Look.Neutral() {
+		// A look that fails to bake must not cost the creator the video:
+		// the original is published without it.
+		baked, bp, berr := w.Transcoder.Bake(ctx, src, probe, *e.Look, dir)
+		switch {
+		case berr == nil:
+			src, probe = baked, bp
+		case ctx.Err() != nil:
+			return ctx.Err()
+		default:
+			log.Warn("could not apply the camera look; publishing without it", "err", berr)
+		}
 	}
 	var out Output
 	if err == nil {
