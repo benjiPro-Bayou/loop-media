@@ -9,6 +9,7 @@ import { Group, Row } from "../../components/kit";
 import { Button, Icon, Notice, Screen } from "../../components/ui";
 import { useApi } from "../../lib/api";
 import { setCreation, useCreation } from "../../lib/creation";
+import { describeLook, lookForUpload } from "../../lib/look";
 import { usePref } from "../../lib/prefs";
 import { color, font, radius } from "../../lib/theme";
 
@@ -17,7 +18,9 @@ import { color, font, radius } from "../../lib/theme";
 // arrives through the creation store; Upload picks one from the gallery.
 // Who can watch, comments and Duet & Stitch are kept on this device as
 // posting defaults until the video settings API (S6) stores them per video.
-// Drafts are kept on this device.
+// Drafts are kept on this device. The camera look (filters, beauty,
+// effects; ADR 0039) goes with the upload and the server bakes it in;
+// "Filters & effects" opens Edit to change it, for gallery videos too.
 type ContentType = Schemas["StartUploadRequest"]["content_type"];
 const ACCEPTED: ContentType[] = ["video/mp4", "video/quicktime", "video/webm"];
 const MAX_CAPTION = 2200;
@@ -94,6 +97,7 @@ export default function Post() {
     setPhase({ kind: "idle" });
   }
 
+  const look = lookForUpload(creation.look);
   async function post() {
     if (!video || !typeOk) return;
     try {
@@ -102,7 +106,12 @@ export default function Post() {
       const ticket = unwrap(
         await api.POST("/videos/uploads", {
           params: { header: { "Idempotency-Key": Crypto.randomUUID() } },
-          body: { content_type: video.type as ContentType, size_bytes: body.size, ...(caption.trim() ? { caption: caption.trim() } : {}) },
+          body: {
+            content_type: video.type as ContentType,
+            size_bytes: body.size,
+            ...(caption.trim() ? { caption: caption.trim() } : {}),
+            ...(look ? { look: look as Schemas["CameraLook"] } : {}),
+          },
         }),
       );
       await putWithProgress(ticket.upload_url, body, ticket.required_headers, (pct) => setPhase({ kind: "uploading", pct }));
@@ -179,6 +188,20 @@ export default function Post() {
               </Text>
             </View>
           </View>
+        ) : null}
+        {video ? (
+          <Group>
+            <Row
+              icon="auto-awesome"
+              label="Filters & effects"
+              value={look ? describeLook(look) : "None"}
+              onPress={() => {
+                setCreation({ uri: video.uri });
+                router.push({ pathname: "/edit", params: { from: "post" } });
+              }}
+              last
+            />
+          </Group>
         ) : null}
         <Group>
           <Row

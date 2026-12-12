@@ -77,4 +77,5 @@ type ContentVideo struct {
 	Width        pgtype.Int4
 	Height       pgtype.Int4
 	RejectReason *string
+	Look         []byte
 }

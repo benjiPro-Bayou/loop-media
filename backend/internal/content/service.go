@@ -4,6 +4,7 @@ package content
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -73,6 +74,9 @@ type StartUpload struct {
 	ContentType string
 	SizeBytes   int64
 	Caption     string
+	// Look is the camera look as JSON (ADR 0039), already validated
+	// against the API schema; nil means none. The media worker reads it.
+	Look []byte
 }
 
 // Service is the content module's public interface.
@@ -183,7 +187,7 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 	}
 	if _, err := s.q.InsertVideo(ctx, store.InsertVideoParams{
 		ID: id, CreatorID: p.UserID, Caption: in.Caption, ContentType: in.ContentType,
-		SizeBytes: in.SizeBytes, ObjectKey: key,
+		SizeBytes: in.SizeBytes, ObjectKey: key, Look: in.Look,
 	}); err != nil {
 		return UploadTicket{}, err
 	}
@@ -229,10 +233,14 @@ func (s *service) CompleteUpload(ctx context.Context, id uuid.UUID) (Video, erro
 		if err != nil {
 			return err
 		}
-		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoUploaded, Payload: map[string]any{
+		payload := map[string]any{
 			"video_id": v.ID, "creator_id": v.CreatorID, "object_key": v.ObjectKey, "content_type": v.ContentType,
 			"media_token": v.MediaToken,
-		}}); err != nil {
+		}
+		if len(v.Look) > 0 {
+			payload["look"] = json.RawMessage(v.Look)
+		}
+		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoUploaded, Payload: payload}); err != nil {
 			return err
 		}
 		out = toVideo(v)

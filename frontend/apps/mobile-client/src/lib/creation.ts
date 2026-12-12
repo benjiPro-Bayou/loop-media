@@ -1,12 +1,16 @@
 import { useSyncExternalStore } from "react";
+import type { Look } from "./look";
 
-// The clip being made: chosen sound and recorded file, shared by Create,
-// Edit and Post while the user moves between them.
+// The clip being made: chosen sound, recorded file and camera look (filter,
+// beauty, effect; ADR 0039), shared by Create, Duet, Edit and Post while
+// the user moves between them. The look stays for the next clip until the
+// creator resets it.
 export interface Creation {
   sound: { t: string; a: string } | null;
   uri: string | null;
+  look: Look;
 }
-let state: Creation = { sound: null, uri: null };
+let state: Creation = { sound: null, uri: null, look: {} };
 const subs = new Set<() => void>();
 
 export function setCreation(patch: Partial<Creation>) {

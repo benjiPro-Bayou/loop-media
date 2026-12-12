@@ -1,17 +1,21 @@
-import type { CameraType, CameraView } from "expo-camera";
+import type { CameraType } from "expo-camera";
 import { router, useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CameraStage } from "../../components/CameraStage";
+import { CameraStage, type CameraHandle } from "../../components/CameraStage";
 import { IconButton, goBack, kit } from "../../components/kit";
+import { LookPanel, type LookTab } from "../../components/LookPanel";
 import { Icon, Notice, Screen, type IconName } from "../../components/ui";
-import { setCreation } from "../../lib/creation";
+import { setCreation, useCreation } from "../../lib/creation";
+import { cleanLook, isNeutral } from "../../lib/look";
 import { color, font, radius } from "../../lib/theme";
 
 // Screen 19 Duet and Stitch. Records your side with the camera next to the
 // original; combining the two into one video is done by the media
 // pipeline (S7), so for now the recorded side goes on to Edit and Post.
+// Your side shows the camera look live (filters, beauty, effects; ADR
+// 0039) and the published video carries it.
 const LAYOUTS: { n: string; i: IconName }[] = [
   { n: "Side by side", i: "view-column" },
   { n: "Top / bottom", i: "view-agenda" },
@@ -22,7 +26,9 @@ const LAYOUTS: { n: string; i: IconName }[] = [
 export default function Duet() {
   const p = useLocalSearchParams<{ creator?: string; mode?: string }>();
   const insets = useSafeAreaInsets();
-  const cam = useRef<CameraView>(null);
+  const cam = useRef<CameraHandle>(null);
+  const { look } = useCreation();
+  const [panel, setPanel] = useState<LookTab | null>(null);
   const [mode, setMode] = useState(p.mode === "Stitch" ? "Stitch" : "Duet");
   const [layout, setLayout] = useState("Side by side");
   const [swap, setSwap] = useState(false);
@@ -33,14 +39,15 @@ export default function Duet() {
   const vertical = layout === "Top / bottom";
 
   async function record() {
-    if (recording) return cam.current?.stopRecording();
+    if (recording) return cam.current?.stop();
     if (Platform.OS === "web") return setNote("Recording works in the phone app.");
     if (!cam.current) return setNote("Allow camera access to record.");
+    setPanel(null);
     setRecording(true);
     try {
-      const r = await cam.current.recordAsync({ maxDuration: 60 });
-      if (r?.uri) {
-        setCreation({ uri: r.uri });
+      const uri = await cam.current.record({ maxDuration: 60 });
+      if (uri) {
+        setCreation({ uri, look: cleanLook(look) });
         router.push("/edit");
       }
     } catch (e) {
@@ -50,7 +57,7 @@ export default function Duet() {
     }
   }
 
-  const mine = <CameraStage key="me" ref={cam} facing={facing} mute={!mic} label="YOUR CAMERA" style={styles.half} />;
+  const mine = <CameraStage key="me" ref={cam} facing={facing} mute={!mic} look={look} label="YOUR CAMERA" style={styles.half} />;
   const theirs = (
     <View key="them" style={[styles.half, styles.original]}>
       <Text style={kit.overlayLabel}>ORIGINAL VIDEO</Text>
@@ -79,13 +86,17 @@ export default function Duet() {
               </Pressable>
             ))}
           </View>
-          <IconButton icon="flip-camera-ios" label="Flip camera" onPress={() => setFacing((f) => (f === "front" ? "back" : "front"))} />
+          <View style={{ flexDirection: "row" }}>
+            <IconButton icon="auto-awesome" label="Filters and effects" tint={isNeutral(look) ? color.text : color.accent} onPress={() => setPanel((p) => (p ? null : "Filters"))} />
+            <IconButton icon="flip-camera-ios" label="Flip camera" onPress={() => setFacing((f) => (f === "front" ? "back" : "front"))} />
+          </View>
         </View>
         {note ? (
           <View style={styles.note}>
             <Notice tone="ok" title={note} />
           </View>
         ) : null}
+        {panel ? <LookPanel look={look} onChange={(l) => setCreation({ look: l })} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} /> : null}
       </View>
       <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         <View style={styles.layouts}>

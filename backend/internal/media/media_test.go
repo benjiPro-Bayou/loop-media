@@ -232,8 +232,11 @@ func (s *fakeStore) RemovePrefix(_ context.Context, bucket, prefix string) error
 }
 
 type fakeTranscoder struct {
-	err error
-	ms  int32 // duration; default 2000
+	err     error
+	ms      int32 // duration; default 2000
+	bakes   *[]Look
+	bakeErr error
+	src     *string // last Transcode source
 }
 
 func (f fakeTranscoder) Probe(context.Context, string) (Probe, error) {
@@ -246,11 +249,24 @@ func (f fakeTranscoder) Probe(context.Context, string) (Probe, error) {
 	}
 	return Probe{Format: "mov", DurationMS: ms, Width: 720, Height: 1280}, nil
 }
-func (f fakeTranscoder) Transcode(_ context.Context, _ string, _ Probe, dir string) (Output, error) {
+func (f fakeTranscoder) Transcode(_ context.Context, src string, _ Probe, dir string) (Output, error) {
+	if f.src != nil {
+		*f.src = src
+	}
 	os.MkdirAll(filepath.Join(dir, "360p"), 0o750)
 	os.WriteFile(filepath.Join(dir, "master.m3u8"), []byte("#EXTM3U"), 0o600)
 	os.WriteFile(filepath.Join(dir, "360p", "index.m3u8"), []byte("#EXTM3U"), 0o600)
 	return Output{Renditions: Ladder[len(Ladder)-1:], Width: 360, Height: 640}, nil
+}
+
+func (f fakeTranscoder) Bake(_ context.Context, _ string, p Probe, l Look, dir string) (string, Probe, error) {
+	if f.bakes != nil {
+		*f.bakes = append(*f.bakes, l)
+	}
+	if f.bakeErr != nil {
+		return "", Probe{}, f.bakeErr
+	}
+	return filepath.Join(dir, "baked.mkv"), p, nil
 }
 
 type sent struct {
@@ -375,5 +391,39 @@ func TestWorkerRemovesServedFiles(t *testing.T) {
 	bad := []byte(`{"video_id":"` + id.String() + `","object_key":"../x","media_token":"zz"}`)
 	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, bad); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestWorkerBakesLook(t *testing.T) {
+	var bakes []Look
+	var src string
+	w, _, out, id := newWorker(t, "clean video bytes", fakeTranscoder{bakes: &bakes, src: &src})
+	body := strings.Replace(string(uploadedEvent(id)), `}`, `,"look":{"filter":"golden","strength":0.5,"effect":"glow"}}`, 1)
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, []byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if len(bakes) != 1 || bakes[0].Filter != "golden" || *bakes[0].Strength != 0.5 || bakes[0].Effect != "glow" {
+		t.Fatalf("bakes = %+v", bakes)
+	}
+	if !strings.HasSuffix(src, "baked.mkv") || len(*out) != 1 || (*out)[0].subject != events.SubjectMediaTranscoded {
+		t.Fatalf("transcoded %q, sent %+v", src, *out)
+	}
+
+	// No look, or a neutral one: no bake.
+	bakes = nil
+	w, _, _, id = newWorker(t, "clean video bytes", fakeTranscoder{bakes: &bakes, src: &src})
+	body = strings.Replace(string(uploadedEvent(id)), `}`, `,"look":{"filter":"unknown"}}`, 1)
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, []byte(body)); err != nil || len(bakes) != 0 {
+		t.Fatalf("neutral look baked: %v %+v", err, bakes)
+	}
+
+	// A failed bake still publishes the original.
+	w, _, out, id = newWorker(t, "clean video bytes", fakeTranscoder{bakeErr: ErrUnreadable, src: &src})
+	body = strings.Replace(string(uploadedEvent(id)), `}`, `,"look":{"effect":"mirror"}}`, 1)
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, []byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.HasSuffix(src, "baked.mkv") || len(*out) != 1 || (*out)[0].subject != events.SubjectMediaTranscoded {
+		t.Fatalf("after failed bake: transcoded %q, sent %+v", src, *out)
 	}
 }

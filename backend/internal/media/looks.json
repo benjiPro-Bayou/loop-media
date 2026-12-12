@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "filters": [
+    { "id": "vivid", "name": "Vivid", "swatch": "#ff7a45", "ops": [["saturate", 1.35], ["contrast", 1.08]] },
+    { "id": "warm", "name": "Warm", "swatch": "#f2a65a", "ops": [["channels", 1.08, 1.0, 0.88], ["brightness", 0.01]] },
+    { "id": "cool", "name": "Cool", "swatch": "#6aa9e9", "ops": [["channels", 0.9, 0.99, 1.1]] },
+    { "id": "golden", "name": "Golden", "swatch": "#e9c46a", "ops": [["channels", 1.1, 1.03, 0.86], ["saturate", 1.12], ["brightness", 0.03]] },
+    { "id": "cinema", "name": "Cinema", "swatch": "#2a9d8f", "ops": [["mix", 1.08, 0.0, -0.04, -0.02, 1.0, 0.06, -0.06, 0.1, 0.96], ["contrast", 1.12], ["saturate", 0.92]] },
+    { "id": "dusk", "name": "Dusk", "swatch": "#9d4edd", "ops": [["channels", 1.04, 0.9, 1.1], ["contrast", 1.05]] },
+    { "id": "mint", "name": "Mint", "swatch": "#80ed99", "ops": [["channels", 0.93, 1.06, 1.02], ["brightness", 0.02]] },
+    { "id": "pastel", "name": "Pastel", "swatch": "#f4acb7", "ops": [["saturate", 0.7], ["contrast", 0.9], ["brightness", 0.07]] },
+    { "id": "fade", "name": "Fade", "swatch": "#b8b8aa", "ops": [["contrast", 0.82], ["saturate", 0.8], ["brightness", 0.05]] },
+    { "id": "mono", "name": "Mono", "swatch": "#9a9a9a", "ops": [["saturate", 0.0]] },
+    { "id": "noir", "name": "Noir", "swatch": "#333333", "ops": [["saturate", 0.0], ["contrast", 1.4]] },
+    { "id": "sepia", "name": "Sepia", "swatch": "#a47148", "ops": [["sepia", 1.0]] }
+  ],
+  "effects": [
+    { "id": "vignette", "name": "Vignette" },
+    { "id": "grain", "name": "Film grain" },
+    { "id": "chroma", "name": "RGB split" },
+    { "id": "mirror", "name": "Mirror" },
+    { "id": "pixelate", "name": "Pixelate" },
+    { "id": "glow", "name": "Dreamy glow" }
+  ]
+}
