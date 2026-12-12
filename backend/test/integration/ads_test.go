@@ -82,6 +82,9 @@ func TestAdsReviewFlow(t *testing.T) {
 	if adv.KybStatus != "verified" || adv.KybDecidedAt == nil {
 		t.Fatalf("after KYB = %+v", adv)
 	}
+	// Approval reserves the budget from prepaid money (ADR 0019 "Billing and categories").
+	fin := newFinance(t)
+	topUp(t, &fin, adv.Id, 50000)
 	c = adsCall[api.Campaign](t, req{method: "POST", path: review, as: &ops, idem: uuid.NewString(), body: map[string]any{"decision": "approve"}}, 200)
 	if c.Status != "approved" || c.ReviewedAt == nil {
 		t.Fatalf("approved = %+v", c)

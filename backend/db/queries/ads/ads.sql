@@ -1,6 +1,6 @@
 -- name: InsertAdvertiser :one
-INSERT INTO ads.advertisers (id, name, category, country, account_id, created_by)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(category), sqlc.arg(country), sqlc.arg(account_id), sqlc.arg(created_by))
+INSERT INTO ads.advertisers (id, name, category, country, account_id, licence_number, created_by)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(category), sqlc.arg(country), sqlc.arg(account_id), sqlc.arg(licence_number), sqlc.arg(created_by))
 ON CONFLICT (account_id) DO NOTHING
 RETURNING *;
 

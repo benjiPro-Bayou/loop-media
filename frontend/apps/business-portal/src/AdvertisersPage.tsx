@@ -1,9 +1,10 @@
-import { idempotencyKey, unwrap } from "@loop/api-client";
+import { idempotencyKey, unwrap, type Schemas } from "@loop/api-client";
 import { age, navigate, OpsNotice, useLocation } from "@loop/ui/ops";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useApi } from "./api";
 import { message, useAdsData } from "./data";
-import { CATEGORY_LABEL, KYB_LABEL, KYB_TONE, RESTRICTED, type Advertiser, type Category } from "./format";
+import { BANNED, CATEGORY_LABEL, KYB_LABEL, KYB_TONE, LICENCE, RESTRICTED, type Advertiser, type Category } from "./format";
+import { formatMoney } from "./money";
 import { AdsShell } from "./Shell";
 
 // Advertisers and business verification (KYB). An advertiser is a business
@@ -128,6 +129,7 @@ export function AdvertisersPage() {
 function AdvertiserRow({ a, onChanged }: { a: Advertiser; onChanged: (a: Advertiser, text: string) => void }) {
   const api = useApi();
   const [deciding, setDeciding] = useState<"verified" | "rejected" | null>(null);
+  const [money, setMoney] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -159,6 +161,7 @@ function AdvertiserRow({ a, onChanged }: { a: Advertiser; onChanged: (a: Adverti
       <tr data-account={a.account_id}>
         <td>
           <strong>{a.name}</strong>
+          {a.licence_number ? <div className="op-mono op-mu bp-id">licence {a.licence_number}</div> : null}
         </td>
         <td>
           {CATEGORY_LABEL[a.category]}
@@ -179,6 +182,9 @@ function AdvertiserRow({ a, onChanged }: { a: Advertiser; onChanged: (a: Adverti
           </span>
         </td>
         <td className="bp-row-actions">
+          <button type="button" className="op-btn" onClick={() => setMoney((v) => !v)} aria-expanded={money} aria-label={`Money for ${a.name}`}>
+            Money
+          </button>
           {a.kyb_status !== "verified" ? (
             <button type="button" className="op-btn" onClick={() => setDeciding("verified")} aria-label={`Verify ${a.name}`}>
               Verify
@@ -191,6 +197,13 @@ function AdvertiserRow({ a, onChanged }: { a: Advertiser; onChanged: (a: Adverti
           ) : null}
         </td>
       </tr>
+      {money ? (
+        <tr className="bp-subrow">
+          <td colSpan={7}>
+            <AdvertiserMoney a={a} />
+          </td>
+        </tr>
+      ) : null}
       {deciding ? (
         <tr className="bp-subrow">
           <td colSpan={7}>
@@ -220,6 +233,7 @@ function NewAdvertiser({ onCreated }: { onCreated: (a: Advertiser) => void }) {
   const [category, setCategory] = useState<Category>("retail");
   const [country, setCountry] = useState("");
   const [account, setAccount] = useState("");
+  const [licence, setLicence] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -231,7 +245,13 @@ function NewAdvertiser({ onCreated }: { onCreated: (a: Advertiser) => void }) {
       const out = unwrap(
         await api.POST("/ads/advertisers", {
           params: { header: { "Idempotency-Key": idempotencyKey() } },
-          body: { name: name.trim(), category, country: country.trim().toUpperCase(), account_id: account.trim() },
+          body: {
+            name: name.trim(),
+            category,
+            country: country.trim().toUpperCase(),
+            account_id: account.trim(),
+            licence_number: LICENCE.includes(category) ? licence.trim() : undefined,
+          },
         }),
       );
       onCreated(out);
@@ -254,13 +274,21 @@ function NewAdvertiser({ onCreated }: { onCreated: (a: Advertiser) => void }) {
         <label className="op-field">
           Category
           <select className="op-input" value={category} onChange={(e) => setCategory(e.target.value as Category)}>
-            {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => (
+            {(Object.keys(CATEGORY_LABEL) as Category[])
+              .filter((c) => !BANNED.includes(c))
+              .map((c) => (
               <option key={c} value={c}>
                 {CATEGORY_LABEL[c]}
               </option>
             ))}
           </select>
         </label>
+        {LICENCE.includes(category) ? (
+          <label className="op-field">
+            Licence number <small>from the financial regulator, checked at KYB</small>
+            <input className="op-input op-mono" required maxLength={60} value={licence} onChange={(e) => setLicence(e.target.value)} />
+          </label>
+        ) : null}
         <label className="op-field">
           Country <small>two-letter code, e.g. US</small>
           <input className="op-input" required pattern="[A-Za-z]{2}" maxLength={2} value={country} onChange={(e) => setCountry(e.target.value)} />
@@ -283,5 +311,50 @@ function NewAdvertiser({ onCreated }: { onCreated: (a: Advertiser) => void }) {
         </button>
       </div>
     </form>
+  );
+}
+
+type Billing = Schemas["AdvertiserBilling"];
+
+// Read-only view of the advertiser's money (ADR 0019 "Billing and
+// categories"); finance records top-ups and credit lines in its portal.
+function AdvertiserMoney({ a }: { a: Advertiser }) {
+  const api = useApi();
+  const [billing, setBilling] = useState<Billing | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api
+      .GET("/ads/advertisers/{advertiser_id}/billing", { params: { path: { advertiser_id: a.id } } })
+      .then((r) => setBilling(unwrap(r)))
+      .catch((err: unknown) => setError(message(err)));
+  }, [api, a.id]);
+  if (error) return <p className="op-err">{error}</p>;
+  if (!billing) return <p className="op-mu">Loading…</p>;
+  if (!billing.currencies.length)
+    return <p className="op-mu">No money recorded yet. Campaigns are approved only once finance has recorded a bank transfer or a credit line.</p>;
+  return (
+    <section className="bp-money" aria-label={`Billing for ${a.name}`}>
+      {billing.currencies.map((c) => (
+        <div key={c.currency} className="op-row">
+          <span className="op-mono">{c.currency}</span>
+          <span>
+            Prepaid <b>{formatMoney(c.funds, c.currency)}</b>
+          </span>
+          <span>
+            Credit line <b>{formatMoney(c.credit_limit, c.currency)}</b>
+            {c.pending_credit_limit ? ` (${formatMoney(c.pending_credit_limit.limit.minor_units, c.currency)} awaiting approval)` : ""}
+          </span>
+          <span>
+            Reserved <b>{formatMoney(c.reserved, c.currency)}</b>
+          </span>
+          <span>
+            Spent <b>{formatMoney(c.spent, c.currency)}</b>
+          </span>
+          <span>
+            Available <b>{formatMoney(c.available, c.currency)}</b>
+          </span>
+        </div>
+      ))}
+    </section>
   );
 }
