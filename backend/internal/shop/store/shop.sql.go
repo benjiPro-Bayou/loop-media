@@ -12,6 +12,92 @@ import (
 	"github.com/google/uuid"
 )
 
+const addSold = `-- name: AddSold :exec
+UPDATE shop.products SET sold = sold + $1 WHERE id = $2
+`
+
+type AddSoldParams struct {
+	Quantity int64
+	ID       uuid.UUID
+}
+
+func (q *Queries) AddSold(ctx context.Context, arg AddSoldParams) error {
+	_, err := q.db.Exec(ctx, addSold, arg.Quantity, arg.ID)
+	return err
+}
+
+const cartForSellerForUpdate = `-- name: CartForSellerForUpdate :many
+SELECT c.quantity, p.id, p.seller_id, p.title, p.description, p.category, p.sku, p.currency, p.price_minor, p.stock, p.images, p.status, p.reject_reason, p.sold, p.created_at, p.updated_at, p.published_at FROM shop.cart_items c
+JOIN shop.products p ON p.id = c.product_id
+WHERE c.user_id = $1 AND p.seller_id = $2
+ORDER BY p.id
+FOR UPDATE OF p
+`
+
+type CartForSellerForUpdateParams struct {
+	UserID   uuid.UUID
+	SellerID uuid.UUID
+}
+
+type CartForSellerForUpdateRow struct {
+	Quantity    int32
+	ShopProduct ShopProduct
+}
+
+// The buyer's cart lines for one seller, products locked for the stock check.
+func (q *Queries) CartForSellerForUpdate(ctx context.Context, arg CartForSellerForUpdateParams) ([]CartForSellerForUpdateRow, error) {
+	rows, err := q.db.Query(ctx, cartForSellerForUpdate, arg.UserID, arg.SellerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CartForSellerForUpdateRow
+	for rows.Next() {
+		var i CartForSellerForUpdateRow
+		if err := rows.Scan(
+			&i.Quantity,
+			&i.ShopProduct.ID,
+			&i.ShopProduct.SellerID,
+			&i.ShopProduct.Title,
+			&i.ShopProduct.Description,
+			&i.ShopProduct.Category,
+			&i.ShopProduct.Sku,
+			&i.ShopProduct.Currency,
+			&i.ShopProduct.PriceMinor,
+			&i.ShopProduct.Stock,
+			&i.ShopProduct.Images,
+			&i.ShopProduct.Status,
+			&i.ShopProduct.RejectReason,
+			&i.ShopProduct.Sold,
+			&i.ShopProduct.CreatedAt,
+			&i.ShopProduct.UpdatedAt,
+			&i.ShopProduct.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clearCartForOrder = `-- name: ClearCartForOrder :exec
+DELETE FROM shop.cart_items c USING shop.order_items i
+WHERE i.order_id = $1 AND c.user_id = $2 AND c.product_id = i.product_id
+`
+
+type ClearCartForOrderParams struct {
+	OrderID uuid.UUID
+	UserID  uuid.UUID
+}
+
+func (q *Queries) ClearCartForOrder(ctx context.Context, arg ClearCartForOrderParams) error {
+	_, err := q.db.Exec(ctx, clearCartForOrder, arg.OrderID, arg.UserID)
+	return err
+}
+
 const decideSeller = `-- name: DecideSeller :one
 UPDATE shop.sellers
 SET status = $1, note = $2, decided_at = now(), decided_by = $3, updated_at = now()
@@ -45,6 +131,101 @@ func (q *Queries) DecideSeller(ctx context.Context, arg DecideSellerParams) (Sho
 		&i.UpdatedAt,
 		&i.DecidedAt,
 		&i.DecidedBy,
+	)
+	return i, err
+}
+
+const getOrder = `-- name: GetOrder :one
+SELECT id, buyer_id, seller_id, status, currency, total_minor, address, provider, provider_ref, checkout_url, carrier, tracking_number, cancel_reason, created_at, paid_at, shipped_at, delivered_at, closed_at FROM shop.orders WHERE id = $1
+`
+
+func (q *Queries) GetOrder(ctx context.Context, id uuid.UUID) (ShopOrder, error) {
+	row := q.db.QueryRow(ctx, getOrder, id)
+	var i ShopOrder
+	err := row.Scan(
+		&i.ID,
+		&i.BuyerID,
+		&i.SellerID,
+		&i.Status,
+		&i.Currency,
+		&i.TotalMinor,
+		&i.Address,
+		&i.Provider,
+		&i.ProviderRef,
+		&i.CheckoutUrl,
+		&i.Carrier,
+		&i.TrackingNumber,
+		&i.CancelReason,
+		&i.CreatedAt,
+		&i.PaidAt,
+		&i.ShippedAt,
+		&i.DeliveredAt,
+		&i.ClosedAt,
+	)
+	return i, err
+}
+
+const getOrderByRefForUpdate = `-- name: GetOrderByRefForUpdate :one
+SELECT id, buyer_id, seller_id, status, currency, total_minor, address, provider, provider_ref, checkout_url, carrier, tracking_number, cancel_reason, created_at, paid_at, shipped_at, delivered_at, closed_at FROM shop.orders WHERE provider = $1 AND provider_ref = $2 FOR UPDATE
+`
+
+type GetOrderByRefForUpdateParams struct {
+	Provider    string
+	ProviderRef *string
+}
+
+func (q *Queries) GetOrderByRefForUpdate(ctx context.Context, arg GetOrderByRefForUpdateParams) (ShopOrder, error) {
+	row := q.db.QueryRow(ctx, getOrderByRefForUpdate, arg.Provider, arg.ProviderRef)
+	var i ShopOrder
+	err := row.Scan(
+		&i.ID,
+		&i.BuyerID,
+		&i.SellerID,
+		&i.Status,
+		&i.Currency,
+		&i.TotalMinor,
+		&i.Address,
+		&i.Provider,
+		&i.ProviderRef,
+		&i.CheckoutUrl,
+		&i.Carrier,
+		&i.TrackingNumber,
+		&i.CancelReason,
+		&i.CreatedAt,
+		&i.PaidAt,
+		&i.ShippedAt,
+		&i.DeliveredAt,
+		&i.ClosedAt,
+	)
+	return i, err
+}
+
+const getOrderForUpdate = `-- name: GetOrderForUpdate :one
+SELECT id, buyer_id, seller_id, status, currency, total_minor, address, provider, provider_ref, checkout_url, carrier, tracking_number, cancel_reason, created_at, paid_at, shipped_at, delivered_at, closed_at FROM shop.orders WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetOrderForUpdate(ctx context.Context, id uuid.UUID) (ShopOrder, error) {
+	row := q.db.QueryRow(ctx, getOrderForUpdate, id)
+	var i ShopOrder
+	err := row.Scan(
+		&i.ID,
+		&i.BuyerID,
+		&i.SellerID,
+		&i.Status,
+		&i.Currency,
+		&i.TotalMinor,
+		&i.Address,
+		&i.Provider,
+		&i.ProviderRef,
+		&i.CheckoutUrl,
+		&i.Carrier,
+		&i.TrackingNumber,
+		&i.CancelReason,
+		&i.CreatedAt,
+		&i.PaidAt,
+		&i.ShippedAt,
+		&i.DeliveredAt,
+		&i.ClosedAt,
 	)
 	return i, err
 }
@@ -105,6 +286,27 @@ func (q *Queries) GetProductForUpdate(ctx context.Context, id uuid.UUID) (ShopPr
 	return i, err
 }
 
+const getReturn = `-- name: GetReturn :one
+SELECT order_id, status, reason, details, seller_note, carrier, tracking_number, created_at, updated_at FROM shop.returns WHERE order_id = $1
+`
+
+func (q *Queries) GetReturn(ctx context.Context, orderID uuid.UUID) (ShopReturn, error) {
+	row := q.db.QueryRow(ctx, getReturn, orderID)
+	var i ShopReturn
+	err := row.Scan(
+		&i.OrderID,
+		&i.Status,
+		&i.Reason,
+		&i.Details,
+		&i.SellerNote,
+		&i.Carrier,
+		&i.TrackingNumber,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getSeller = `-- name: GetSeller :one
 SELECT user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by FROM shop.sellers WHERE user_id = $1
 `
@@ -136,6 +338,99 @@ WHERE seller_id = $1 AND status IN ('live', 'in_review')
 func (q *Queries) HideSellerProducts(ctx context.Context, sellerID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, hideSellerProducts, sellerID)
 	return err
+}
+
+const insertOrder = `-- name: InsertOrder :one
+INSERT INTO shop.orders (id, buyer_id, seller_id, currency, total_minor, address, provider)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, buyer_id, seller_id, status, currency, total_minor, address, provider, provider_ref, checkout_url, carrier, tracking_number, cancel_reason, created_at, paid_at, shipped_at, delivered_at, closed_at
+`
+
+type InsertOrderParams struct {
+	ID         uuid.UUID
+	BuyerID    uuid.UUID
+	SellerID   uuid.UUID
+	Currency   string
+	TotalMinor int64
+	Address    []byte
+	Provider   string
+}
+
+func (q *Queries) InsertOrder(ctx context.Context, arg InsertOrderParams) (ShopOrder, error) {
+	row := q.db.QueryRow(ctx, insertOrder,
+		arg.ID,
+		arg.BuyerID,
+		arg.SellerID,
+		arg.Currency,
+		arg.TotalMinor,
+		arg.Address,
+		arg.Provider,
+	)
+	var i ShopOrder
+	err := row.Scan(
+		&i.ID,
+		&i.BuyerID,
+		&i.SellerID,
+		&i.Status,
+		&i.Currency,
+		&i.TotalMinor,
+		&i.Address,
+		&i.Provider,
+		&i.ProviderRef,
+		&i.CheckoutUrl,
+		&i.Carrier,
+		&i.TrackingNumber,
+		&i.CancelReason,
+		&i.CreatedAt,
+		&i.PaidAt,
+		&i.ShippedAt,
+		&i.DeliveredAt,
+		&i.ClosedAt,
+	)
+	return i, err
+}
+
+const insertOrderItem = `-- name: InsertOrderItem :exec
+INSERT INTO shop.order_items (order_id, product_id, title, image, price_minor, quantity)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertOrderItemParams struct {
+	OrderID    uuid.UUID
+	ProductID  uuid.UUID
+	Title      string
+	Image      uuid.NullUUID
+	PriceMinor int64
+	Quantity   int32
+}
+
+func (q *Queries) InsertOrderItem(ctx context.Context, arg InsertOrderItemParams) error {
+	_, err := q.db.Exec(ctx, insertOrderItem,
+		arg.OrderID,
+		arg.ProductID,
+		arg.Title,
+		arg.Image,
+		arg.PriceMinor,
+		arg.Quantity,
+	)
+	return err
+}
+
+const insertPaymentEvent = `-- name: InsertPaymentEvent :execrows
+INSERT INTO shop.payment_events (provider, event_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type InsertPaymentEventParams struct {
+	Provider string
+	EventID  string
+}
+
+func (q *Queries) InsertPaymentEvent(ctx context.Context, arg InsertPaymentEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertPaymentEvent, arg.Provider, arg.EventID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertProduct = `-- name: InsertProduct :one
@@ -189,6 +484,145 @@ func (q *Queries) InsertProduct(ctx context.Context, arg InsertProductParams) (S
 		&i.PublishedAt,
 	)
 	return i, err
+}
+
+const insertReturn = `-- name: InsertReturn :one
+INSERT INTO shop.returns (order_id, reason, details) VALUES ($1, $2, $3) RETURNING order_id, status, reason, details, seller_note, carrier, tracking_number, created_at, updated_at
+`
+
+type InsertReturnParams struct {
+	OrderID uuid.UUID
+	Reason  string
+	Details string
+}
+
+func (q *Queries) InsertReturn(ctx context.Context, arg InsertReturnParams) (ShopReturn, error) {
+	row := q.db.QueryRow(ctx, insertReturn, arg.OrderID, arg.Reason, arg.Details)
+	var i ShopReturn
+	err := row.Scan(
+		&i.OrderID,
+		&i.Status,
+		&i.Reason,
+		&i.Details,
+		&i.SellerNote,
+		&i.Carrier,
+		&i.TrackingNumber,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listBuyerOrders = `-- name: ListBuyerOrders :many
+SELECT id, buyer_id, seller_id, status, currency, total_minor, address, provider, provider_ref, checkout_url, carrier, tracking_number, cancel_reason, created_at, paid_at, shipped_at, delivered_at, closed_at FROM shop.orders
+WHERE buyer_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $4
+`
+
+type ListBuyerOrdersParams struct {
+	BuyerID  uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+func (q *Queries) ListBuyerOrders(ctx context.Context, arg ListBuyerOrdersParams) ([]ShopOrder, error) {
+	rows, err := q.db.Query(ctx, listBuyerOrders,
+		arg.BuyerID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ShopOrder
+	for rows.Next() {
+		var i ShopOrder
+		if err := rows.Scan(
+			&i.ID,
+			&i.BuyerID,
+			&i.SellerID,
+			&i.Status,
+			&i.Currency,
+			&i.TotalMinor,
+			&i.Address,
+			&i.Provider,
+			&i.ProviderRef,
+			&i.CheckoutUrl,
+			&i.Carrier,
+			&i.TrackingNumber,
+			&i.CancelReason,
+			&i.CreatedAt,
+			&i.PaidAt,
+			&i.ShippedAt,
+			&i.DeliveredAt,
+			&i.ClosedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCart = `-- name: ListCart :many
+SELECT c.quantity, c.added_at, p.id, p.seller_id, p.title, p.description, p.category, p.sku, p.currency, p.price_minor, p.stock, p.images, p.status, p.reject_reason, p.sold, p.created_at, p.updated_at, p.published_at FROM shop.cart_items c
+JOIN shop.products p ON p.id = c.product_id
+WHERE c.user_id = $1
+ORDER BY c.added_at DESC, c.product_id
+`
+
+type ListCartRow struct {
+	Quantity    int32
+	AddedAt     time.Time
+	ShopProduct ShopProduct
+}
+
+func (q *Queries) ListCart(ctx context.Context, userID uuid.UUID) ([]ListCartRow, error) {
+	rows, err := q.db.Query(ctx, listCart, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCartRow
+	for rows.Next() {
+		var i ListCartRow
+		if err := rows.Scan(
+			&i.Quantity,
+			&i.AddedAt,
+			&i.ShopProduct.ID,
+			&i.ShopProduct.SellerID,
+			&i.ShopProduct.Title,
+			&i.ShopProduct.Description,
+			&i.ShopProduct.Category,
+			&i.ShopProduct.Sku,
+			&i.ShopProduct.Currency,
+			&i.ShopProduct.PriceMinor,
+			&i.ShopProduct.Stock,
+			&i.ShopProduct.Images,
+			&i.ShopProduct.Status,
+			&i.ShopProduct.RejectReason,
+			&i.ShopProduct.Sold,
+			&i.ShopProduct.CreatedAt,
+			&i.ShopProduct.UpdatedAt,
+			&i.ShopProduct.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listLiveProducts = `-- name: ListLiveProducts :many
@@ -258,6 +692,37 @@ func (q *Queries) ListLiveProducts(ctx context.Context, arg ListLiveProductsPara
 	return items, nil
 }
 
+const listOrderItems = `-- name: ListOrderItems :many
+SELECT order_id, product_id, title, image, price_minor, quantity FROM shop.order_items WHERE order_id = $1 ORDER BY title, product_id
+`
+
+func (q *Queries) ListOrderItems(ctx context.Context, orderID uuid.UUID) ([]ShopOrderItem, error) {
+	rows, err := q.db.Query(ctx, listOrderItems, orderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ShopOrderItem
+	for rows.Next() {
+		var i ShopOrderItem
+		if err := rows.Scan(
+			&i.OrderID,
+			&i.ProductID,
+			&i.Title,
+			&i.Image,
+			&i.PriceMinor,
+			&i.Quantity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReviewProducts = `-- name: ListReviewProducts :many
 SELECT id, seller_id, title, description, category, sku, currency, price_minor, stock, images, status, reject_reason, sold, created_at, updated_at, published_at FROM shop.products
 WHERE status = 'in_review'
@@ -299,6 +764,69 @@ func (q *Queries) ListReviewProducts(ctx context.Context, arg ListReviewProducts
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSellerOrders = `-- name: ListSellerOrders :many
+SELECT id, buyer_id, seller_id, status, currency, total_minor, address, provider, provider_ref, checkout_url, carrier, tracking_number, cancel_reason, created_at, paid_at, shipped_at, delivered_at, closed_at FROM shop.orders
+WHERE seller_id = $1 AND status <> 'pending_payment'
+  AND ($2::text IS NULL OR status = $2::text)
+  AND ($3::timestamptz IS NULL
+       OR (created_at, id) < ($3::timestamptz, $4::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $5
+`
+
+type ListSellerOrdersParams struct {
+	SellerID uuid.UUID
+	Status   *string
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+func (q *Queries) ListSellerOrders(ctx context.Context, arg ListSellerOrdersParams) ([]ShopOrder, error) {
+	rows, err := q.db.Query(ctx, listSellerOrders,
+		arg.SellerID,
+		arg.Status,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ShopOrder
+	for rows.Next() {
+		var i ShopOrder
+		if err := rows.Scan(
+			&i.ID,
+			&i.BuyerID,
+			&i.SellerID,
+			&i.Status,
+			&i.Currency,
+			&i.TotalMinor,
+			&i.Address,
+			&i.Provider,
+			&i.ProviderRef,
+			&i.CheckoutUrl,
+			&i.Carrier,
+			&i.TrackingNumber,
+			&i.CancelReason,
+			&i.CreatedAt,
+			&i.PaidAt,
+			&i.ShippedAt,
+			&i.DeliveredAt,
+			&i.ClosedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -423,6 +951,20 @@ func (q *Queries) ListSellers(ctx context.Context, arg ListSellersParams) ([]Sho
 	return items, nil
 }
 
+const removeCartItem = `-- name: RemoveCartItem :exec
+DELETE FROM shop.cart_items WHERE user_id = $1 AND product_id = $2
+`
+
+type RemoveCartItemParams struct {
+	UserID    uuid.UUID
+	ProductID uuid.UUID
+}
+
+func (q *Queries) RemoveCartItem(ctx context.Context, arg RemoveCartItemParams) error {
+	_, err := q.db.Exec(ctx, removeCartItem, arg.UserID, arg.ProductID)
+	return err
+}
+
 const renameSeller = `-- name: RenameSeller :one
 UPDATE shop.sellers SET name = $1, updated_at = now()
 WHERE user_id = $2 AND status = 'approved'
@@ -452,6 +994,20 @@ func (q *Queries) RenameSeller(ctx context.Context, arg RenameSellerParams) (Sho
 	return i, err
 }
 
+const returnStock = `-- name: ReturnStock :exec
+UPDATE shop.products SET stock = LEAST(stock + $1, 1000000), updated_at = now() WHERE id = $2
+`
+
+type ReturnStockParams struct {
+	Quantity int32
+	ID       uuid.UUID
+}
+
+func (q *Queries) ReturnStock(ctx context.Context, arg ReturnStockParams) error {
+	_, err := q.db.Exec(ctx, returnStock, arg.Quantity, arg.ID)
+	return err
+}
+
 const sellerProductCounts = `-- name: SellerProductCounts :one
 SELECT count(*) FILTER (WHERE status = 'live')::bigint AS live,
        count(*) FILTER (WHERE status = 'draft')::bigint AS drafts,
@@ -475,6 +1031,181 @@ func (q *Queries) SellerProductCounts(ctx context.Context, sellerID uuid.UUID) (
 		&i.Drafts,
 		&i.InReview,
 		&i.NeedsAttention,
+	)
+	return i, err
+}
+
+const setCartItem = `-- name: SetCartItem :exec
+INSERT INTO shop.cart_items (user_id, product_id, quantity) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, product_id) DO UPDATE SET quantity = EXCLUDED.quantity
+`
+
+type SetCartItemParams struct {
+	UserID    uuid.UUID
+	ProductID uuid.UUID
+	Quantity  int32
+}
+
+func (q *Queries) SetCartItem(ctx context.Context, arg SetCartItemParams) error {
+	_, err := q.db.Exec(ctx, setCartItem, arg.UserID, arg.ProductID, arg.Quantity)
+	return err
+}
+
+const setOrderCheckout = `-- name: SetOrderCheckout :one
+UPDATE shop.orders SET provider_ref = $1, checkout_url = $2
+WHERE id = $3 RETURNING id, buyer_id, seller_id, status, currency, total_minor, address, provider, provider_ref, checkout_url, carrier, tracking_number, cancel_reason, created_at, paid_at, shipped_at, delivered_at, closed_at
+`
+
+type SetOrderCheckoutParams struct {
+	ProviderRef *string
+	CheckoutUrl *string
+	ID          uuid.UUID
+}
+
+func (q *Queries) SetOrderCheckout(ctx context.Context, arg SetOrderCheckoutParams) (ShopOrder, error) {
+	row := q.db.QueryRow(ctx, setOrderCheckout, arg.ProviderRef, arg.CheckoutUrl, arg.ID)
+	var i ShopOrder
+	err := row.Scan(
+		&i.ID,
+		&i.BuyerID,
+		&i.SellerID,
+		&i.Status,
+		&i.Currency,
+		&i.TotalMinor,
+		&i.Address,
+		&i.Provider,
+		&i.ProviderRef,
+		&i.CheckoutUrl,
+		&i.Carrier,
+		&i.TrackingNumber,
+		&i.CancelReason,
+		&i.CreatedAt,
+		&i.PaidAt,
+		&i.ShippedAt,
+		&i.DeliveredAt,
+		&i.ClosedAt,
+	)
+	return i, err
+}
+
+const shippedOrdersBefore = `-- name: ShippedOrdersBefore :many
+SELECT id FROM shop.orders WHERE status = 'shipped' AND shipped_at < $1 ORDER BY shipped_at LIMIT 500
+`
+
+// Shipped orders the buyer never confirmed: delivered automatically.
+func (q *Queries) ShippedOrdersBefore(ctx context.Context, before *time.Time) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, shippedOrdersBefore, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const staleOrders = `-- name: StaleOrders :many
+SELECT id FROM shop.orders WHERE status = 'pending_payment' AND created_at < $1 ORDER BY created_at LIMIT 500
+`
+
+// Unpaid orders past their checkout window.
+func (q *Queries) StaleOrders(ctx context.Context, before time.Time) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, staleOrders, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const takeStock = `-- name: TakeStock :execrows
+UPDATE shop.products SET stock = stock - $1, updated_at = now()
+WHERE id = $2 AND stock >= $1
+`
+
+type TakeStockParams struct {
+	Quantity int32
+	ID       uuid.UUID
+}
+
+func (q *Queries) TakeStock(ctx context.Context, arg TakeStockParams) (int64, error) {
+	result, err := q.db.Exec(ctx, takeStock, arg.Quantity, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateOrderStatus = `-- name: UpdateOrderStatus :one
+UPDATE shop.orders
+SET status = $1,
+    carrier = COALESCE($2, carrier),
+    tracking_number = COALESCE($3, tracking_number),
+    cancel_reason = COALESCE($4, cancel_reason),
+    paid_at = CASE WHEN $1 = 'paid' THEN now() ELSE paid_at END,
+    shipped_at = CASE WHEN $1 = 'shipped' THEN now() ELSE shipped_at END,
+    delivered_at = CASE WHEN $1 = 'delivered' THEN now() ELSE delivered_at END,
+    closed_at = CASE WHEN $1 IN ('completed', 'cancelled', 'refunded') THEN now() ELSE closed_at END
+WHERE id = $5
+RETURNING id, buyer_id, seller_id, status, currency, total_minor, address, provider, provider_ref, checkout_url, carrier, tracking_number, cancel_reason, created_at, paid_at, shipped_at, delivered_at, closed_at
+`
+
+type UpdateOrderStatusParams struct {
+	Status         string
+	Carrier        *string
+	TrackingNumber *string
+	CancelReason   *string
+	ID             uuid.UUID
+}
+
+func (q *Queries) UpdateOrderStatus(ctx context.Context, arg UpdateOrderStatusParams) (ShopOrder, error) {
+	row := q.db.QueryRow(ctx, updateOrderStatus,
+		arg.Status,
+		arg.Carrier,
+		arg.TrackingNumber,
+		arg.CancelReason,
+		arg.ID,
+	)
+	var i ShopOrder
+	err := row.Scan(
+		&i.ID,
+		&i.BuyerID,
+		&i.SellerID,
+		&i.Status,
+		&i.Currency,
+		&i.TotalMinor,
+		&i.Address,
+		&i.Provider,
+		&i.ProviderRef,
+		&i.CheckoutUrl,
+		&i.Carrier,
+		&i.TrackingNumber,
+		&i.CancelReason,
+		&i.CreatedAt,
+		&i.PaidAt,
+		&i.ShippedAt,
+		&i.DeliveredAt,
+		&i.ClosedAt,
 	)
 	return i, err
 }
@@ -533,6 +1264,45 @@ func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (S
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PublishedAt,
+	)
+	return i, err
+}
+
+const updateReturn = `-- name: UpdateReturn :one
+UPDATE shop.returns
+SET status = $1, seller_note = COALESCE($2, seller_note),
+    carrier = COALESCE($3, carrier), tracking_number = COALESCE($4, tracking_number), updated_at = now()
+WHERE order_id = $5
+RETURNING order_id, status, reason, details, seller_note, carrier, tracking_number, created_at, updated_at
+`
+
+type UpdateReturnParams struct {
+	Status         string
+	SellerNote     *string
+	Carrier        *string
+	TrackingNumber *string
+	OrderID        uuid.UUID
+}
+
+func (q *Queries) UpdateReturn(ctx context.Context, arg UpdateReturnParams) (ShopReturn, error) {
+	row := q.db.QueryRow(ctx, updateReturn,
+		arg.Status,
+		arg.SellerNote,
+		arg.Carrier,
+		arg.TrackingNumber,
+		arg.OrderID,
+	)
+	var i ShopReturn
+	err := row.Scan(
+		&i.OrderID,
+		&i.Status,
+		&i.Reason,
+		&i.Details,
+		&i.SellerNote,
+		&i.Carrier,
+		&i.TrackingNumber,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

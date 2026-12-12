@@ -10,6 +10,49 @@ import (
 	"github.com/google/uuid"
 )
 
+type ShopCartItem struct {
+	UserID    uuid.UUID
+	ProductID uuid.UUID
+	Quantity  int32
+	AddedAt   time.Time
+}
+
+type ShopOrder struct {
+	ID             uuid.UUID
+	BuyerID        uuid.UUID
+	SellerID       uuid.UUID
+	Status         string
+	Currency       string
+	TotalMinor     int64
+	Address        []byte
+	Provider       string
+	ProviderRef    *string
+	CheckoutUrl    *string
+	Carrier        *string
+	TrackingNumber *string
+	CancelReason   *string
+	CreatedAt      time.Time
+	PaidAt         *time.Time
+	ShippedAt      *time.Time
+	DeliveredAt    *time.Time
+	ClosedAt       *time.Time
+}
+
+type ShopOrderItem struct {
+	OrderID    uuid.UUID
+	ProductID  uuid.UUID
+	Title      string
+	Image      uuid.NullUUID
+	PriceMinor int64
+	Quantity   int32
+}
+
+type ShopPaymentEvent struct {
+	Provider   string
+	EventID    string
+	ReceivedAt time.Time
+}
+
 type ShopProduct struct {
 	ID           uuid.UUID
 	SellerID     uuid.UUID
@@ -27,6 +70,18 @@ type ShopProduct struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	PublishedAt  *time.Time
+}
+
+type ShopReturn struct {
+	OrderID        uuid.UUID
+	Status         string
+	Reason         string
+	Details        string
+	SellerNote     *string
+	Carrier        *string
+	TrackingNumber *string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type ShopSeller struct {

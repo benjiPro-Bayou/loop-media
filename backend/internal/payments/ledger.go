@@ -53,6 +53,14 @@ const (
 	// AccountEarningsHold is a creator's gift earnings during the hold
 	// (owner: the creator); they then move to payee_liability.
 	AccountEarningsHold = "earnings_hold"
+
+	// Shop (ADR 0038, ADR 0039).
+
+	// AccountShopEscrow is money buyers paid for a seller's orders that are
+	// not yet complete (owner: the seller).
+	AccountShopEscrow = "shop_escrow"
+	// AccountShopCommission is Loop's commission on completed orders.
+	AccountShopCommission = "shop_commission"
 )
 
 // CoinCurrency is the ledger code for Loop coins. X codes are left free

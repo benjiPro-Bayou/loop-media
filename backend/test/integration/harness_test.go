@@ -37,7 +37,6 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/analytics"
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
-	"github.com/benjipro-bayou/loop-media/backend/internal/shop"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
@@ -58,6 +57,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
 	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 	"github.com/benjipro-bayou/loop-media/backend/internal/search"
+	"github.com/benjipro-bayou/loop-media/backend/internal/shop"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -229,6 +229,7 @@ func run(m *testing.M) int {
 	// TTL 0: tests see standing changes at once.
 	standingCache := moderation.NewStandingCache(pool, 0)
 	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
+	market := shop.New(pool, stepUp, shopImages, shop.WithPayments(shop.CoinsProvider{P: fakePay}))
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
@@ -244,19 +245,19 @@ func run(m *testing.M) int {
 			DeadLetters:   deadLetters,
 			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),
 			Payments:      payments.New(pool, stepUp),
-			Coins:         coins.New(pool, stepUp, fakePay, coins.WithStreams(streams), coins.WithEarningsHold(giftHold),
+			Coins: coins.New(pool, stepUp, fakePay, coins.WithStreams(streams), coins.WithEarningsHold(giftHold), coins.WithOtherCheckouts(shop.CoinsWebhooks(market)),
 				coins.WithNewAccountLimit(coins.DefaultNewAccountAge, coins.DefaultNewAccountCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
 					return users.CreatedAt(ctx, pool, id)
 				})),
-			Shop:          shop.New(pool, stepUp, shopImages),
-			Integrations:  integrations.New(pool),
-			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
-			Helpdesk:      helpdesk.New(pool, stepUp),
-			Ads:           ads.New(pool, videos, people, stepUp, ads.WithAlcoholBlockedCountries([]string{"SA"})),
-			Live:          streams,
-			Analytics:     stats,
-			Roles:         identity.New(pool, directory, stepUp),
-			Search:        finder,
+			Shop:         market,
+			Integrations: integrations.New(pool),
+			Audit:        audit.Trail{Pool: pool, StepUp: stepUp},
+			Helpdesk:     helpdesk.New(pool, stepUp),
+			Ads:          ads.New(pool, videos, people, stepUp, ads.WithAlcoholBlockedCountries([]string{"SA"})),
+			Live:         streams,
+			Analytics:    stats,
+			Roles:        identity.New(pool, directory, stepUp),
+			Search:       finder,
 		},
 		Verifier:    verifier,
 		Standing:    standingCache.Lookup,

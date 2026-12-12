@@ -164,8 +164,20 @@ type service struct {
 	streams  Streams
 	hold     time.Duration
 	limit    *purchaseLimit
+	other    OtherCheckouts
 	now      func() time.Time
 }
+
+// OtherCheckouts handles a provider webhook that is not about a coin
+// purchase: the Shop's order checkouts share the provider (ADR 0038).
+type OtherCheckouts func(ctx context.Context, provider string, e ProviderEvent) error
+
+// WithOtherCheckouts routes webhooks for unknown checkouts to h.
+func WithOtherCheckouts(h OtherCheckouts) Option { return func(sv *service) { sv.other = h } }
+
+// errNotPurchase rolls back the event record of a webhook that is not
+// about a coin purchase, so the other handler sees it first.
+var errNotPurchase = errors.New("coins: not a purchase")
 
 // New returns the coins service. provider takes every new purchase.
 func New(pool *pgxpool.Pool, stepUp authz.StepUpPolicy, provider Provider, opts ...Option) Service {
@@ -429,6 +441,18 @@ func (s *service) Summary(ctx context.Context) (Summary, error) {
 }
 
 func (s *service) HandleProviderEvent(ctx context.Context, provider string, e ProviderEvent) error {
+	err := s.handlePurchaseEvent(ctx, provider, e)
+	if !errors.Is(err, errNotPurchase) {
+		return err
+	}
+	if s.other != nil {
+		return s.other(ctx, provider, e)
+	}
+	slog.WarnContext(ctx, "coins: webhook for an unknown checkout", "provider", provider, "ref", e.Ref)
+	return nil
+}
+
+func (s *service) handlePurchaseEvent(ctx context.Context, provider string, e ProviderEvent) error {
 	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		n, err := q.InsertProviderEvent(ctx, store.InsertProviderEventParams{Provider: provider, EventID: e.ID})
@@ -437,8 +461,7 @@ func (s *service) HandleProviderEvent(ctx context.Context, provider string, e Pr
 		}
 		pur, err := q.GetPurchaseByRefForUpdate(ctx, store.GetPurchaseByRefForUpdateParams{Provider: provider, ProviderRef: &e.Ref})
 		if errors.Is(err, pgx.ErrNoRows) {
-			slog.WarnContext(ctx, "coins: webhook for an unknown checkout", "provider", provider, "ref", e.Ref)
-			return nil
+			return errNotPurchase
 		} else if err != nil {
 			return err
 		}

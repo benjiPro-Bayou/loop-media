@@ -270,10 +270,12 @@ func run() error {
 	if err := startPushNotices(ctx, cfg, pool, js); err != nil {
 		return err
 	}
-	coinSales, payProvider, err := coinsService(pool, cfg, stepUp, streams)
+	payProvider, err := paymentProvider(cfg)
 	if err != nil {
 		return err
 	}
+	market := shop.New(pool, stepUp, storage.Bucket{Store: objects, Name: cfg.MediaBucket}, paymentsFor(payProvider)...)
+	coinSales := coinsService(pool, cfg, stepUp, streams, payProvider, market)
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
@@ -292,7 +294,7 @@ func run() error {
 			Search:        finder,
 			Payments:      payments.New(pool, stepUp),
 			Coins:         coinSales,
-			Shop:          shop.New(pool, stepUp, storage.Bucket{Store: objects, Name: cfg.MediaBucket}),
+			Shop:          market,
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
@@ -395,6 +397,16 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 		} else if n > 0 {
 			slog.Info("gift earnings released", "creators", n)
 		}
+		if n, err := shop.ExpireUnpaid(ctx, pool, time.Now()); err != nil {
+			slog.Error("unpaid orders expiry failed", "err", err)
+		} else if n > 0 {
+			slog.Info("unpaid orders cancelled", "orders", n)
+		}
+		if n, err := shop.AutoDeliver(ctx, pool, time.Now()); err != nil {
+			slog.Error("order auto-delivery failed", "err", err)
+		} else if n > 0 {
+			slog.Info("orders marked delivered", "orders", n)
+		}
 		if n, err := adServer.PurgeImpressions(ctx, time.Now()); err != nil {
 			slog.Error("ad impressions purge failed", "err", err)
 		} else if n > 0 {
@@ -408,23 +420,38 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 	}
 }
 
-// coinsService wires the coins module (ADR 0034). The fake provider runs
-// when its webhook secret is configured; with no provider, coins are not
-// on sale. Real providers are added here.
-func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy, streams live.Service) (coins.Service, coins.Provider, error) {
-	var provider coins.Provider
-	if cfg.PaymentsFakeSecretFile != "" {
-		s, err := secrets.ReadFile(cfg.PaymentsFakeSecretFile)
-		if err != nil {
-			return nil, nil, fmt.Errorf("fake payments secret: %w", err)
-		}
-		provider = coins.FakeProvider{Secret: []byte(s), CheckoutURL: cfg.PaymentsFakeCheckoutURL}
-		slog.Warn("coins: the FAKE payment provider is on; no real money is taken")
+// paymentProvider is the provider for coin packs and Shop orders
+// (ADR 0034, 0038). The fake provider runs when its webhook secret is
+// configured; with no provider, nothing is on sale. Real providers are
+// added here.
+func paymentProvider(cfg config.CoreAPI) (coins.Provider, error) {
+	if cfg.PaymentsFakeSecretFile == "" {
+		return nil, nil
 	}
+	s, err := secrets.ReadFile(cfg.PaymentsFakeSecretFile)
+	if err != nil {
+		return nil, fmt.Errorf("fake payments secret: %w", err)
+	}
+	slog.Warn("payments: the FAKE payment provider is on; no real money is taken")
+	return coins.FakeProvider{Secret: []byte(s), CheckoutURL: cfg.PaymentsFakeCheckoutURL}, nil
+}
+
+// paymentsFor gives the Shop the payment provider, if there is one.
+func paymentsFor(p coins.Provider) []shop.Option {
+	if p == nil {
+		return nil
+	}
+	return []shop.Option{shop.WithPayments(shop.CoinsProvider{P: p})}
+}
+
+// coinsService wires the coins module (ADR 0034). Webhooks that are not
+// about coin packs go to the Shop.
+func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy, streams live.Service, provider coins.Provider, market shop.Service) coins.Service {
 	return coins.New(pool, stepUp, provider, coins.WithStreams(streams), coins.WithEarningsHold(cfg.GiftEarningsHold),
+		coins.WithOtherCheckouts(shop.CoinsWebhooks(market)),
 		coins.WithNewAccountLimit(cfg.CoinsNewAccountAge, cfg.CoinsNewAccountDailyCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
 			return users.CreatedAt(ctx, pool, id)
-		})), provider, nil
+		}))
 }
 
 // liveService wires the live module. LIVE is optional: without an ingest

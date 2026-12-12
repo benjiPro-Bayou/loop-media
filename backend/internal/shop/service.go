@@ -125,6 +125,8 @@ func ImageKey(product, image uuid.UUID) string {
 
 // Service is the shop's API.
 type Service interface {
+	Orders
+
 	// Seller is the caller's seller account (404 if they never applied).
 	Seller(ctx context.Context) (Seller, error)
 	// Apply creates or changes the caller's seller application (18+).
@@ -163,17 +165,29 @@ type Service interface {
 }
 
 type service struct {
-	pool   *pgxpool.Pool
-	q      *store.Queries
-	stepUp authz.StepUpPolicy
-	images ImageStore
-	now    func() time.Time
+	pool     *pgxpool.Pool
+	q        *store.Queries
+	stepUp   authz.StepUpPolicy
+	images   ImageStore
+	payments Payments
+	now      func() time.Time
 }
 
 // New returns the shop service. images may be nil (no photo uploads).
-func New(pool *pgxpool.Pool, stepUp authz.StepUpPolicy, images ImageStore) Service {
-	return &service{pool: pool, q: store.New(pool), stepUp: stepUp, images: images, now: time.Now}
+func New(pool *pgxpool.Pool, stepUp authz.StepUpPolicy, images ImageStore, opts ...Option) Service {
+	s := &service{pool: pool, q: store.New(pool), stepUp: stepUp, images: images, now: time.Now}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
+
+// Option configures the shop service.
+type Option func(*service)
+
+// WithPayments sets the payment provider used for checkout and refunds.
+// Without one, checkout answers 422 payments-unavailable.
+func WithPayments(p Payments) Option { return func(s *service) { s.payments = p } }
 
 var (
 	countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
