@@ -42,6 +42,7 @@ lists the same decisions by D-number; this table links the two.
 | [0035](0035-live-gifts.md) | LIVE gifts and creator earnings | Accepted | |
 | [0036](0036-coin-refunds.md) | Coin refunds, chargebacks and new-account limits | Accepted | OQ-C3 |
 | [0037](0037-shop-catalogue.md) | Shop sellers and catalogue | Accepted | OQ-SH1 |
+| [0038](0038-shop-orders.md) | Shop cart, checkout, orders and returns | Accepted | OQ-SH2, OQ-SH3 |
 
 ## How to add one
 

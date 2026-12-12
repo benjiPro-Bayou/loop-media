@@ -9,7 +9,7 @@ import { CATEGORY_LABEL, money, statusPill, type Product, type ProductStatus, ty
 
 // Seller Center (design "Seller Center products", ADR 0037). Users apply
 // to sell here; once a moderator approves them, they list products, which
-// go on sale after review. Orders, returns and payouts come with checkout.
+// go on sale after review. Orders and returns are in /seller/orders.
 const TABS: { label: string; status?: ProductStatus }[] = [
   { label: "All" },
   { label: "Live", status: "live" },
@@ -153,9 +153,14 @@ function Products({ seller }: { seller: Seller }) {
           <p className="muted small">{seller.name} · Products</p>
           <h1 className="live-h1">Products</h1>
         </div>
-        <Link href="/seller/products/new" className="lp-btn" data-variant="primary">
-          <Icon name="add" size={20} /> Add product
-        </Link>
+        <div className="sc-actions">
+          <Link href="/seller/orders" className="lp-btn">
+            <Icon name="receipt_long" size={20} /> Orders and returns
+          </Link>
+          <Link href="/seller/products/new" className="lp-btn" data-variant="primary">
+            <Icon name="add" size={20} /> Add product
+          </Link>
+        </div>
       </div>
       <div className="an-kpis">
         <Kpi label="Live" value={summary?.live} />

@@ -11,6 +11,7 @@ import { useApi } from "@/lib/api";
 const NAV = [
   { href: "/", icon: "home", label: "For You" },
   { href: "/live", icon: "sensors", label: "LIVE" },
+  { href: "/shop", icon: "shopping_bag", label: "Shop" },
   { href: "/upload", icon: "add_box", label: "Upload" },
   { href: "/studio/analytics", icon: "insights", label: "Analytics" },
   { href: "/seller", icon: "storefront", label: "Seller Center" },

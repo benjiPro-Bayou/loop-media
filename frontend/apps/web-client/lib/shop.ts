@@ -60,3 +60,58 @@ export function statusPill(p: Product): { label: string; tone: "ok" | "warn" | "
   if (p.status === "live") return { label: "Live", tone: "ok" };
   return { label: STATUS_LABEL[p.status], tone: "muted" };
 }
+
+export type Order = Schemas["Order"];
+export type CartLine = Schemas["CartLine"];
+export type Address = Schemas["ShippingAddress"];
+
+export const ORDER_LABEL: Record<Order["status"], string> = {
+  pending_payment: "Waiting for payment",
+  paid: "To ship",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  refunded: "Refunded",
+};
+
+export const RETURN_LABEL: Record<NonNullable<Order["return"]>["status"], string> = {
+  requested: "Return requested",
+  approved: "Return approved",
+  declined: "Return declined",
+  shipped_back: "Return in transit",
+  refunded: "Return refunded",
+};
+
+export const RETURN_REASON_LABEL: Record<Schemas["ReturnReason"], string> = {
+  damaged: "arrived damaged",
+  not_as_described: "not as described",
+  wrong_item: "wrong item",
+  changed_mind: "changed mind",
+  other: "other",
+};
+
+/** The pill for an order: a return in progress wins over the order state. */
+export function orderPill(o: Order): { label: string; tone: "ok" | "warn" | "bad" | "muted" } {
+  if (o.return) {
+    const tone = o.return.status === "requested" || o.return.status === "shipped_back" ? "warn" : o.return.status === "refunded" ? "muted" : "ok";
+    return { label: RETURN_LABEL[o.return.status], tone };
+  }
+  if (o.status === "paid") return { label: ORDER_LABEL.paid, tone: "warn" };
+  if (o.status === "cancelled" || o.status === "refunded") return { label: ORDER_LABEL[o.status], tone: "muted" };
+  return { label: ORDER_LABEL[o.status], tone: "ok" };
+}
+
+/** Cart lines grouped by seller, in cart order. */
+export function bySeller(lines: CartLine[]): { sellerId: string; sellerName: string; lines: CartLine[]; total: Schemas["Money"] }[] {
+  const groups = new Map<string, { sellerId: string; sellerName: string; lines: CartLine[]; total: Schemas["Money"] }>();
+  for (const l of lines) {
+    const g = groups.get(l.product.seller_id) ?? { sellerId: l.product.seller_id, sellerName: l.product.seller_name, lines: [], total: { currency: l.product.price.currency, minor_units: 0 } };
+    g.lines.push(l);
+    g.total = { ...g.total, minor_units: g.total.minor_units + l.product.price.minor_units * l.quantity };
+    groups.set(g.sellerId, g);
+  }
+  return [...groups.values()];
+}
+
+export const TRACKING = /^[A-Za-z0-9._-]{4,40}$/;

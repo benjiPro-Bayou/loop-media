@@ -24,6 +24,8 @@ export default function Settings() {
                 { i: "lock", n: "Privacy", sample: "Public", go: go("/settings/privacy") },
                 { i: "shield", n: "Security & permissions", go: go("/settings/security") },
                 { i: "monetization-on", n: "Coins", go: go("/coins") },
+                { i: "storefront", n: "Shop", go: go("/shop") },
+                { i: "receipt-long", n: "My orders", go: go("/shop/orders") },
               ],
             },
             {
