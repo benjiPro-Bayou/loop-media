@@ -39,6 +39,8 @@ lists the same decisions by D-number; this table links the two.
 | [0032](0032-live-event-stream.md) | Live events over Server-Sent Events | Accepted | OQ-RT1, OQ-RT2 |
 | [0033](0033-release-1-decisions.md) | Release 1 decisions on money, partners, legal and people | Accepted | |
 | [0034](0034-coins.md) | Coins: price list, wallets and purchases (release 2) | Accepted | |
+| [0035](0035-live-gifts.md) | LIVE gifts and creator earnings | Accepted | |
+| [0036](0036-coin-refunds.md) | Coin refunds, chargebacks and new-account limits | Accepted | OQ-C3 |
 
 ## How to add one
 

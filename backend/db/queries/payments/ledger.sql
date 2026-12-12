@@ -87,3 +87,10 @@ SELECT p.journal_entry_id, p.id, p.account_id, a.code, a.owner_id, p.amount_mino
 FROM payments.postings p JOIN payments.accounts a ON a.id = p.account_id
 WHERE p.journal_entry_id = ANY(sqlc.arg(entry_ids)::uuid[])
 ORDER BY p.journal_entry_id, p.amount_minor DESC, p.id;
+
+-- name: OwnerAccountsForUpdate :many
+-- Every account of one code and owner, locked, one per currency.
+SELECT * FROM payments.accounts
+WHERE code = sqlc.arg(code) AND owner_id = sqlc.arg(owner_id)
+ORDER BY currency
+FOR UPDATE;

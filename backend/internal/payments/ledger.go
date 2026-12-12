@@ -40,6 +40,19 @@ const (
 	// AccountProviderClearing is money a payment provider collected and
 	// has not yet settled to the bank.
 	AccountProviderClearing = "provider_clearing"
+
+	// LIVE gifts (ADR 0035).
+
+	// AccountCoinSpent is coins spent on gifts (credit), the other side of
+	// the sender's wallet.
+	AccountCoinSpent = "coin_spent"
+	// AccountGiftRevenue is money recognised when coins are spent.
+	AccountGiftRevenue = "gift_revenue"
+	// AccountGiftCreatorShare is the creators' share of gifts, an expense.
+	AccountGiftCreatorShare = "gift_creator_share"
+	// AccountEarningsHold is a creator's gift earnings during the hold
+	// (owner: the creator); they then move to payee_liability.
+	AccountEarningsHold = "earnings_hold"
 )
 
 // CoinCurrency is the ledger code for Loop coins. X codes are left free
@@ -119,4 +132,34 @@ func BalancesByCode(ctx context.Context, d store.DBTX, codes ...string) ([]CodeB
 		out = append(out, CodeBalance{Code: r.Code, Currency: strings.TrimSpace(r.Currency), Balance: r.Balance, Owners: r.Owners})
 	}
 	return out, nil
+}
+
+// OwnerBalancesTx locks every account of one code and owner inside the
+// caller's transaction and returns its balance per currency.
+func OwnerBalancesTx(ctx context.Context, tx pgx.Tx, code string, owner uuid.UUID) (map[string]int64, error) {
+	q := store.New(tx)
+	accts, err := q.OwnerAccountsForUpdate(ctx, store.OwnerAccountsForUpdateParams{Code: code, OwnerID: uuid.NullUUID{UUID: owner, Valid: true}})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int64, len(accts))
+	for _, a := range accts {
+		b, err := q.AccountBalance(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
+		out[strings.TrimSpace(a.Currency)] = b
+	}
+	return out, nil
+}
+
+// BalanceOf returns an account's balance without locking it (0 when the
+// account does not exist).
+func BalanceOf(ctx context.Context, d store.DBTX, code string, owner uuid.UUID, currency string) (int64, error) {
+	var b int64
+	err := d.QueryRow(ctx, `SELECT COALESCE(sum(p.amount_minor), 0)::bigint FROM payments.accounts a
+		JOIN payments.postings p ON p.account_id = a.id
+		WHERE a.code = $1 AND a.owner_id IS NOT DISTINCT FROM $2 AND a.currency = $3`,
+		code, uuid.NullUUID{UUID: owner, Valid: owner != uuid.Nil}, currency).Scan(&b)
+	return b, err
 }

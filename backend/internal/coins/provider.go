@@ -50,6 +50,11 @@ type CheckoutSession struct {
 const (
 	EventCheckoutCompleted = "checkout.completed"
 	EventCheckoutFailed    = "checkout.failed"
+	// EventChargeRefunded: the provider refunded a paid checkout.
+	EventChargeRefunded = "charge.refunded"
+	// EventChargeDisputed: the buyer's bank took the payment back
+	// (a chargeback the provider lost).
+	EventChargeDisputed = "charge.disputed"
 )
 
 // ProviderEvent is a webhook from a provider about one checkout.
@@ -152,8 +157,16 @@ func (f FakeProvider) ParseWebhook(h http.Header, body []byte, now time.Time) (P
 	if err := json.Unmarshal(body, &e); err != nil {
 		return ProviderEvent{}, err
 	}
-	if e.ID == "" || e.Ref == "" || (e.Type != EventCheckoutCompleted && e.Type != EventCheckoutFailed) {
+	if e.ID == "" || e.Ref == "" || !knownEvent(e.Type) {
 		return ProviderEvent{}, errors.New("coins: malformed webhook")
 	}
 	return ProviderEvent{ID: e.ID, Type: e.Type, Ref: e.Ref, Currency: e.Amount.Currency, AmountMinor: e.Amount.MinorUnits, Reason: e.Reason}, nil
+}
+
+func knownEvent(t string) bool {
+	switch t {
+	case EventCheckoutCompleted, EventCheckoutFailed, EventChargeRefunded, EventChargeDisputed:
+		return true
+	}
+	return false
 }

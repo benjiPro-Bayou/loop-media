@@ -71,8 +71,15 @@ type CoreAPI struct {
 	// are not on sale.
 	PaymentsFakeSecretFile  string
 	PaymentsFakeCheckoutURL string // the fake provider's checkout page (cmd/dev-pay)
-	LiveAPIURL              string // media server REST API, e.g. http://ome:8081 (moderator stop)
-	LiveAPITokenFile        string
+	// GiftEarningsHold: how long creators' gift earnings wait before they
+	// can be paid out (ADR 0035, default 7 days).
+	GiftEarningsHold time.Duration
+	// CoinsNewAccountAge and CoinsNewAccountDailyCoins: accounts younger
+	// than the age may buy at most that many coins per 24 hours (ADR 0036).
+	CoinsNewAccountAge        time.Duration
+	CoinsNewAccountDailyCoins int64
+	LiveAPIURL                string // media server REST API, e.g. http://ome:8081 (moderator stop)
+	LiveAPITokenFile          string
 	// LiveMinAccountAge: how old an account must be to go LIVE (default 30
 	// days; 0 in the development stack so the seeded creator can stream).
 	LiveMinAccountAge time.Duration
@@ -169,6 +176,15 @@ func LoadCoreAPI() (CoreAPI, error) {
 	}
 	if c.LiveMinAccountAge, err = time.ParseDuration(envOr("LOOP_LIVE_MIN_ACCOUNT_AGE", "720h")); err != nil || c.LiveMinAccountAge < 0 {
 		errs = append(errs, "LOOP_LIVE_MIN_ACCOUNT_AGE")
+	}
+	if c.GiftEarningsHold, err = time.ParseDuration(envOr("LOOP_GIFT_EARNINGS_HOLD", "168h")); err != nil || c.GiftEarningsHold < 0 {
+		errs = append(errs, "LOOP_GIFT_EARNINGS_HOLD")
+	}
+	if c.CoinsNewAccountAge, err = time.ParseDuration(envOr("LOOP_COINS_NEW_ACCOUNT_AGE", "720h")); err != nil || c.CoinsNewAccountAge < 0 {
+		errs = append(errs, "LOOP_COINS_NEW_ACCOUNT_AGE")
+	}
+	if c.CoinsNewAccountDailyCoins, err = strconv.ParseInt(envOr("LOOP_COINS_NEW_ACCOUNT_DAILY_COINS", "7000"), 10, 64); err != nil || c.CoinsNewAccountDailyCoins < 1 {
+		errs = append(errs, "LOOP_COINS_NEW_ACCOUNT_DAILY_COINS")
 	}
 	if c.UploadURLTTL, err = time.ParseDuration(envOr("LOOP_UPLOAD_URL_TTL", "15m")); err != nil {
 		errs = append(errs, "LOOP_UPLOAD_URL_TTL")

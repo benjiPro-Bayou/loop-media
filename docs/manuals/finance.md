@@ -45,6 +45,18 @@ disputes and tax are not built yet (ADR 0018).
 Every change is in the audit log. Prices are set per currency; there is no
 automatic exchange rate.
 
+### Refunds and chargebacks
+
+When the payment provider refunds a coin purchase, or the buyer's bank
+takes the money back, Loop takes the coins back by itself. If the buyer
+already sent them as gifts and the creator's earnings are still in the
+7-day hold, those gifts are taken back from the creator. Anything left is
+shown as coins the buyer owes; their next purchase pays it first. The
+**Sales by currency** table shows refunds, chargebacks and the money paid
+back; **LIVE gifts** shows the diamonds taken back (ADR 0036).
+
+New accounts (younger than 30 days) can buy at most 7,000 coins a day.
+
 ## Request a payout
 
 1. Open **Payouts**. Under **Request a payout**, enter the **Payee** (the creator's user ID),
