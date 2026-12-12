@@ -14,6 +14,7 @@ export function FinanceShell({ crumb, title, actions, children }: { crumb: strin
       productLabel="Ledger · Finance"
       nav={[
         { section: "Finance", items: [item("/", "monitoring", "Overview")] },
+        { section: "Money in", items: [item("/advertisers", "campaign", "Advertiser billing")] },
         { section: "Money out", items: [item("/payouts", "payments", "Payouts"), item("/payees", "group", "Payees")] },
         { section: "Books", items: [item("/journal", "menu_book", "Ledger journal")] },
       ]}

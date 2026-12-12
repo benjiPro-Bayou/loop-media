@@ -59,7 +59,7 @@ const decideKYB = `-- name: DecideKYB :one
 UPDATE ads.advertisers
 SET kyb_status = $1, kyb_note = $2, kyb_decided_by = $3, kyb_decided_at = now()
 WHERE id = $4
-RETURNING id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at
+RETURNING id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at, licence_number
 `
 
 type DecideKYBParams struct {
@@ -89,12 +89,13 @@ func (q *Queries) DecideKYB(ctx context.Context, arg DecideKYBParams) (AdsAdvert
 		&i.KybDecidedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.LicenceNumber,
 	)
 	return i, err
 }
 
 const getAdvertiser = `-- name: GetAdvertiser :one
-SELECT id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at FROM ads.advertisers WHERE id = $1
+SELECT id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at, licence_number FROM ads.advertisers WHERE id = $1
 `
 
 func (q *Queries) GetAdvertiser(ctx context.Context, id uuid.UUID) (AdsAdvertiser, error) {
@@ -112,12 +113,13 @@ func (q *Queries) GetAdvertiser(ctx context.Context, id uuid.UUID) (AdsAdvertise
 		&i.KybDecidedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.LicenceNumber,
 	)
 	return i, err
 }
 
 const getAdvertiserForUpdate = `-- name: GetAdvertiserForUpdate :one
-SELECT id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at FROM ads.advertisers WHERE id = $1 FOR UPDATE
+SELECT id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at, licence_number FROM ads.advertisers WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetAdvertiserForUpdate(ctx context.Context, id uuid.UUID) (AdsAdvertiser, error) {
@@ -135,12 +137,13 @@ func (q *Queries) GetAdvertiserForUpdate(ctx context.Context, id uuid.UUID) (Ads
 		&i.KybDecidedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.LicenceNumber,
 	)
 	return i, err
 }
 
 const getCampaign = `-- name: GetCampaign :one
-SELECT id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags FROM ads.campaigns WHERE id = $1
+SELECT id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags, reserved_minor, spent_minor FROM ads.campaigns WHERE id = $1
 `
 
 func (q *Queries) GetCampaign(ctx context.Context, id uuid.UUID) (AdsCampaign, error) {
@@ -167,12 +170,14 @@ func (q *Queries) GetCampaign(ctx context.Context, id uuid.UUID) (AdsCampaign, e
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.ExcludedTags,
+		&i.ReservedMinor,
+		&i.SpentMinor,
 	)
 	return i, err
 }
 
 const getCampaignForUpdate = `-- name: GetCampaignForUpdate :one
-SELECT id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags FROM ads.campaigns WHERE id = $1 FOR UPDATE
+SELECT id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags, reserved_minor, spent_minor FROM ads.campaigns WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetCampaignForUpdate(ctx context.Context, id uuid.UUID) (AdsCampaign, error) {
@@ -199,24 +204,27 @@ func (q *Queries) GetCampaignForUpdate(ctx context.Context, id uuid.UUID) (AdsCa
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.ExcludedTags,
+		&i.ReservedMinor,
+		&i.SpentMinor,
 	)
 	return i, err
 }
 
 const insertAdvertiser = `-- name: InsertAdvertiser :one
-INSERT INTO ads.advertisers (id, name, category, country, account_id, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO ads.advertisers (id, name, category, country, account_id, licence_number, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (account_id) DO NOTHING
-RETURNING id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at
+RETURNING id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at, licence_number
 `
 
 type InsertAdvertiserParams struct {
-	ID        uuid.UUID
-	Name      string
-	Category  string
-	Country   string
-	AccountID uuid.UUID
-	CreatedBy uuid.UUID
+	ID            uuid.UUID
+	Name          string
+	Category      string
+	Country       string
+	AccountID     uuid.UUID
+	LicenceNumber string
+	CreatedBy     uuid.UUID
 }
 
 func (q *Queries) InsertAdvertiser(ctx context.Context, arg InsertAdvertiserParams) (AdsAdvertiser, error) {
@@ -226,6 +234,7 @@ func (q *Queries) InsertAdvertiser(ctx context.Context, arg InsertAdvertiserPara
 		arg.Category,
 		arg.Country,
 		arg.AccountID,
+		arg.LicenceNumber,
 		arg.CreatedBy,
 	)
 	var i AdsAdvertiser
@@ -241,6 +250,7 @@ func (q *Queries) InsertAdvertiser(ctx context.Context, arg InsertAdvertiserPara
 		&i.KybDecidedAt,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.LicenceNumber,
 	)
 	return i, err
 }
@@ -251,7 +261,7 @@ INSERT INTO ads.campaigns (id, advertiser_id, name, format, video_id, landing_ur
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10, $11, $12,
         $13, $14)
-RETURNING id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags
+RETURNING id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags, reserved_minor, spent_minor
 `
 
 type InsertCampaignParams struct {
@@ -310,12 +320,14 @@ func (q *Queries) InsertCampaign(ctx context.Context, arg InsertCampaignParams) 
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.ExcludedTags,
+		&i.ReservedMinor,
+		&i.SpentMinor,
 	)
 	return i, err
 }
 
 const listAdvertisers = `-- name: ListAdvertisers :many
-SELECT id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at FROM ads.advertisers
+SELECT id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at, licence_number FROM ads.advertisers
 WHERE ($1::text IS NULL OR kyb_status = $1::text)
   AND ($2::timestamptz IS NULL
        OR (created_at, id) < ($2::timestamptz, $3::uuid))
@@ -356,6 +368,7 @@ func (q *Queries) ListAdvertisers(ctx context.Context, arg ListAdvertisersParams
 			&i.KybDecidedAt,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.LicenceNumber,
 		); err != nil {
 			return nil, err
 		}
@@ -368,7 +381,7 @@ func (q *Queries) ListAdvertisers(ctx context.Context, arg ListAdvertisersParams
 }
 
 const listCampaigns = `-- name: ListCampaigns :many
-SELECT id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags FROM ads.campaigns
+SELECT id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags, reserved_minor, spent_minor FROM ads.campaigns
 WHERE ($1::text IS NULL OR status = $1::text)
   AND ($2::uuid IS NULL OR advertiser_id = $2::uuid)
   AND ($3::timestamptz IS NULL
@@ -427,6 +440,8 @@ func (q *Queries) ListCampaigns(ctx context.Context, arg ListCampaignsParams) ([
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.ExcludedTags,
+			&i.ReservedMinor,
+			&i.SpentMinor,
 		); err != nil {
 			return nil, err
 		}
@@ -472,7 +487,7 @@ UPDATE ads.campaigns
 SET status = $1, review_reason = $2, review_note = $3,
     reviewed_by = $4, reviewed_at = now()
 WHERE id = $5
-RETURNING id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags
+RETURNING id, advertiser_id, name, format, video_id, landing_url, countries, min_age, currency, budget_minor, starts_on, ends_on, status, review_reason, review_note, reviewed_by, reviewed_at, created_by, created_at, excluded_tags, reserved_minor, spent_minor
 `
 
 type ReviewCampaignParams struct {
@@ -513,12 +528,14 @@ func (q *Queries) ReviewCampaign(ctx context.Context, arg ReviewCampaignParams) 
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.ExcludedTags,
+		&i.ReservedMinor,
+		&i.SpentMinor,
 	)
 	return i, err
 }
 
 const servableCampaigns = `-- name: ServableCampaigns :many
-SELECT c.id, c.advertiser_id, c.name, c.format, c.video_id, c.landing_url, c.countries, c.min_age, c.currency, c.budget_minor, c.starts_on, c.ends_on, c.status, c.review_reason, c.review_note, c.reviewed_by, c.reviewed_at, c.created_by, c.created_at, c.excluded_tags, a.name AS advertiser_name, coalesce(i.served, 0)::int AS served_today
+SELECT c.id, c.advertiser_id, c.name, c.format, c.video_id, c.landing_url, c.countries, c.min_age, c.currency, c.budget_minor, c.starts_on, c.ends_on, c.status, c.review_reason, c.review_note, c.reviewed_by, c.reviewed_at, c.created_by, c.created_at, c.excluded_tags, c.reserved_minor, c.spent_minor, a.name AS advertiser_name, coalesce(i.served, 0)::int AS served_today
 FROM ads.campaigns c
 JOIN ads.advertisers a ON a.id = c.advertiser_id AND a.kyb_status = 'verified'
 LEFT JOIN ads.impressions i ON i.campaign_id = c.id AND i.user_id = $1 AND i.day = $2::date
@@ -561,6 +578,8 @@ type ServableCampaignsRow struct {
 	CreatedBy      uuid.UUID
 	CreatedAt      time.Time
 	ExcludedTags   []string
+	ReservedMinor  int64
+	SpentMinor     int64
 	AdvertiserName string
 	ServedToday    int32
 }
@@ -605,6 +624,8 @@ func (q *Queries) ServableCampaigns(ctx context.Context, arg ServableCampaignsPa
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.ExcludedTags,
+			&i.ReservedMinor,
+			&i.SpentMinor,
 			&i.AdvertiserName,
 			&i.ServedToday,
 		); err != nil {

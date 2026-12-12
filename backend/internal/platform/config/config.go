@@ -30,6 +30,10 @@ type CoreAPI struct {
 	// NewAccountHold is how young an account must be for its first
 	// videos to wait for review (0 turns the hold off).
 	NewAccountHold time.Duration
+	// AdsAlcoholBlockedCountries: ISO 3166-1 alpha-2 codes where alcohol
+	// campaigns are refused (LOOP_ADS_ALCOHOL_BLOCKED_COUNTRIES, comma
+	// separated; the list legal confirms, ADR 0033).
+	AdsAlcoholBlockedCountries []string
 	StepUpACR      string
 	StepUpMaxAge   time.Duration
 	RedisAddr      string
@@ -165,6 +169,17 @@ func LoadCoreAPI() (CoreAPI, error) {
 	if c.NewAccountHold, err = time.ParseDuration(envOr("LOOP_NEW_ACCOUNT_HOLD", "24h")); err != nil || c.NewAccountHold < 0 {
 		errs = append(errs, "LOOP_NEW_ACCOUNT_HOLD")
 	}
+	for _, code := range strings.Split(os.Getenv("LOOP_ADS_ALCOHOL_BLOCKED_COUNTRIES"), ",") {
+		code = strings.TrimSpace(code)
+		if code == "" {
+			continue
+		}
+		if len(code) != 2 || strings.ToUpper(code) != code || !isASCIILetters(code) {
+			errs = append(errs, "LOOP_ADS_ALCOHOL_BLOCKED_COUNTRIES")
+			break
+		}
+		c.AdsAlcoholBlockedCountries = append(c.AdsAlcoholBlockedCountries, code)
+	}
 	if c.StepUpMaxAge, err = time.ParseDuration(envOr("LOOP_STEPUP_MAX_AGE", "5m")); err != nil {
 		errs = append(errs, "LOOP_STEPUP_MAX_AGE")
 	}
@@ -252,4 +267,13 @@ func LoadMediaWorker() (MediaWorker, error) {
 		return c, fmt.Errorf("config: missing or invalid %v", errs)
 	}
 	return c, nil
+}
+
+func isASCIILetters(s string) bool {
+	for _, r := range s {
+		if r < 'A' || r > 'Z' {
+			return false
+		}
+	}
+	return true
 }

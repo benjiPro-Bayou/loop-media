@@ -5,6 +5,7 @@ import "./finance.css";
 import { navigate, useLocation } from "@loop/ui/ops";
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { AdBillingPage } from "./AdBillingPage";
 import { ApiProvider } from "./api";
 import { JournalPage } from "./JournalPage";
 import { OverviewPage } from "./OverviewPage";
@@ -20,7 +21,11 @@ const config = await loadPortalConfig({
 function Routes() {
   const { path } = useLocation();
   const page =
-    path === "/" ? <OverviewPage /> : path === "/payouts" ? <PayoutsPage /> : path === "/payees" ? <PayeesPage /> : path === "/journal" ? <JournalPage /> : null;
+    path === "/" ? <OverviewPage /> : path === "/payouts" ? <PayoutsPage /> : path === "/payees" ? <PayeesPage /> : path === "/journal" ? (
+      <JournalPage />
+    ) : path === "/advertisers" ? (
+      <AdBillingPage />
+    ) : null;
   useEffect(() => {
     if (!page) navigate("/");
   }, [page]);

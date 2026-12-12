@@ -168,3 +168,43 @@ export function seedFollow(followeeId: string): string {
   return psql(`INSERT INTO platform.outbox (id, subject, payload, created_at)
     VALUES (gen_random_uuid(), 'user.followed', jsonb_build_object('follower_id', gen_random_uuid(), 'followee_id', '${followeeId}'::uuid), now()) RETURNING id`);
 }
+
+/**
+ * Dev only: records a bank transfer for the advertiser registered for
+ * this account, as finance would (top-up row plus a balanced ledger
+ * entry: debit bank_clearing, credit advertiser_balance), so ads ops can
+ * approve campaigns without signing in to the finance portal.
+ */
+export function seedTopUp(accountId: string, currency: string, minor: number): void {
+  if (!/^[0-9a-f-]{36}$/.test(accountId)) throw new Error(`not a user id: ${accountId}`);
+  if (!/^[A-Z]{3}$/.test(currency) || !Number.isSafeInteger(minor) || minor < 1) throw new Error("bad amount");
+  psql(`BEGIN;
+    INSERT INTO payments.accounts (id, code, owner_id, currency)
+    SELECT gen_random_uuid(), 'bank_clearing', NULL, '${currency}'
+    WHERE NOT EXISTS (SELECT 1 FROM payments.accounts WHERE code = 'bank_clearing' AND owner_id IS NULL AND currency = '${currency}');
+    WITH adv AS (SELECT id FROM ads.advertisers WHERE account_id = '${accountId}'),
+    t AS (
+      INSERT INTO ads.top_ups (id, advertiser_id, currency, amount_minor, bank_reference, recorded_by)
+      SELECT gen_random_uuid(), id, '${currency}', ${minor}, 'e2e transfer', gen_random_uuid() FROM adv RETURNING id, advertiser_id, recorded_by
+    ), bal AS (
+      INSERT INTO payments.accounts (id, code, owner_id, currency)
+      SELECT gen_random_uuid(), 'advertiser_balance', advertiser_id, '${currency}' FROM t
+      ON CONFLICT (code, owner_id, currency) DO UPDATE SET code = EXCLUDED.code RETURNING id
+    ), bank AS (
+      SELECT id FROM payments.accounts WHERE code = 'bank_clearing' AND owner_id IS NULL AND currency = '${currency}' LIMIT 1
+    ), je AS (
+      INSERT INTO payments.journal_entries (id, kind, reference, created_by) SELECT gen_random_uuid(), 'ad_top_up', t.id, t.recorded_by FROM t RETURNING id
+    )
+    INSERT INTO payments.postings (id, journal_entry_id, account_id, amount_minor, currency)
+    SELECT gen_random_uuid(), je.id, bank.id, ${minor}, '${currency}' FROM je, bank
+    UNION ALL
+    SELECT gen_random_uuid(), je.id, bal.id, -${minor}, '${currency}' FROM je, bal;
+    COMMIT;`);
+}
+
+/** Dev only: a verified advertiser with a made-up account, by name. Returns its id. */
+export function seedAdvertiser(name: string): string {
+  if (!/^[A-Za-z0-9 ]{1,60}$/.test(name)) throw new Error(`unexpected name: ${name}`);
+  return psql(`INSERT INTO ads.advertisers (id, name, category, country, account_id, kyb_status, kyb_decided_at, created_by)
+    VALUES (gen_random_uuid(), '${name}', 'retail', 'US', gen_random_uuid(), 'verified', now(), gen_random_uuid()) RETURNING id`);
+}

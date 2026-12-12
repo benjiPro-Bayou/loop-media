@@ -109,6 +109,7 @@ spec:
             - { name: LOOP_S3_SECRET_KEY_FILE, value: /vault/secrets/s3-secret-key }
             - { name: LOOP_UPLOAD_BUCKET, value: {{ .Values.platform.uploadBucket | quote }} }
             - { name: LOOP_NEW_ACCOUNT_HOLD, value: {{ .Values.platform.newAccountHold | quote }} }
+            - { name: LOOP_ADS_ALCOHOL_BLOCKED_COUNTRIES, value: {{ .Values.platform.adsAlcoholBlockedCountries | quote }} }
             - { name: LOOP_UPLOAD_MAX_BYTES, value: {{ .Values.coreApi.uploadMaxBytes | quote }} }
             - { name: LOOP_REDIS_ADDR, value: {{ .Values.platform.redisAddr | quote }} }
             - { name: LOOP_REDIS_PASSWORD_FILE, value: /vault/secrets/redis-password }

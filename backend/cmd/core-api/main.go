@@ -288,7 +288,7 @@ func run() error {
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
-			Ads:           ads.New(pool, videos, people, stepUp),
+			Ads:           ads.New(pool, videos, people, stepUp, ads.WithAlcoholBlockedCountries(cfg.AdsAlcoholBlockedCountries)),
 			Live:          streams,
 			Analytics:     stats,
 		},
@@ -355,7 +355,8 @@ func newAccountHold(pool *pgxpool.Pool, maxAge time.Duration) *content.Hold {
 }
 
 // purgeExpired deletes data past its retention once an hour: raw views,
-// rule hits, notifications and ad impressions.
+// rule hits, notifications and ad impressions. It also settles campaigns
+// past their last day (ad revenue, unspent budget back to the advertiser).
 func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Service, filter *rules.Engine, adServer ads.Server) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -374,6 +375,11 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 			slog.Error("notifications purge failed", "err", err)
 		} else if n > 0 {
 			slog.Info("notifications purged", "rows", n)
+		}
+		if n, err := ads.SettleEnded(ctx, pool, time.Now()); err != nil {
+			slog.Error("ended campaigns settle failed", "err", err)
+		} else if n > 0 {
+			slog.Info("ended campaigns settled", "campaigns", n)
 		}
 		if n, err := adServer.PurgeImpressions(ctx, time.Now()); err != nil {
 			slog.Error("ad impressions purge failed", "err", err)

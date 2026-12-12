@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../../web-client/e2e/a11y";
-import { devPassword, resetOtp, staffSignIn } from "../../web-client/e2e/stack";
+import { devPassword, resetOtp, seedTopUp, staffSignIn } from "../../web-client/e2e/stack";
 
 const API = process.env.LOOP_API_URL ?? "http://localhost:8080";
 
@@ -60,6 +60,10 @@ test("ads ops registers and verifies an advertiser, then a campaign goes from re
     await page.getByRole("button", { name: "Confirm verified" }).click();
   }
   await expect(row.getByText("Verified", { exact: true })).toBeVisible();
+  // Approval reserves the budget from prepaid money, which finance records (ADR 0019).
+  seedTopUp(account, "USD", 250_000);
+  await row.getByRole("button", { name: /^Money for / }).click();
+  await expect(page.getByRole("region", { name: /^Billing for / }).first()).toContainText("Prepaid");
   await page.waitForLoadState("networkidle");
   await expectAccessible(page, "ads-advertisers");
 
