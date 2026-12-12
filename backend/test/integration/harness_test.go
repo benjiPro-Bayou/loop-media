@@ -243,7 +243,10 @@ func run(m *testing.M) int {
 			DeadLetters:   deadLetters,
 			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),
 			Payments:      payments.New(pool, stepUp),
-			Coins:         coins.New(pool, stepUp, fakePay, coins.WithStreams(streams), coins.WithEarningsHold(giftHold)),
+			Coins:         coins.New(pool, stepUp, fakePay, coins.WithStreams(streams), coins.WithEarningsHold(giftHold),
+				coins.WithNewAccountLimit(coins.DefaultNewAccountAge, coins.DefaultNewAccountCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
+					return users.CreatedAt(ctx, pool, id)
+				})),
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),

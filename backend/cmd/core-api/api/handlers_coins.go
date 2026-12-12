@@ -90,9 +90,9 @@ func (h *Handlers) GetCoinsSummary(ctx context.Context, _ GetCoinsSummaryRequest
 		return nil, err
 	}
 	out := GetCoinsSummary200JSONResponse{CoinsOutstanding: s.CoinsOutstanding, Wallets: s.Wallets, Currencies: make([]CoinCurrencySales, len(s.Currencies)),
-		GiftsSent: s.GiftsSent, CoinsSpent: s.CoinsSpent, DiamondsOnHold: s.DiamondsOnHold, EarningsOnHold: s.EarningsOnHold, CreatorShare: s.CreatorShare}
+		GiftsSent: s.GiftsSent, CoinsSpent: s.CoinsSpent, DiamondsOnHold: s.DiamondsOnHold, EarningsOnHold: s.EarningsOnHold, CreatorShare: s.CreatorShare, DiamondsReversed: s.DiamondsReversed}
 	for i, c := range s.Currencies {
-		out.Currencies[i] = CoinCurrencySales{Currency: c.Currency, Purchases: c.Purchases, CoinsSold: c.CoinsSold, Gross: c.Gross, Unspent: c.Unspent}
+		out.Currencies[i] = CoinCurrencySales{Currency: c.Currency, Purchases: c.Purchases, CoinsSold: c.CoinsSold, Gross: c.Gross, Unspent: c.Unspent, Refunds: c.Refunds, Chargebacks: c.Chargebacks, Reversed: c.Reversed}
 	}
 	return out, nil
 }

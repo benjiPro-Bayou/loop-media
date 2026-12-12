@@ -31,16 +31,17 @@ type CoinsGift struct {
 }
 
 type CoinsGiftSend struct {
-	ID         uuid.UUID
-	SenderID   uuid.UUID
-	CreatorID  uuid.UUID
-	StreamID   uuid.UUID
-	GiftID     uuid.UUID
-	Count      int32
-	Coins      int64
-	CreatedAt  time.Time
-	ReleaseAt  time.Time
-	ReleasedAt *time.Time
+	ID            uuid.UUID
+	SenderID      uuid.UUID
+	CreatorID     uuid.UUID
+	StreamID      uuid.UUID
+	GiftID        uuid.UUID
+	Count         int32
+	Coins         int64
+	CreatedAt     time.Time
+	ReleaseAt     time.Time
+	ReleasedAt    *time.Time
+	ReversedCoins int64
 }
 
 type CoinsPack struct {
@@ -74,6 +75,7 @@ type CoinsPurchase struct {
 	FailureReason *string
 	CreatedAt     time.Time
 	CompletedAt   *time.Time
+	ReversedAt    *time.Time
 }
 
 type CoinsTransaction struct {

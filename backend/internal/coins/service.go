@@ -96,6 +96,9 @@ type CurrencySales struct {
 	Gross     int64
 	// Unspent is money paid for coins users still hold (deferred revenue).
 	Unspent int64
+	// Refunds and Chargebacks count reversed purchases; Reversed is the
+	// money paid back for them (not in Gross).
+	Refunds, Chargebacks, Reversed int64
 }
 
 // Summary is the finance view of coins (design screen F6).
@@ -112,6 +115,8 @@ type Summary struct {
 	// Earnings in EarningsCurrency: on hold, and the creators' share
 	// recognised in all (gift_creator_share).
 	EarningsOnHold, CreatorShare int64
+	// DiamondsReversed is diamonds clawed back after refunds and chargebacks.
+	DiamondsReversed int64
 }
 
 // Service is the coins module's public interface.
@@ -158,6 +163,7 @@ type service struct {
 	provider Provider
 	streams  Streams
 	hold     time.Duration
+	limit    *purchaseLimit
 	now      func() time.Time
 }
 
@@ -343,6 +349,9 @@ func (s *service) StartPurchase(ctx context.Context, packID uuid.UUID) (Purchase
 	if !pack.Active {
 		return Purchase{}, httpx.Unprocessable("coin-pack-retired", "Pack no longer on sale", "this coin pack was taken off the price list")
 	}
+	if err := s.checkLimit(ctx, p.UserID, pack.Coins); err != nil {
+		return Purchase{}, err
+	}
 	row, err := s.q.InsertPurchase(ctx, store.InsertPurchaseParams{ID: uuid.New(), UserID: p.UserID, PackID: pack.ID, Coins: pack.Coins,
 		Currency: pack.Currency, PriceMinor: pack.PriceMinor, Provider: s.provider.Name()})
 	if err != nil {
@@ -397,7 +406,7 @@ func (s *service) Summary(ctx context.Context) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	out := Summary{Currencies: []CurrencySales{}, GiftsSent: gt.Gifts, CoinsSpent: gt.Coins, DiamondsOnHold: gt.DiamondsOnHold}
+	out := Summary{Currencies: []CurrencySales{}, GiftsSent: gt.Gifts, CoinsSpent: gt.Coins, DiamondsOnHold: gt.DiamondsOnHold, DiamondsReversed: gt.DiamondsReversed}
 	unspent := map[string]int64{}
 	for _, b := range bal {
 		switch {
@@ -413,7 +422,8 @@ func (s *service) Summary(ctx context.Context) (Summary, error) {
 	}
 	for _, r := range sales {
 		c := strings.TrimSpace(r.Currency)
-		out.Currencies = append(out.Currencies, CurrencySales{Currency: c, Purchases: r.Purchases, CoinsSold: r.Coins, Gross: r.GrossMinor, Unspent: unspent[c]})
+		out.Currencies = append(out.Currencies, CurrencySales{Currency: c, Purchases: r.Purchases, CoinsSold: r.Coins, Gross: r.GrossMinor, Unspent: unspent[c],
+			Refunds: r.Refunds, Chargebacks: r.Chargebacks, Reversed: r.ReversedMinor})
 	}
 	return out, nil
 }
@@ -431,6 +441,26 @@ func (s *service) HandleProviderEvent(ctx context.Context, provider string, e Pr
 			return nil
 		} else if err != nil {
 			return err
+		}
+		if e.Type == EventChargeRefunded || e.Type == EventChargeDisputed {
+			if pur.Status != StatusCompleted {
+				slog.WarnContext(ctx, "coins: reversal for a purchase that was never paid", "purchase", pur.ID, "status", pur.Status, "type", e.Type)
+				return nil
+			}
+			if e.Currency != strings.TrimSpace(pur.Currency) || e.AmountMinor != pur.PriceMinor {
+				// Loop refunds whole packs only; a partial amount still
+				// reverses the purchase, and finance sees the warning.
+				slog.WarnContext(ctx, "coins: reversal amount differs from the purchase", "purchase", pur.ID,
+					"currency", e.Currency, "minor", e.AmountMinor)
+			}
+			status, reason := StatusRefunded, e.Reason
+			if e.Type == EventChargeDisputed {
+				status = StatusChargedBack
+			}
+			if reason == "" {
+				reason = status
+			}
+			return s.reverseTx(ctx, tx, q, pur, status, reason)
 		}
 		if pur.Status != StatusPending {
 			return nil
@@ -457,14 +487,7 @@ func (s *service) HandleProviderEvent(ctx context.Context, provider string, e Pr
 		if err := q.InsertTransaction(ctx, store.InsertTransactionParams{ID: uuid.New(), UserID: pur.UserID, Kind: KindPurchase, Coins: pur.Coins, Reference: pur.ID}); err != nil {
 			return err
 		}
-		if err := payments.PostTx(ctx, tx, "coin_purchase", pur.ID, SystemActor, payments.CoinCurrency,
-			payments.Leg{Code: payments.AccountCoinIssue, Amount: pur.Coins},
-			payments.Leg{Code: payments.AccountCoinWallet, Owner: pur.UserID, Amount: -pur.Coins}); err != nil {
-			return err
-		}
-		return payments.PostTx(ctx, tx, "coin_purchase", pur.ID, SystemActor, strings.TrimSpace(pur.Currency),
-			payments.Leg{Code: payments.AccountProviderClearing, Amount: pur.PriceMinor},
-			payments.Leg{Code: payments.AccountCoinLiability, Owner: pur.UserID, Amount: -pur.PriceMinor})
+		return paidCoinsTx(ctx, tx, pur)
 	})
 }
 

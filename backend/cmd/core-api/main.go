@@ -419,7 +419,10 @@ func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPol
 		provider = coins.FakeProvider{Secret: []byte(s), CheckoutURL: cfg.PaymentsFakeCheckoutURL}
 		slog.Warn("coins: the FAKE payment provider is on; no real money is taken")
 	}
-	return coins.New(pool, stepUp, provider, coins.WithStreams(streams), coins.WithEarningsHold(cfg.GiftEarningsHold)), provider, nil
+	return coins.New(pool, stepUp, provider, coins.WithStreams(streams), coins.WithEarningsHold(cfg.GiftEarningsHold),
+		coins.WithNewAccountLimit(cfg.CoinsNewAccountAge, cfg.CoinsNewAccountDailyCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
+			return users.CreatedAt(ctx, pool, id)
+		})), provider, nil
 }
 
 // liveService wires the live module. LIVE is optional: without an ingest

@@ -5261,6 +5261,8 @@ paths:
         (`checkout_url`). Loop never takes card details. The coins arrive
         when the provider confirms the payment; poll the purchase until it
         is `completed` or `failed`. 18 or older only (422 `coins-age`).
+        Accounts younger than 30 days may buy at most 7,000 coins per 24 hours
+        (422 `coins-daily-limit`).
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -5378,6 +5380,9 @@ paths:
                         coins_sold: 16800
                         gross: 23988
                         unspent: 23988
+                        refunds: 0
+                        chargebacks: 0
+                        reversed: 0
                     coins_outstanding: 16800
                     wallets: 9
                     gifts_sent: 0
@@ -5385,6 +5390,7 @@ paths:
                     diamonds_on_hold: 0
                     earnings_on_hold: 0
                     creator_share: 0
+                    diamonds_reversed: 0
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -6469,7 +6475,9 @@ components:
         coins:
           type: integer
           format: int64
-          description: Coins the caller holds.
+          description: >-
+            Coins the caller holds. Negative after a refund or chargeback of
+            coins already spent: gifts are refused until a purchase pays it off.
 
     CoinTransaction:
       type: object
@@ -6480,8 +6488,8 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [purchase, gift_sent, refund, adjustment]
-          x-enum-varnames: [CoinTransactionKindPurchase, CoinTransactionKindGiftSent, CoinTransactionKindRefund, CoinTransactionKindAdjustment]
+          enum: [purchase, gift_sent, refund, chargeback, gift_reversed, adjustment]
+          x-enum-varnames: [CoinTransactionKindPurchase, CoinTransactionKindGiftSent, CoinTransactionKindRefund, CoinTransactionKindChargeback, CoinTransactionKindGiftReversed, CoinTransactionKindAdjustment]
         coins:
           type: integer
           format: int64
@@ -6534,7 +6542,8 @@ components:
           description: The payment provider taking the payment.
         status:
           type: string
-          enum: [pending, completed, failed]
+          enum: [pending, completed, failed, refunded, charged_back]
+          x-enum-varnames: [CoinPurchaseStatusPending, CoinPurchaseStatusCompleted, CoinPurchaseStatusFailed, CoinPurchaseStatusRefunded, CoinPurchaseStatusChargedBack]
         checkout_url:
           type: [string, "null"]
           description: The provider's page where the user pays (pending purchases only).
@@ -6549,7 +6558,7 @@ components:
 
     CoinCurrencySales:
       type: object
-      required: [currency, purchases, coins_sold, gross, unspent]
+      required: [currency, purchases, coins_sold, gross, unspent, refunds, chargebacks, reversed]
       properties:
         currency:
           type: string
@@ -6567,10 +6576,22 @@ components:
           type: integer
           format: int64
           description: Money paid for coins still in wallets (deferred revenue), minor units.
+        refunds:
+          type: integer
+          format: int64
+          description: Purchases the provider refunded.
+        chargebacks:
+          type: integer
+          format: int64
+          description: Purchases taken back by the buyer's bank.
+        reversed:
+          type: integer
+          format: int64
+          description: Money paid back for refunds and chargebacks, minor units (not in gross).
 
     CoinsSummary:
       type: object
-      required: [currencies, coins_outstanding, wallets, gifts_sent, coins_spent, diamonds_on_hold, earnings_on_hold, creator_share]
+      required: [currencies, coins_outstanding, wallets, gifts_sent, coins_spent, diamonds_on_hold, earnings_on_hold, creator_share, diamonds_reversed]
       properties:
         currencies:
           type: array
@@ -6601,6 +6622,10 @@ components:
           type: integer
           format: int64
           description: Creators' share of all gifts, USD minor units.
+        diamonds_reversed:
+          type: integer
+          format: int64
+          description: Diamonds taken back from creators because the buyer's payment was refunded or charged back.
 
     Gift:
       type: object

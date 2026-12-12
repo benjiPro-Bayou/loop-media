@@ -1668,6 +1668,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/helpdesk/requesters/{user_id}/coins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The customer's user ID. */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * A customer's coins
+         * @description The customer's coin balance, latest wallet history and coin purchases, read-only, for the customer panel (OQ-D2). Recorded in the audit log. Support role and step-up MFA required.
+         */
+        get: operations["getRequesterCoins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/helpdesk/tickets/{ticket_id}": {
         parameters: {
             query?: never;
@@ -2390,7 +2413,7 @@ export interface paths {
         put?: never;
         /**
          * Buy a coin pack
-         * @description Starts a purchase and returns the payment provider's checkout page (`checkout_url`). Loop never takes card details. The coins arrive when the provider confirms the payment; poll the purchase until it is `completed` or `failed`. 18 or older only (422 `coins-age`).
+         * @description Starts a purchase and returns the payment provider's checkout page (`checkout_url`). Loop never takes card details. The coins arrive when the provider confirms the payment; poll the purchase until it is `completed` or `failed`. 18 or older only (422 `coins-age`). Accounts younger than 30 days may buy at most 7,000 coins per 24 hours (422 `coins-daily-limit`).
          */
         post: operations["startCoinPurchase"];
         delete?: never;
@@ -2930,7 +2953,7 @@ export interface components {
         CoinWallet: {
             /**
              * Format: int64
-             * @description Coins the caller holds.
+             * @description Coins the caller holds. Negative after a refund or chargeback of coins already spent: gifts are refused until a purchase pays it off.
              */
             coins: number;
         };
@@ -2938,7 +2961,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "purchase" | "gift_sent" | "refund" | "adjustment";
+            kind: "purchase" | "gift_sent" | "refund" | "chargeback" | "gift_reversed" | "adjustment";
             /**
              * Format: int64
              * @description Signed; coins received are positive, coins spent negative.
@@ -2971,7 +2994,7 @@ export interface components {
             /** @description The payment provider taking the payment. */
             provider: string;
             /** @enum {string} */
-            status: "pending" | "completed" | "failed";
+            status: "pending" | "completed" | "failed" | "refunded" | "charged_back";
             /** @description The provider's page where the user pays (pending purchases only). */
             checkout_url: string | null;
             failure_reason: string | null;
@@ -2996,6 +3019,21 @@ export interface components {
              * @description Money paid for coins still in wallets (deferred revenue), minor units.
              */
             unspent: number;
+            /**
+             * Format: int64
+             * @description Purchases the provider refunded.
+             */
+            refunds: number;
+            /**
+             * Format: int64
+             * @description Purchases taken back by the buyer's bank.
+             */
+            chargebacks: number;
+            /**
+             * Format: int64
+             * @description Money paid back for refunds and chargebacks, minor units (not in gross).
+             */
+            reversed: number;
         };
         CoinsSummary: {
             currencies: components["schemas"]["CoinCurrencySales"][];
@@ -3025,6 +3063,11 @@ export interface components {
              * @description Creators' share of all gifts, USD minor units.
              */
             creator_share: number;
+            /**
+             * Format: int64
+             * @description Diamonds taken back from creators because the buyer's payment was refunded or charged back.
+             */
+            diamonds_reversed: number;
         };
         Gift: {
             /** Format: uuid */
@@ -3124,6 +3167,12 @@ export interface components {
              */
             coins: number;
             count: number;
+        };
+        CustomerCoins: {
+            /** Format: int64 */
+            coins: number;
+            transactions: components["schemas"]["CoinTransaction"][];
+            purchases: components["schemas"]["CoinPurchase"][];
         };
         Money: {
             /** @description ISO 4217 code. */
@@ -7274,6 +7323,33 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getRequesterCoins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The customer's user ID. */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer's coins. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCoins"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];

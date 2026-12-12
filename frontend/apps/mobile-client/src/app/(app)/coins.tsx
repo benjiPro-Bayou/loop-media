@@ -9,7 +9,14 @@ import { color, font, radius } from "../../lib/theme";
 // checkout page, and the wallet history. Prices in birr first (Sol, 12 Dec
 // 2026), with USD for buyers abroad.
 const CURRENCIES = ["ETB", "USD"] as const;
-const KIND: Record<string, string> = { purchase: "Bought", gift_sent: "Gift sent", refund: "Refunded", adjustment: "Adjusted by Loop" };
+const KIND: Record<string, string> = {
+  purchase: "Bought",
+  gift_sent: "Gift sent",
+  refund: "Refunded",
+  chargeback: "Payment taken back by your bank",
+  gift_reversed: "Gift returned",
+  adjustment: "Adjusted by Loop",
+};
 
 export default function Coins() {
   const [currency, setCurrency] = useState<(typeof CURRENCIES)[number]>("ETB");
@@ -40,6 +47,11 @@ export default function Coins() {
           <Text style={styles.balanceText}>{coins === null ? "—" : coins.toLocaleString("en")}</Text>
           <Text style={styles.muted}>coins</Text>
         </View>
+        {coins !== null && coins < 0 ? (
+          <Text style={styles.muted}>
+            A refunded or reversed payment left you owing {(-coins).toLocaleString("en")} coins. Your next purchase pays this first; gifts are paused until then.
+          </Text>
+        ) : null}
         {message ? (
           <Text style={styles.message} accessibilityLiveRegion="polite">
             {message}
