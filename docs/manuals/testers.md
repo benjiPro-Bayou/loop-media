@@ -80,7 +80,12 @@ A message from someone you don't follow goes to **Inbox**, then **Message
 requests**, until you tap **Accept** or reply. Search does not show people
 you blocked or who blocked you, or their videos.
 
-Parts with no server API yet (trends on Discover, sounds, LIVE gifts,
+Coins and gifts: **Settings**, **Coins** shows your balance and coin packs
+in birr and US dollars. Buying opens a test checkout page with **Pay
+(test)** and **Decline**; no money moves. In someone else's LIVE stream,
+tap a gift in the gift bar to send it.
+
+Parts with no server API yet (trends on Discover, sounds,
 screen time and family pairing) show the design's sample content in the
 test APK, marked with a **PREVIEW** label; the test APK also fills an empty
 inbox or activity list with sample content. Release builds show an empty

@@ -71,8 +71,11 @@ type CoreAPI struct {
 	// are not on sale.
 	PaymentsFakeSecretFile  string
 	PaymentsFakeCheckoutURL string // the fake provider's checkout page (cmd/dev-pay)
-	LiveAPIURL              string // media server REST API, e.g. http://ome:8081 (moderator stop)
-	LiveAPITokenFile        string
+	// GiftEarningsHold: how long creators' gift earnings wait before they
+	// can be paid out (ADR 0035, default 7 days).
+	GiftEarningsHold time.Duration
+	LiveAPIURL       string // media server REST API, e.g. http://ome:8081 (moderator stop)
+	LiveAPITokenFile string
 	// LiveMinAccountAge: how old an account must be to go LIVE (default 30
 	// days; 0 in the development stack so the seeded creator can stream).
 	LiveMinAccountAge time.Duration
@@ -169,6 +172,9 @@ func LoadCoreAPI() (CoreAPI, error) {
 	}
 	if c.LiveMinAccountAge, err = time.ParseDuration(envOr("LOOP_LIVE_MIN_ACCOUNT_AGE", "720h")); err != nil || c.LiveMinAccountAge < 0 {
 		errs = append(errs, "LOOP_LIVE_MIN_ACCOUNT_AGE")
+	}
+	if c.GiftEarningsHold, err = time.ParseDuration(envOr("LOOP_GIFT_EARNINGS_HOLD", "168h")); err != nil || c.GiftEarningsHold < 0 {
+		errs = append(errs, "LOOP_GIFT_EARNINGS_HOLD")
 	}
 	if c.UploadURLTTL, err = time.ParseDuration(envOr("LOOP_UPLOAD_URL_TTL", "15m")); err != nil {
 		errs = append(errs, "LOOP_UPLOAD_URL_TTL")

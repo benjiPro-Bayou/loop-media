@@ -56,8 +56,19 @@ time on air and how many people are watching. Select **End LIVE** to stop.
   missing.
 - Turn on **Followers only** before you start to let only your followers
   watch and chat.
-- Streaming straight from the phone camera is not available yet. Gifts
-  come in a later release.
+- Streaming straight from the phone camera is not available yet.
+
+## Gifts and earnings
+
+Viewers can send you gifts during a LIVE stream (Rose 1 coin, Coffee 5,
+Star 20, Rocket 99, Crown 299, Galaxy 999). Each coin a viewer spends gives
+you one diamond, worth 0.005 USD.
+
+- Gifts show in the stream's chat for everyone.
+- Earnings wait 7 days (in case a payment is refunded), then become your
+  payee balance, which Loop's finance team pays out.
+- See diamonds, earnings on hold, what is ready for payout and recent gifts
+  in **Studio**, **Analytics**, **Earnings** on the web.
 
 ## Watch LIVE
 

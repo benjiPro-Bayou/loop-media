@@ -23,7 +23,7 @@ export default function Settings() {
                 { i: "person", n: "Account", go: go("/settings/account") },
                 { i: "lock", n: "Privacy", sample: "Public", go: go("/settings/privacy") },
                 { i: "shield", n: "Security & permissions", go: go("/settings/security") },
-                { i: "monetization-on", n: "Balance", sample: "1,240 coins" },
+                { i: "monetization-on", n: "Coins", go: go("/coins") },
               ],
             },
             {

@@ -58,7 +58,7 @@ button{width:100%;padding:14px;border:0;border-radius:12px;font-size:16px;font-w
 
 type view struct {
 	Ref, Currency, Price, Done string
-	Amount, Coins             int64
+	Amount, Coins              int64
 }
 
 func main() {

@@ -214,7 +214,9 @@ func run(m *testing.M) int {
 	notes := notifications.New(pool, notifications.WithNotifier(notifier))
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
-	go func() { _ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, testHold)) }()
+	go func() {
+		_ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, testHold))
+	}()
 	finder := search.New(searchClient, people, videos, soc)
 	go func() { _ = events.Consume(bg, js, "search-indexer", search.Subjects, finder.Handle) }()
 	stats := analytics.New(pool, videos, people)
@@ -225,6 +227,7 @@ func run(m *testing.M) int {
 	}()
 	// TTL 0: tests see standing changes at once.
 	standingCache := moderation.NewStandingCache(pool, 0)
+	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
@@ -240,12 +243,12 @@ func run(m *testing.M) int {
 			DeadLetters:   deadLetters,
 			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),
 			Payments:      payments.New(pool, stepUp),
-			Coins:         coins.New(pool, stepUp, fakePay),
+			Coins:         coins.New(pool, stepUp, fakePay, coins.WithStreams(streams), coins.WithEarningsHold(giftHold)),
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
 			Ads:           ads.New(pool, videos, people, stepUp, ads.WithAlcoholBlockedCountries([]string{"SA"})),
-			Live:          liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc}),
+			Live:          streams,
 			Analytics:     stats,
 			Roles:         identity.New(pool, directory, stepUp),
 			Search:        finder,

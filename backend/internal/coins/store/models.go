@@ -10,6 +10,39 @@ import (
 	"github.com/google/uuid"
 )
 
+type CoinsCreatorTotal struct {
+	CreatorID        uuid.UUID
+	Gifts            int64
+	Diamonds         int64
+	HeldMinor        int64
+	ReleasedDiamonds int64
+	ReleasedMinor    int64
+	UpdatedAt        time.Time
+}
+
+type CoinsGift struct {
+	ID        uuid.UUID
+	Name      string
+	Icon      string
+	Coins     int64
+	Sort      int32
+	Active    bool
+	CreatedAt time.Time
+}
+
+type CoinsGiftSend struct {
+	ID         uuid.UUID
+	SenderID   uuid.UUID
+	CreatorID  uuid.UUID
+	StreamID   uuid.UUID
+	GiftID     uuid.UUID
+	Count      int32
+	Coins      int64
+	CreatedAt  time.Time
+	ReleaseAt  time.Time
+	ReleasedAt *time.Time
+}
+
 type CoinsPack struct {
 	ID         uuid.UUID
 	Coins      int64

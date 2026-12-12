@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countRecentChat = `-- name: CountRecentChat :one
@@ -184,7 +185,7 @@ func (q *Queries) GetStreamForUpdate(ctx context.Context, id uuid.UUID) (LiveStr
 const insertChat = `-- name: InsertChat :one
 INSERT INTO live.chat_messages (id, stream_id, author_id, body)
 VALUES ($1, $2, $3, $4)
-RETURNING id, stream_id, author_id, body, created_at
+RETURNING id, stream_id, author_id, body, created_at, gift_id, gift_name, gift_icon, gift_coins, gift_count
 `
 
 type InsertChatParams struct {
@@ -208,6 +209,58 @@ func (q *Queries) InsertChat(ctx context.Context, arg InsertChatParams) (LiveCha
 		&i.AuthorID,
 		&i.Body,
 		&i.CreatedAt,
+		&i.GiftID,
+		&i.GiftName,
+		&i.GiftIcon,
+		&i.GiftCoins,
+		&i.GiftCount,
+	)
+	return i, err
+}
+
+const insertGiftChat = `-- name: InsertGiftChat :one
+INSERT INTO live.chat_messages (id, stream_id, author_id, body, gift_id, gift_name, gift_icon, gift_coins, gift_count)
+VALUES ($1, $2, $3, $4,
+        $5, $6, $7, $8, $9)
+RETURNING id, stream_id, author_id, body, created_at, gift_id, gift_name, gift_icon, gift_coins, gift_count
+`
+
+type InsertGiftChatParams struct {
+	ID        uuid.UUID
+	StreamID  uuid.UUID
+	AuthorID  uuid.UUID
+	Body      string
+	GiftID    uuid.NullUUID
+	GiftName  *string
+	GiftIcon  *string
+	GiftCoins pgtype.Int8
+	GiftCount pgtype.Int4
+}
+
+func (q *Queries) InsertGiftChat(ctx context.Context, arg InsertGiftChatParams) (LiveChatMessage, error) {
+	row := q.db.QueryRow(ctx, insertGiftChat,
+		arg.ID,
+		arg.StreamID,
+		arg.AuthorID,
+		arg.Body,
+		arg.GiftID,
+		arg.GiftName,
+		arg.GiftIcon,
+		arg.GiftCoins,
+		arg.GiftCount,
+	)
+	var i LiveChatMessage
+	err := row.Scan(
+		&i.ID,
+		&i.StreamID,
+		&i.AuthorID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.GiftID,
+		&i.GiftName,
+		&i.GiftIcon,
+		&i.GiftCoins,
+		&i.GiftCount,
 	)
 	return i, err
 }
@@ -256,8 +309,8 @@ func (q *Queries) InsertStream(ctx context.Context, arg InsertStreamParams) (Liv
 }
 
 const listChat = `-- name: ListChat :many
-SELECT id, stream_id, author_id, body, created_at FROM (
-  SELECT id, stream_id, author_id, body, created_at FROM live.chat_messages c
+SELECT id, stream_id, author_id, body, created_at, gift_id, gift_name, gift_icon, gift_coins, gift_count FROM (
+  SELECT id, stream_id, author_id, body, created_at, gift_id, gift_name, gift_icon, gift_coins, gift_count FROM live.chat_messages c
   WHERE c.stream_id = $1
     AND ($2::timestamptz IS NULL
          OR (c.created_at, c.id) > ($2::timestamptz, $3::uuid))
@@ -298,6 +351,11 @@ func (q *Queries) ListChat(ctx context.Context, arg ListChatParams) ([]LiveChatM
 			&i.AuthorID,
 			&i.Body,
 			&i.CreatedAt,
+			&i.GiftID,
+			&i.GiftName,
+			&i.GiftIcon,
+			&i.GiftCoins,
+			&i.GiftCount,
 		); err != nil {
 			return nil, err
 		}

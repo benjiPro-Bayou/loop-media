@@ -3641,6 +3641,50 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /helpdesk/requesters/{user_id}/coins:
+    parameters:
+      - name: user_id
+        in: path
+        required: true
+        description: The customer's user ID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getRequesterCoins
+      tags: [helpdesk, coins]
+      summary: A customer's coins
+      description: >-
+        The customer's coin balance, latest wallet history and coin
+        purchases, read-only, for the customer panel (OQ-D2). Recorded in
+        the audit log. Support role and step-up MFA required.
+      responses:
+        "200":
+          description: The customer's coins.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerCoins"
+              examples:
+                coins:
+                  value:
+                    coins: 1359
+                    transactions:
+                      - id: 4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7a9b1d
+                        kind: purchase
+                        coins: 1400
+                        reference: 5c7e9a1b-3d5f-4b7a-9c1e-2b4d6f8a0c2e
+                        created_at: "2026-12-12T09:00:00Z"
+                    purchases: []
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /helpdesk/tickets/{ticket_id}:
     parameters:
       - $ref: "#/components/parameters/TicketId"
@@ -5336,6 +5380,11 @@ paths:
                         unspent: 23988
                     coins_outstanding: 16800
                     wallets: 9
+                    gifts_sent: 0
+                    coins_spent: 0
+                    diamonds_on_hold: 0
+                    earnings_on_hold: 0
+                    creator_share: 0
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -5438,6 +5487,163 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /coins/gifts:
+    get:
+      operationId: listGifts
+      tags: [coins]
+      summary: Gift catalogue
+      description: Gifts a viewer can send during a LIVE stream, cheapest first. `icon` is a Material Symbols name.
+      responses:
+        "200":
+          description: The catalogue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GiftList"
+              examples:
+                gifts:
+                  value:
+                    items:
+                      - id: 7c0a0003-0000-4000-8000-000000000001
+                        name: Rose
+                        icon: local_florist
+                        coins: 1
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /coins/earnings:
+    get:
+      operationId: getGiftEarnings
+      tags: [coins]
+      summary: The caller's gift earnings as a creator
+      description: >-
+        Gifts received, diamonds (1 per coin), earnings still in the 7-day
+        hold, earnings released all time, and the payee balance finance can
+        pay out now, in USD minor units (1 diamond = 0.005 USD).
+      responses:
+        "200":
+          description: The earnings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GiftEarnings"
+              examples:
+                earnings:
+                  value:
+                    currency: USD
+                    gifts: 42
+                    diamonds: 2400
+                    on_hold: 700
+                    released: 500
+                    available: 500
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /coins/earnings/gifts:
+    get:
+      operationId: listGiftsReceived
+      tags: [coins]
+      summary: Gifts the caller received
+      description: Newest first, with when each gift's earnings leave the hold.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of gifts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GiftSendPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c4e
+                        sender_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        stream_id: 1c3e5a7b-9d1f-4b3d-8f5a-7c9e1b3d5f7a
+                        gift_id: 7c0a0003-0000-4000-8000-000000000020
+                        count: 2
+                        coins: 40
+                        created_at: "2026-12-12T09:00:00Z"
+                        release_at: "2026-12-19T09:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /live/streams/{stream_id}/gifts:
+    parameters:
+      - $ref: "#/components/parameters/StreamId"
+    post:
+      operationId: sendGift
+      tags: [live, coins]
+      summary: Send a gift during a LIVE stream
+      description: >-
+        Spends `count` x the gift's coins from the caller's wallet (422
+        `insufficient-coins`), credits the creator one diamond per coin, and
+        posts the gift to the stream's chat. Only on a LIVE stream the caller
+        may watch, never their own (422 `gift-to-self`).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GiftRequest"
+            examples:
+              star:
+                value:
+                  gift_id: 7c0a0003-0000-4000-8000-000000000020
+                  count: 2
+      responses:
+        "201":
+          description: The gift was sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GiftSent"
+              examples:
+                sent:
+                  value:
+                    id: 8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c4e
+                    stream_id: 1c3e5a7b-9d1f-4b3d-8f5a-7c9e1b3d5f7a
+                    gift_id: 7c0a0003-0000-4000-8000-000000000020
+                    count: 2
+                    coins: 40
+                    balance: 1360
+                    created_at: "2026-12-12T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -6364,7 +6570,7 @@ components:
 
     CoinsSummary:
       type: object
-      required: [currencies, coins_outstanding, wallets]
+      required: [currencies, coins_outstanding, wallets, gifts_sent, coins_spent, diamonds_on_hold, earnings_on_hold, creator_share]
       properties:
         currencies:
           type: array
@@ -6377,6 +6583,189 @@ components:
         wallets:
           type: integer
           format: int64
+        gifts_sent:
+          type: integer
+          format: int64
+        coins_spent:
+          type: integer
+          format: int64
+          description: Coins spent on gifts.
+        diamonds_on_hold:
+          type: integer
+          format: int64
+        earnings_on_hold:
+          type: integer
+          format: int64
+          description: Creators' gift earnings still in the hold, USD minor units.
+        creator_share:
+          type: integer
+          format: int64
+          description: Creators' share of all gifts, USD minor units.
+
+    Gift:
+      type: object
+      required: [id, name, icon, coins]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        icon:
+          type: string
+          description: Material Symbols name.
+        coins:
+          type: integer
+          format: int64
+
+    GiftList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Gift"
+
+    GiftRequest:
+      type: object
+      additionalProperties: false
+      required: [gift_id, count]
+      properties:
+        gift_id:
+          type: string
+          format: uuid
+        count:
+          type: integer
+          minimum: 1
+          maximum: 99
+
+    GiftSent:
+      type: object
+      required: [id, stream_id, gift_id, count, coins, balance, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        stream_id:
+          type: string
+          format: uuid
+        gift_id:
+          type: string
+          format: uuid
+        count:
+          type: integer
+        coins:
+          type: integer
+          format: int64
+          description: Coins spent.
+        balance:
+          type: integer
+          format: int64
+          description: The caller's coins after the gift.
+        created_at:
+          type: string
+          format: date-time
+
+    GiftReceived:
+      type: object
+      required: [id, sender_id, stream_id, gift_id, count, coins, created_at, release_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sender_id:
+          type: string
+          format: uuid
+        stream_id:
+          type: string
+          format: uuid
+        gift_id:
+          type: string
+          format: uuid
+        count:
+          type: integer
+        coins:
+          type: integer
+          format: int64
+          description: Coins spent, which is also the diamonds earned.
+        created_at:
+          type: string
+          format: date-time
+        release_at:
+          type: string
+          format: date-time
+          description: When the earnings from this gift leave the hold.
+
+    GiftSendPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/GiftReceived"
+        next_cursor:
+          type: [string, "null"]
+
+    GiftEarnings:
+      type: object
+      required: [currency, gifts, diamonds, on_hold, released, available]
+      properties:
+        currency:
+          type: string
+        gifts:
+          type: integer
+          format: int64
+        diamonds:
+          type: integer
+          format: int64
+        on_hold:
+          type: integer
+          format: int64
+          description: Earnings still in the hold, minor units.
+        released:
+          type: integer
+          format: int64
+          description: Earnings that left the hold, all time, minor units.
+        available:
+          type: integer
+          format: int64
+          description: The payee balance finance can pay out now, minor units.
+
+    ChatGift:
+      type: object
+      required: [id, name, icon, coins, count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        icon:
+          type: string
+        coins:
+          type: integer
+          format: int64
+          description: Coins per gift.
+        count:
+          type: integer
+
+    CustomerCoins:
+      type: object
+      required: [coins, transactions, purchases]
+      properties:
+        coins:
+          type: integer
+          format: int64
+        transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoinTransaction"
+        purchases:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoinPurchase"
 
     Money:
       type: object
@@ -7315,6 +7704,8 @@ components:
         author_id: { type: string, format: uuid }
         body: { type: string }
         created_at: { type: string, format: date-time }
+        gift:
+          $ref: "#/components/schemas/ChatGift"
 
     LiveChatPage:
       type: object

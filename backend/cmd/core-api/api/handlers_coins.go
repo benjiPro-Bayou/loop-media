@@ -89,7 +89,8 @@ func (h *Handlers) GetCoinsSummary(ctx context.Context, _ GetCoinsSummaryRequest
 	if err != nil {
 		return nil, err
 	}
-	out := GetCoinsSummary200JSONResponse{CoinsOutstanding: s.CoinsOutstanding, Wallets: s.Wallets, Currencies: make([]CoinCurrencySales, len(s.Currencies))}
+	out := GetCoinsSummary200JSONResponse{CoinsOutstanding: s.CoinsOutstanding, Wallets: s.Wallets, Currencies: make([]CoinCurrencySales, len(s.Currencies)),
+		GiftsSent: s.GiftsSent, CoinsSpent: s.CoinsSpent, DiamondsOnHold: s.DiamondsOnHold, EarningsOnHold: s.EarningsOnHold, CreatorShare: s.CreatorShare}
 	for i, c := range s.Currencies {
 		out.Currencies[i] = CoinCurrencySales{Currency: c.Currency, Purchases: c.Purchases, CoinsSold: c.CoinsSold, Gross: c.Gross, Unspent: c.Unspent}
 	}
@@ -111,4 +112,66 @@ func (h *Handlers) RetireCoinPack(ctx context.Context, req RetireCoinPackRequest
 		return nil, err
 	}
 	return RetireCoinPack200JSONResponse(coinPackOut(p)), nil
+}
+
+// LIVE gifts and creator earnings (ADR 0035).
+
+func (h *Handlers) ListGifts(ctx context.Context, _ ListGiftsRequestObject) (ListGiftsResponseObject, error) {
+	gifts, err := h.S.Coins.Gifts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := ListGifts200JSONResponse{Items: make([]Gift, len(gifts))}
+	for i, g := range gifts {
+		out.Items[i] = Gift{Id: g.ID, Name: g.Name, Icon: g.Icon, Coins: g.Coins}
+	}
+	return out, nil
+}
+
+func (h *Handlers) SendGift(ctx context.Context, req SendGiftRequestObject) (SendGiftResponseObject, error) {
+	g, err := h.S.Coins.SendGift(ctx, req.StreamId, req.Body.GiftId, req.Body.Count)
+	if err != nil {
+		return nil, err
+	}
+	return SendGift201JSONResponse{Id: g.ID, StreamId: g.StreamID, GiftId: g.GiftID, Count: g.Count, Coins: g.Coins, Balance: g.Balance, CreatedAt: g.CreatedAt}, nil
+}
+
+func (h *Handlers) GetGiftEarnings(ctx context.Context, _ GetGiftEarningsRequestObject) (GetGiftEarningsResponseObject, error) {
+	e, err := h.S.Coins.Earnings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return GetGiftEarnings200JSONResponse{Currency: e.Currency, Gifts: e.Gifts, Diamonds: e.Diamonds, OnHold: e.OnHold, Released: e.Released, Available: e.Available}, nil
+}
+
+func (h *Handlers) ListGiftsReceived(ctx context.Context, req ListGiftsReceivedRequestObject) (ListGiftsReceivedResponseObject, error) {
+	after, err := httpx.DecodeCursor(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	page, err := h.S.Coins.GiftsReceived(ctx, after, httpx.PageSize(req.Params.Limit))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]GiftReceived, len(page.Items))
+	for i, g := range page.Items {
+		items[i] = GiftReceived{Id: g.ID, SenderId: g.SenderID, StreamId: g.StreamID, GiftId: g.GiftID, Count: g.Count, Coins: g.Coins,
+			CreatedAt: g.CreatedAt, ReleaseAt: g.ReleaseAt}
+	}
+	return ListGiftsReceived200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
+}
+
+func (h *Handlers) GetRequesterCoins(ctx context.Context, req GetRequesterCoinsRequestObject) (GetRequesterCoinsResponseObject, error) {
+	c, err := h.S.Coins.CustomerCoins(ctx, req.UserId)
+	if err != nil {
+		return nil, err
+	}
+	out := GetRequesterCoins200JSONResponse{Coins: c.Coins, Transactions: make([]CoinTransaction, len(c.Transactions)), Purchases: make([]CoinPurchase, len(c.Purchases))}
+	for i, t := range c.Transactions {
+		out.Transactions[i] = CoinTransaction{Id: t.ID, Kind: CoinTransactionKind(t.Kind), Coins: t.Coins, Reference: t.Reference, CreatedAt: t.CreatedAt}
+	}
+	for i, p := range c.Purchases {
+		out.Purchases[i] = coinPurchaseOut(p)
+	}
+	return out, nil
 }

@@ -11,11 +11,12 @@ import { config } from "@/lib/config";
 
 // W7 LIVE (ADR 0020): the stream with LIVE badge and viewer count, the host
 // with Follow and Share, and LIVE chat on the right. The page is a viewer
-// heartbeat (every 15 s) and polls chat every 3 s. Gifts need the coins
-// ledger (an open question), so the gift bar and coin balance are not shown.
+// heartbeat (every 15 s) and polls chat every 3 s. Viewers send gifts with
+// their coins from the gift bar (ADR 0035); gifts show in the chat.
 type Stream = Schemas["LiveStream"];
 type Chat = Schemas["LiveChatMessage"];
 type Profile = Schemas["UserProfile"];
+type Gift = Schemas["Gift"];
 
 export default function LivePage() {
   const { id } = useParams<{ id: string }>();
@@ -31,6 +32,30 @@ export default function LivePage() {
   const [sendError, setSendError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const list = useRef<HTMLOListElement>(null);
+  const [gifts, setGifts] = useState<Gift[]>([]);
+  const [coins, setCoins] = useState<number | null>(null);
+  const [giving, setGiving] = useState<string | null>(null);
+  const viewing = stream?.status === "live" && !!me && stream.creator_id !== me.id;
+
+  useEffect(() => {
+    if (!viewing) return;
+    void api.GET("/coins/gifts").then((r) => r.data && setGifts(r.data.items));
+    void api.GET("/coins/wallet").then((r) => r.data && setCoins(r.data.coins));
+  }, [api, viewing]);
+
+  async function give(g: Gift) {
+    setGiving(g.id);
+    setSendError(null);
+    const r = await api.POST("/live/streams/{stream_id}/gifts", {
+      params: { path: { stream_id: id }, header: { "Idempotency-Key": idempotencyKey() } },
+      body: { gift_id: g.id, count: 1 },
+    });
+    setGiving(null);
+    if (r.data) {
+      setCoins(r.data.balance);
+      void pollChat();
+    } else setSendError(r.response.status === 422 && r.error?.type?.endsWith("insufficient-coins") ? "Not enough coins. Get coins in the Loop app." : (r.error?.detail ?? "The gift was not sent."));
+  }
 
   useEffect(() => {
     if (!me) return;
@@ -153,14 +178,28 @@ export default function LivePage() {
           </h2>
           <ol className="live-chat-list" ref={list} aria-live="polite">
             {chat.map((m) => (
-              <li key={m.id}>
-                <Avatar name={names[m.author_id] ?? "?"} size={28} />
+              <li key={m.id} className={m.gift ? "live-chat-gift" : undefined}>
+                {m.gift ? <Icon name={m.gift.icon} size={28} /> : <Avatar name={names[m.author_id] ?? "?"} size={28} />}
                 <p>
                   <strong>{names[m.author_id] ?? "viewer"}</strong> {m.body}
                 </p>
               </li>
             ))}
           </ol>
+          {viewing && gifts.length ? (
+            <div className="live-gifts" role="group" aria-label="Send a gift">
+              <span className="live-coins" aria-label={`${coins ?? 0} coins`}>
+                <Icon name="monetization_on" size={18} /> {coins === null ? "—" : formatCount(coins)}
+              </span>
+              {gifts.map((g) => (
+                <button key={g.id} type="button" className="live-gift" disabled={!!giving} onClick={() => void give(g)} aria-label={`Send ${g.name}, ${g.coins} ${g.coins === 1 ? "coin" : "coins"}`}>
+                  <Icon name={g.icon} size={24} />
+                  <span>{g.name}</span>
+                  <span className="muted small">{g.coins}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
           {live ? (
             <form className="live-say" onSubmit={(e) => void say(e)}>
               {sendError ? (

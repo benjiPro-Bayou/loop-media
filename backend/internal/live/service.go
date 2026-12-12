@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
@@ -117,6 +118,25 @@ type ChatMessage struct {
 	AuthorID  uuid.UUID
 	Body      string
 	CreatedAt time.Time
+	// Gift is set on the line a sent gift posts (ADR 0035).
+	Gift *ChatGift
+}
+
+// ChatGift describes a gift sent during the stream.
+type ChatGift struct {
+	ID    uuid.UUID
+	Name  string
+	Icon  string
+	Coins int64 // per gift
+	Count int
+}
+
+func toChat(r store.LiveChatMessage) ChatMessage {
+	m := ChatMessage{ID: r.ID, StreamID: r.StreamID, AuthorID: r.AuthorID, Body: r.Body, CreatedAt: r.CreatedAt}
+	if r.GiftID.Valid && r.GiftName != nil && r.GiftIcon != nil {
+		m.Gift = &ChatGift{ID: r.GiftID.UUID, Name: *r.GiftName, Icon: *r.GiftIcon, Coins: r.GiftCoins.Int64, Count: int(r.GiftCount.Int32)}
+	}
+	return m
 }
 
 // ChatPage is chat after a cursor, oldest first. Next is the cursor to poll
@@ -194,6 +214,11 @@ type Service interface {
 	Watch(ctx context.Context, id uuid.UUID) (Stream, error)
 	Chat(ctx context.Context, id uuid.UUID, after *httpx.Cursor, limit int) (ChatPage, error)
 	Say(ctx context.Context, id uuid.UUID, body string) (ChatMessage, error)
+	// GiftTarget returns the creator of a LIVE stream the caller may
+	// watch (404 / 422 stream-not-live otherwise).
+	GiftTarget(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	// AnnounceGift posts a sent gift to the stream's chat (no caller check).
+	AnnounceGift(ctx context.Context, streamID, senderID uuid.UUID, g ChatGift) (ChatMessage, error)
 	// Stop is a moderator ending a stream (role moderator, recent MFA; audited).
 	Stop(ctx context.Context, id uuid.UUID, reason string) (Stream, error)
 	// Monitor is the moderators' LIVE overview: streams live now, streams
@@ -601,7 +626,7 @@ func (s *service) Chat(ctx context.Context, id uuid.UUID, after *httpx.Cursor, l
 	}
 	out := ChatPage{Items: make([]ChatMessage, len(rows))}
 	for i, r := range rows {
-		out.Items[i] = ChatMessage{ID: r.ID, StreamID: r.StreamID, AuthorID: r.AuthorID, Body: r.Body, CreatedAt: r.CreatedAt}
+		out.Items[i] = toChat(r)
 	}
 	switch {
 	case len(rows) > 0:
@@ -635,7 +660,30 @@ func (s *service) Say(ctx context.Context, id uuid.UUID, body string) (ChatMessa
 	if err != nil {
 		return ChatMessage{}, err
 	}
-	return ChatMessage{ID: m.ID, StreamID: m.StreamID, AuthorID: m.AuthorID, Body: m.Body, CreatedAt: m.CreatedAt}, nil
+	return toChat(m), nil
+}
+
+// GiftTarget checks that the caller may watch a LIVE stream and returns
+// its creator, for the coins module before a gift is sent (ADR 0035).
+func (s *service) GiftTarget(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	_, r, err := s.liveStream(ctx, id)
+	return r.CreatorID, err
+}
+
+// AnnounceGift posts a sent gift to the stream's chat. The coins module
+// calls it after the gift's money moved; it does not check the caller.
+func (s *service) AnnounceGift(ctx context.Context, streamID, senderID uuid.UUID, g ChatGift) (ChatMessage, error) {
+	body := "sent " + g.Name
+	if g.Count > 1 {
+		body += " x" + strconv.Itoa(g.Count)
+	}
+	m, err := s.q.InsertGiftChat(ctx, store.InsertGiftChatParams{ID: uuid.New(), StreamID: streamID, AuthorID: senderID, Body: body,
+		GiftID: uuid.NullUUID{UUID: g.ID, Valid: true}, GiftName: &g.Name, GiftIcon: &g.Icon,
+		GiftCoins: pgtype.Int8{Int64: g.Coins, Valid: true}, GiftCount: pgtype.Int4{Int32: int32(g.Count), Valid: true}}) // #nosec G115 -- count is 1 to 99
+	if err != nil {
+		return ChatMessage{}, err
+	}
+	return toChat(m), nil
 }
 
 func (s *service) Stop(ctx context.Context, id uuid.UUID, reason string) (Stream, error) {
