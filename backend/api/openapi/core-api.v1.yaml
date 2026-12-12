@@ -51,6 +51,7 @@ tags:
   - name: ledger
   - name: ads
   - name: live
+  - name: coins
   - name: analytics
   - name: admin
 paths:
@@ -5108,6 +5109,340 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /coins/packs:
+    get:
+      operationId: listCoinPacks
+      tags: [coins]
+      summary: Coin packs on sale
+      description: The active coin price list, smallest pack first, optionally for one currency.
+      parameters:
+        - name: currency
+          in: query
+          required: false
+          description: Only packs priced in this ISO 4217 currency.
+          schema:
+            type: string
+            pattern: "^[A-Z]{3}$"
+      responses:
+        "200":
+          description: The price list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoinPackList"
+              examples:
+                packs:
+                  value:
+                    items:
+                      - id: 7c0a0001-0000-4000-8000-000000000070
+                        coins: 70
+                        price: { currency: USD, minor_units: 99 }
+                        active: true
+                        created_at: "2026-12-12T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /coins/wallet:
+    get:
+      operationId: getCoinWallet
+      tags: [coins]
+      summary: The caller's coin balance
+      description: Coins the caller holds, read from the payments ledger.
+      responses:
+        "200":
+          description: The wallet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoinWallet"
+              examples:
+                wallet:
+                  value:
+                    coins: 1400
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /coins/wallet/transactions:
+    get:
+      operationId: listCoinTransactions
+      tags: [coins]
+      summary: The caller's wallet history
+      description: Coins bought, spent and taken back, newest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of history.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoinTransactionPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 4b6d8f0a-2c4e-4a6b-8d0f-1a3c5e7a9b1d
+                        kind: purchase
+                        coins: 1400
+                        reference: 5c7e9a1b-3d5f-4b7a-9c1e-2b4d6f8a0c2e
+                        created_at: "2026-12-12T09:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /coins/purchases:
+    post:
+      operationId: startCoinPurchase
+      tags: [coins]
+      summary: Buy a coin pack
+      description: >-
+        Starts a purchase and returns the payment provider's checkout page
+        (`checkout_url`). Loop never takes card details. The coins arrive
+        when the provider confirms the payment; poll the purchase until it
+        is `completed` or `failed`. 18 or older only (422 `coins-age`).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CoinPurchaseRequest"
+            examples:
+              pack:
+                value:
+                  pack_id: 7c0a0001-0000-4000-8000-000000001400
+      responses:
+        "201":
+          description: The purchase, waiting for payment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoinPurchase"
+              examples:
+                pending:
+                  value:
+                    id: 5c7e9a1b-3d5f-4b7a-9c1e-2b4d6f8a0c2e
+                    pack_id: 7c0a0001-0000-4000-8000-000000001400
+                    coins: 1400
+                    price: { currency: USD, minor_units: 1999 }
+                    provider: fake
+                    status: pending
+                    checkout_url: https://pay.example.test/checkout?ref=fake_5c7e9a1b
+                    failure_reason: null
+                    created_at: "2026-12-12T09:00:00Z"
+                    completed_at: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /coins/purchases/{purchase_id}:
+    parameters:
+      - name: purchase_id
+        in: path
+        required: true
+        description: Purchase ID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getCoinPurchase
+      tags: [coins]
+      summary: One of the caller's purchases
+      description: The status of a coin purchase. Another user's purchase is 404.
+      responses:
+        "200":
+          description: The purchase.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoinPurchase"
+              examples:
+                completed:
+                  value:
+                    id: 5c7e9a1b-3d5f-4b7a-9c1e-2b4d6f8a0c2e
+                    pack_id: 7c0a0001-0000-4000-8000-000000001400
+                    coins: 1400
+                    price: { currency: USD, minor_units: 1999 }
+                    provider: fake
+                    status: completed
+                    checkout_url: null
+                    failure_reason: null
+                    created_at: "2026-12-12T09:00:00Z"
+                    completed_at: "2026-12-12T09:01:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /finance/coins:
+    get:
+      operationId: getCoinsSummary
+      tags: [ledger]
+      summary: Coins sold and unspent
+      description: >-
+        Per price currency: completed purchases, coins sold, gross money and
+        money paid for coins still unspent (deferred revenue); coins held in
+        all wallets. Finance role and step-up MFA required.
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoinsSummary"
+              examples:
+                summary:
+                  value:
+                    currencies:
+                      - currency: USD
+                        purchases: 12
+                        coins_sold: 16800
+                        gross: 23988
+                        unspent: 23988
+                    coins_outstanding: 16800
+                    wallets: 9
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /finance/coin-packs:
+    post:
+      operationId: createCoinPack
+      tags: [ledger]
+      summary: Add a coin pack to the price list
+      description: >-
+        One active pack per size and currency (409). Recorded in the audit
+        log. Finance role and step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CoinPackRequest"
+            examples:
+              pack:
+                value:
+                  coins: 10000
+                  price: { currency: USD, minor_units: 12999 }
+      responses:
+        "201":
+          description: The pack.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoinPack"
+              examples:
+                pack:
+                  value:
+                    id: 6d8f0a2c-4e6a-4b8c-9d0f-2a4c6e8a0b2d
+                    coins: 10000
+                    price: { currency: USD, minor_units: 12999 }
+                    active: true
+                    created_at: "2026-12-12T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /finance/coin-packs/{pack_id}/retire:
+    parameters:
+      - name: pack_id
+        in: path
+        required: true
+        description: Coin pack ID.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: retireCoinPack
+      tags: [ledger]
+      summary: Take a coin pack off the price list
+      description: >-
+        Purchases already started keep their price. Retiring a retired pack
+        changes nothing. Recorded in the audit log. Finance role and step-up
+        MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The retired pack.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoinPack"
+              examples:
+                retired:
+                  value:
+                    id: 6d8f0a2c-4e6a-4b8c-9d0f-2a4c6e8a0b2d
+                    coins: 10000
+                    price: { currency: USD, minor_units: 12999 }
+                    active: false
+                    created_at: "2026-12-12T09:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -5878,6 +6213,170 @@ components:
             $ref: "#/components/schemas/Comment"
         next_cursor:
           type: [string, "null"]
+
+    CoinPack:
+      type: object
+      additionalProperties: false
+      required: [id, coins, price, active, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        coins:
+          type: integer
+          format: int64
+          minimum: 1
+        price:
+          $ref: "#/components/schemas/Money"
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    CoinPackList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoinPack"
+
+    CoinPackRequest:
+      type: object
+      additionalProperties: false
+      required: [coins, price]
+      properties:
+        coins:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 1000000
+        price:
+          $ref: "#/components/schemas/Money"
+
+    CoinWallet:
+      type: object
+      required: [coins]
+      properties:
+        coins:
+          type: integer
+          format: int64
+          description: Coins the caller holds.
+
+    CoinTransaction:
+      type: object
+      required: [id, kind, coins, reference, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [purchase, gift_sent, refund, adjustment]
+          x-enum-varnames: [CoinTransactionKindPurchase, CoinTransactionKindGiftSent, CoinTransactionKindRefund, CoinTransactionKindAdjustment]
+        coins:
+          type: integer
+          format: int64
+          description: Signed; coins received are positive, coins spent negative.
+        reference:
+          type: string
+          format: uuid
+          description: The purchase, gift or refund this line belongs to.
+        created_at:
+          type: string
+          format: date-time
+
+    CoinTransactionPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoinTransaction"
+        next_cursor:
+          type: [string, "null"]
+
+    CoinPurchaseRequest:
+      type: object
+      additionalProperties: false
+      required: [pack_id]
+      properties:
+        pack_id:
+          type: string
+          format: uuid
+
+    CoinPurchase:
+      type: object
+      required: [id, pack_id, coins, price, provider, status, checkout_url, failure_reason, created_at, completed_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pack_id:
+          type: string
+          format: uuid
+        coins:
+          type: integer
+          format: int64
+        price:
+          $ref: "#/components/schemas/Money"
+        provider:
+          type: string
+          description: The payment provider taking the payment.
+        status:
+          type: string
+          enum: [pending, completed, failed]
+        checkout_url:
+          type: [string, "null"]
+          description: The provider's page where the user pays (pending purchases only).
+        failure_reason:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        completed_at:
+          type: [string, "null"]
+          format: date-time
+
+    CoinCurrencySales:
+      type: object
+      required: [currency, purchases, coins_sold, gross, unspent]
+      properties:
+        currency:
+          type: string
+        purchases:
+          type: integer
+          format: int64
+        coins_sold:
+          type: integer
+          format: int64
+        gross:
+          type: integer
+          format: int64
+          description: Money taken for coins, minor units.
+        unspent:
+          type: integer
+          format: int64
+          description: Money paid for coins still in wallets (deferred revenue), minor units.
+
+    CoinsSummary:
+      type: object
+      required: [currencies, coins_outstanding, wallets]
+      properties:
+        currencies:
+          type: array
+          items:
+            $ref: "#/components/schemas/CoinCurrencySales"
+        coins_outstanding:
+          type: integer
+          format: int64
+          description: Coins held in all wallets.
+        wallets:
+          type: integer
+          format: int64
 
     Money:
       type: object

@@ -15,6 +15,7 @@ import (
 	validator "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/benjipro-bayou/loop-media/backend/api/openapi"
+	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
@@ -42,6 +43,10 @@ type RouterDeps struct {
 	Ready func(context.Context) error
 	// Observe, when set, wraps every request (Prometheus metrics).
 	Observe func(http.Handler) http.Handler
+	// PaymentWebhooks, when set, serves payment provider webhooks at
+	// coins.WebhookPath, outside /v1: providers authenticate with a
+	// signature, not a Loop token (ADR 0034).
+	PaymentWebhooks http.Handler
 }
 
 // NewRouter builds core-api's HTTP handler.
@@ -76,6 +81,10 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 
 	if err := apidocs.Mount(r, openapi.CoreAPIv1, d.Verifier, d.Docs); err != nil {
 		return nil, err
+	}
+
+	if d.PaymentWebhooks != nil {
+		r.Handle(coins.WebhookPath, d.PaymentWebhooks)
 	}
 
 	strict := NewStrictHandlerWithOptions(&Handlers{S: d.Services, MediaBaseURL: strings.TrimRight(d.MediaBaseURL, "/")}, nil, StrictHTTPServerOptions{
