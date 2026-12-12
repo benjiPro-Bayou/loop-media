@@ -38,6 +38,7 @@ lists the same decisions by D-number; this table links the two.
 | [0031](0031-push-notifications.md) | Push notifications through Firebase Cloud Messaging | Accepted | |
 | [0032](0032-live-event-stream.md) | Live events over Server-Sent Events | Accepted | OQ-RT1, OQ-RT2 |
 | [0033](0033-release-1-decisions.md) | Release 1 decisions on money, partners, legal and people | Accepted | |
+| [0034](0034-coins.md) | Coins: price list, wallets and purchases (release 2) | Accepted | |
 
 ## How to add one
 

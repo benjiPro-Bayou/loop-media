@@ -24,8 +24,26 @@ the authenticator app: sign out, sign in again with a new code, and retry.
 - **Ledger journal**: every ledger entry, newest first, with its postings
   (debit +, credit −). Entries always balance and can never be changed.
 
+- **Coins and gifts**: coins sold, money taken and money paid for coins
+  still unspent (deferred revenue) per currency, coins held in wallets, and
+  the coin pack price list (ADR 0034).
+
 Bank balances, settlement runs, reconciliation against bank statements,
-disputes, coins and tax are not built yet (ADR 0018).
+disputes and tax are not built yet (ADR 0018).
+
+## Manage the coin price list
+
+1. Open **Coins and gifts**. **Coin packs on sale** lists every pack users
+   can buy, per currency (USD and ETB to start).
+2. To add a pack, enter the **Coins**, the **Price** and the **Currency**
+   under **Add a pack**, then select **Add pack**. Only one pack of each
+   size can be on sale per currency: retire the old one first to change a
+   price.
+3. To stop selling a pack, select **Retire**. Purchases already started
+   keep their price.
+
+Every change is in the audit log. Prices are set per currency; there is no
+automatic exchange rate.
 
 ## Request a payout
 

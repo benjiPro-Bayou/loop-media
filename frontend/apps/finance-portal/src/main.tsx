@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { AdBillingPage } from "./AdBillingPage";
 import { ApiProvider } from "./api";
+import { CoinsPage } from "./CoinsPage";
 import { JournalPage } from "./JournalPage";
 import { OverviewPage } from "./OverviewPage";
 import { PayeesPage } from "./PayeesPage";
@@ -25,6 +26,8 @@ function Routes() {
       <JournalPage />
     ) : path === "/advertisers" ? (
       <AdBillingPage />
+    ) : path === "/coins" ? (
+      <CoinsPage />
     ) : null;
   useEffect(() => {
     if (!page) navigate("/");

@@ -296,6 +296,20 @@ template {
   contents    = "{{ with secret \"secret/data/loop/oauth2-proxy\" }}{{ .Data.data.cookie_secret }}{{ end }}"
 }
 
+# Coins (ADR 0034): the fake payment provider's webhook key, for core-api
+# (checks) and dev-pay (signs).
+template {
+  destination = "/secrets/core-api/payments-fake-secret"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/payments-fake\" }}{{ .Data.data.webhook_secret }}{{ end }}"
+}
+
+template {
+  destination = "/secrets/dev-pay/webhook-secret"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/payments-fake\" }}{{ .Data.data.webhook_secret }}{{ end }}"
+}
+
 # Live streaming (ADR 0020). core-api checks OvenMediaEngine's admission
 # webhook signature and calls its REST API to stop streams.
 template {

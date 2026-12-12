@@ -32,6 +32,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
 	"github.com/benjipro-bayou/loop-media/backend/internal/analytics"
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
+	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
@@ -268,6 +269,10 @@ func run() error {
 	if err := startPushNotices(ctx, cfg, pool, js); err != nil {
 		return err
 	}
+	coinSales, payProvider, err := coinsService(pool, cfg, stepUp)
+	if err != nil {
+		return err
+	}
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
@@ -285,6 +290,7 @@ func run() error {
 			Roles:         identity.New(pool, directory, stepUp),
 			Search:        finder,
 			Payments:      payments.New(pool, stepUp),
+			Coins:         coinSales,
 			Integrations:  integrations.New(pool),
 			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
 			Helpdesk:      helpdesk.New(pool, stepUp),
@@ -292,14 +298,15 @@ func run() error {
 			Live:          streams,
 			Analytics:     stats,
 		},
-		Verifier:    verifier,
-		Standing:    standingCache.Lookup,
-		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
-		RateLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: cfg.RateLimit, Window: cfg.RateWindow, Prefix: "rl:core-api:"},
-		Docs:        apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: cfg.StepUpACR},
-		CORS:        httpx.NewCORS(cfg.CORSOrigins),
-		Ready:       pool.Ping,
-		Observe:     func(h http.Handler) http.Handler { return telemetry.TraceMiddleware(metrics.Middleware(h)) },
+		Verifier:        verifier,
+		Standing:        standingCache.Lookup,
+		Idempotency:     &httpx.PGIdempotencyStore{Pool: pool},
+		RateLimiter:     &httpx.RedisRateLimiter{Client: rdb, Limit: cfg.RateLimit, Window: cfg.RateWindow, Prefix: "rl:core-api:"},
+		Docs:            apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: cfg.StepUpACR},
+		CORS:            httpx.NewCORS(cfg.CORSOrigins),
+		Ready:           pool.Ping,
+		Observe:         func(h http.Handler) http.Handler { return telemetry.TraceMiddleware(metrics.Middleware(h)) },
+		PaymentWebhooks: coins.WebhookHandler(coinSales, payProvider),
 	})
 	if err != nil {
 		return err
@@ -392,6 +399,22 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 		case <-t.C:
 		}
 	}
+}
+
+// coinsService wires the coins module (ADR 0034). The fake provider runs
+// when its webhook secret is configured; with no provider, coins are not
+// on sale. Real providers are added here.
+func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy) (coins.Service, coins.Provider, error) {
+	var provider coins.Provider
+	if cfg.PaymentsFakeSecretFile != "" {
+		s, err := secrets.ReadFile(cfg.PaymentsFakeSecretFile)
+		if err != nil {
+			return nil, nil, fmt.Errorf("fake payments secret: %w", err)
+		}
+		provider = coins.FakeProvider{Secret: []byte(s), CheckoutURL: cfg.PaymentsFakeCheckoutURL}
+		slog.Warn("coins: the FAKE payment provider is on; no real money is taken")
+	}
+	return coins.New(pool, stepUp, provider), provider, nil
 }
 
 // liveService wires the live module. LIVE is optional: without an ingest
