@@ -1668,6 +1668,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/helpdesk/requesters/{user_id}/coins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The customer's user ID. */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * A customer's coins
+         * @description The customer's coin balance, latest wallet history and coin purchases, read-only, for the customer panel (OQ-D2). Recorded in the audit log. Support role and step-up MFA required.
+         */
+        get: operations["getRequesterCoins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/helpdesk/tickets/{ticket_id}": {
         parameters: {
             query?: never;
@@ -2390,7 +2413,7 @@ export interface paths {
         put?: never;
         /**
          * Buy a coin pack
-         * @description Starts a purchase and returns the payment provider's checkout page (`checkout_url`). Loop never takes card details. The coins arrive when the provider confirms the payment; poll the purchase until it is `completed` or `failed`. 18 or older only (422 `coins-age`).
+         * @description Starts a purchase and returns the payment provider's checkout page (`checkout_url`). Loop never takes card details. The coins arrive when the provider confirms the payment; poll the purchase until it is `completed` or `failed`. 18 or older only (422 `coins-age`). Accounts younger than 30 days may buy at most 7,000 coins per 24 hours (422 `coins-daily-limit`).
          */
         post: operations["startCoinPurchase"];
         delete?: never;
@@ -2479,6 +2502,89 @@ export interface paths {
          * @description Purchases already started keep their price. Retiring a retired pack changes nothing. Recorded in the audit log. Finance role and step-up MFA required.
          */
         post: operations["retireCoinPack"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coins/gifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gift catalogue
+         * @description Gifts a viewer can send during a LIVE stream, cheapest first. `icon` is a Material Symbols name.
+         */
+        get: operations["listGifts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coins/earnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's gift earnings as a creator
+         * @description Gifts received, diamonds (1 per coin), earnings still in the 7-day hold, earnings released all time, and the payee balance finance can pay out now, in USD minor units (1 diamond = 0.005 USD).
+         */
+        get: operations["getGiftEarnings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coins/earnings/gifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gifts the caller received
+         * @description Newest first, with when each gift's earnings leave the hold.
+         */
+        get: operations["listGiftsReceived"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/streams/{stream_id}/gifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a gift during a LIVE stream
+         * @description Spends `count` x the gift's coins from the caller's wallet (422 `insufficient-coins`), credits the creator one diamond per coin, and posts the gift to the stream's chat. Only on a LIVE stream the caller may watch, never their own (422 `gift-to-self`).
+         */
+        post: operations["sendGift"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2847,7 +2953,7 @@ export interface components {
         CoinWallet: {
             /**
              * Format: int64
-             * @description Coins the caller holds.
+             * @description Coins the caller holds. Negative after a refund or chargeback of coins already spent: gifts are refused until a purchase pays it off.
              */
             coins: number;
         };
@@ -2855,7 +2961,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "purchase" | "gift_sent" | "refund" | "adjustment";
+            kind: "purchase" | "gift_sent" | "refund" | "chargeback" | "gift_reversed" | "adjustment";
             /**
              * Format: int64
              * @description Signed; coins received are positive, coins spent negative.
@@ -2888,7 +2994,7 @@ export interface components {
             /** @description The payment provider taking the payment. */
             provider: string;
             /** @enum {string} */
-            status: "pending" | "completed" | "failed";
+            status: "pending" | "completed" | "failed" | "refunded" | "charged_back";
             /** @description The provider's page where the user pays (pending purchases only). */
             checkout_url: string | null;
             failure_reason: string | null;
@@ -2913,6 +3019,21 @@ export interface components {
              * @description Money paid for coins still in wallets (deferred revenue), minor units.
              */
             unspent: number;
+            /**
+             * Format: int64
+             * @description Purchases the provider refunded.
+             */
+            refunds: number;
+            /**
+             * Format: int64
+             * @description Purchases taken back by the buyer's bank.
+             */
+            chargebacks: number;
+            /**
+             * Format: int64
+             * @description Money paid back for refunds and chargebacks, minor units (not in gross).
+             */
+            reversed: number;
         };
         CoinsSummary: {
             currencies: components["schemas"]["CoinCurrencySales"][];
@@ -2923,6 +3044,135 @@ export interface components {
             coins_outstanding: number;
             /** Format: int64 */
             wallets: number;
+            /** Format: int64 */
+            gifts_sent: number;
+            /**
+             * Format: int64
+             * @description Coins spent on gifts.
+             */
+            coins_spent: number;
+            /** Format: int64 */
+            diamonds_on_hold: number;
+            /**
+             * Format: int64
+             * @description Creators' gift earnings still in the hold, USD minor units.
+             */
+            earnings_on_hold: number;
+            /**
+             * Format: int64
+             * @description Creators' share of all gifts, USD minor units.
+             */
+            creator_share: number;
+            /**
+             * Format: int64
+             * @description Diamonds taken back from creators because the buyer's payment was refunded or charged back.
+             */
+            diamonds_reversed: number;
+        };
+        Gift: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Material Symbols name. */
+            icon: string;
+            /** Format: int64 */
+            coins: number;
+        };
+        GiftList: {
+            items: components["schemas"]["Gift"][];
+        };
+        GiftRequest: {
+            /** Format: uuid */
+            gift_id: string;
+            count: number;
+        };
+        GiftSent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            stream_id: string;
+            /** Format: uuid */
+            gift_id: string;
+            count: number;
+            /**
+             * Format: int64
+             * @description Coins spent.
+             */
+            coins: number;
+            /**
+             * Format: int64
+             * @description The caller's coins after the gift.
+             */
+            balance: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        GiftReceived: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sender_id: string;
+            /** Format: uuid */
+            stream_id: string;
+            /** Format: uuid */
+            gift_id: string;
+            count: number;
+            /**
+             * Format: int64
+             * @description Coins spent, which is also the diamonds earned.
+             */
+            coins: number;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the earnings from this gift leave the hold.
+             */
+            release_at: string;
+        };
+        GiftSendPage: {
+            items: components["schemas"]["GiftReceived"][];
+            next_cursor: string | null;
+        };
+        GiftEarnings: {
+            currency: string;
+            /** Format: int64 */
+            gifts: number;
+            /** Format: int64 */
+            diamonds: number;
+            /**
+             * Format: int64
+             * @description Earnings still in the hold, minor units.
+             */
+            on_hold: number;
+            /**
+             * Format: int64
+             * @description Earnings that left the hold, all time, minor units.
+             */
+            released: number;
+            /**
+             * Format: int64
+             * @description The payee balance finance can pay out now, minor units.
+             */
+            available: number;
+        };
+        ChatGift: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            icon: string;
+            /**
+             * Format: int64
+             * @description Coins per gift.
+             */
+            coins: number;
+            count: number;
+        };
+        CustomerCoins: {
+            /** Format: int64 */
+            coins: number;
+            transactions: components["schemas"]["CoinTransaction"][];
+            purchases: components["schemas"]["CoinPurchase"][];
         };
         Money: {
             /** @description ISO 4217 code. */
@@ -3548,6 +3798,7 @@ export interface components {
             body: string;
             /** Format: date-time */
             created_at: string;
+            gift?: components["schemas"]["ChatGift"];
         };
         LiveChatPage: {
             items: components["schemas"]["LiveChatMessage"][];
@@ -7078,6 +7329,33 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getRequesterCoins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The customer's user ID. */
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The customer's coins. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerCoins"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
     getHelpdeskTicket: {
         parameters: {
             query?: never;
@@ -8411,6 +8689,122 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listGifts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getGiftEarnings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The earnings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftEarnings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listGiftsReceived: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of gifts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftSendPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    sendGift: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiftRequest"];
+            };
+        };
+        responses: {
+            /** @description The gift was sent. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiftSent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

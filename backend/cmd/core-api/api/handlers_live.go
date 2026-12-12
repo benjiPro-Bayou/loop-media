@@ -28,7 +28,11 @@ func liveStreamPage(p httpx.Page[live.Stream]) LiveStreamPage {
 }
 
 func liveChatOut(m live.ChatMessage) LiveChatMessage {
-	return LiveChatMessage{Id: m.ID, StreamId: m.StreamID, AuthorId: m.AuthorID, Body: m.Body, CreatedAt: m.CreatedAt}
+	out := LiveChatMessage{Id: m.ID, StreamId: m.StreamID, AuthorId: m.AuthorID, Body: m.Body, CreatedAt: m.CreatedAt}
+	if g := m.Gift; g != nil {
+		out.Gift = &ChatGift{Id: g.ID, Name: g.Name, Icon: g.Icon, Coins: g.Coins, Count: g.Count}
+	}
+	return out
 }
 
 func (h *Handlers) ListLiveStreams(ctx context.Context, req ListLiveStreamsRequestObject) (ListLiveStreamsResponseObject, error) {

@@ -96,6 +96,9 @@ type CurrencySales struct {
 	Gross     int64
 	// Unspent is money paid for coins users still hold (deferred revenue).
 	Unspent int64
+	// Refunds and Chargebacks count reversed purchases; Reversed is the
+	// money paid back for them (not in Gross).
+	Refunds, Chargebacks, Reversed int64
 }
 
 // Summary is the finance view of coins (design screen F6).
@@ -105,6 +108,15 @@ type Summary struct {
 	CoinsOutstanding int64
 	// Wallets is the number of wallets that ever held coins.
 	Wallets int64
+	// GiftsSent and CoinsSpent count gifts and the coins spent on them.
+	GiftsSent, CoinsSpent int64
+	// DiamondsOnHold is creators' diamonds still in the earnings hold.
+	DiamondsOnHold int64
+	// Earnings in EarningsCurrency: on hold, and the creators' share
+	// recognised in all (gift_creator_share).
+	EarningsOnHold, CreatorShare int64
+	// DiamondsReversed is diamonds clawed back after refunds and chargebacks.
+	DiamondsReversed int64
 }
 
 // Service is the coins module's public interface.
@@ -129,6 +141,19 @@ type Service interface {
 	// HandleProviderEvent applies a verified provider webhook. Replays and
 	// events for purchases no longer pending change nothing.
 	HandleProviderEvent(ctx context.Context, provider string, e ProviderEvent) error
+
+	// Gifts is the gift catalogue (ADR 0035).
+	Gifts(ctx context.Context) ([]Gift, error)
+	// SendGift spends the caller's coins on count gifts during a LIVE
+	// stream they may watch, and posts the gift to the stream's chat.
+	SendGift(ctx context.Context, streamID, giftID uuid.UUID, count int) (GiftSend, error)
+	// Earnings is the caller's gift earnings as a creator.
+	Earnings(ctx context.Context) (Earnings, error)
+	// CustomerCoins is a customer's balance, history and purchases for the
+	// help desk (support role, step-up MFA, audited).
+	CustomerCoins(ctx context.Context, user uuid.UUID) (CustomerCoins, error)
+	// GiftsReceived lists gifts sent to the caller, newest first.
+	GiftsReceived(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[GiftSend], error)
 }
 
 type service struct {
@@ -136,12 +161,19 @@ type service struct {
 	q        *store.Queries
 	stepUp   authz.StepUpPolicy
 	provider Provider
+	streams  Streams
+	hold     time.Duration
+	limit    *purchaseLimit
 	now      func() time.Time
 }
 
 // New returns the coins service. provider takes every new purchase.
-func New(pool *pgxpool.Pool, stepUp authz.StepUpPolicy, provider Provider) Service {
-	return &service{pool: pool, q: store.New(pool), stepUp: stepUp, provider: provider, now: time.Now}
+func New(pool *pgxpool.Pool, stepUp authz.StepUpPolicy, provider Provider, opts ...Option) Service {
+	s := &service{pool: pool, q: store.New(pool), stepUp: stepUp, provider: provider, hold: DefaultEarningsHold, now: time.Now}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 var currencyCode = regexp.MustCompile(`^[A-Z]{3}$`)
@@ -317,6 +349,9 @@ func (s *service) StartPurchase(ctx context.Context, packID uuid.UUID) (Purchase
 	if !pack.Active {
 		return Purchase{}, httpx.Unprocessable("coin-pack-retired", "Pack no longer on sale", "this coin pack was taken off the price list")
 	}
+	if err := s.checkLimit(ctx, p.UserID, pack.Coins); err != nil {
+		return Purchase{}, err
+	}
 	row, err := s.q.InsertPurchase(ctx, store.InsertPurchaseParams{ID: uuid.New(), UserID: p.UserID, PackID: pack.ID, Coins: pack.Coins,
 		Currency: pack.Currency, PriceMinor: pack.PriceMinor, Provider: s.provider.Name()})
 	if err != nil {
@@ -362,11 +397,16 @@ func (s *service) Summary(ctx context.Context) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	bal, err := payments.BalancesByCode(ctx, s.pool, payments.AccountCoinLiability, payments.AccountCoinWallet)
+	gt, err := s.q.GiftTotals(ctx)
 	if err != nil {
 		return Summary{}, err
 	}
-	out := Summary{Currencies: []CurrencySales{}}
+	bal, err := payments.BalancesByCode(ctx, s.pool, payments.AccountCoinLiability, payments.AccountCoinWallet,
+		payments.AccountEarningsHold, payments.AccountGiftCreatorShare)
+	if err != nil {
+		return Summary{}, err
+	}
+	out := Summary{Currencies: []CurrencySales{}, GiftsSent: gt.Gifts, CoinsSpent: gt.Coins, DiamondsOnHold: gt.DiamondsOnHold, DiamondsReversed: gt.DiamondsReversed}
 	unspent := map[string]int64{}
 	for _, b := range bal {
 		switch {
@@ -374,11 +414,16 @@ func (s *service) Summary(ctx context.Context) (Summary, error) {
 			out.CoinsOutstanding, out.Wallets = -b.Balance, b.Owners
 		case b.Code == payments.AccountCoinLiability:
 			unspent[b.Currency] = -b.Balance
+		case b.Code == payments.AccountEarningsHold && b.Currency == EarningsCurrency:
+			out.EarningsOnHold = -b.Balance
+		case b.Code == payments.AccountGiftCreatorShare && b.Currency == EarningsCurrency:
+			out.CreatorShare = b.Balance
 		}
 	}
 	for _, r := range sales {
 		c := strings.TrimSpace(r.Currency)
-		out.Currencies = append(out.Currencies, CurrencySales{Currency: c, Purchases: r.Purchases, CoinsSold: r.Coins, Gross: r.GrossMinor, Unspent: unspent[c]})
+		out.Currencies = append(out.Currencies, CurrencySales{Currency: c, Purchases: r.Purchases, CoinsSold: r.Coins, Gross: r.GrossMinor, Unspent: unspent[c],
+			Refunds: r.Refunds, Chargebacks: r.Chargebacks, Reversed: r.ReversedMinor})
 	}
 	return out, nil
 }
@@ -396,6 +441,26 @@ func (s *service) HandleProviderEvent(ctx context.Context, provider string, e Pr
 			return nil
 		} else if err != nil {
 			return err
+		}
+		if e.Type == EventChargeRefunded || e.Type == EventChargeDisputed {
+			if pur.Status != StatusCompleted {
+				slog.WarnContext(ctx, "coins: reversal for a purchase that was never paid", "purchase", pur.ID, "status", pur.Status, "type", e.Type)
+				return nil
+			}
+			if e.Currency != strings.TrimSpace(pur.Currency) || e.AmountMinor != pur.PriceMinor {
+				// Loop refunds whole packs only; a partial amount still
+				// reverses the purchase, and finance sees the warning.
+				slog.WarnContext(ctx, "coins: reversal amount differs from the purchase", "purchase", pur.ID,
+					"currency", e.Currency, "minor", e.AmountMinor)
+			}
+			status, reason := StatusRefunded, e.Reason
+			if e.Type == EventChargeDisputed {
+				status = StatusChargedBack
+			}
+			if reason == "" {
+				reason = status
+			}
+			return s.reverseTx(ctx, tx, q, pur, status, reason)
 		}
 		if pur.Status != StatusPending {
 			return nil
@@ -422,13 +487,48 @@ func (s *service) HandleProviderEvent(ctx context.Context, provider string, e Pr
 		if err := q.InsertTransaction(ctx, store.InsertTransactionParams{ID: uuid.New(), UserID: pur.UserID, Kind: KindPurchase, Coins: pur.Coins, Reference: pur.ID}); err != nil {
 			return err
 		}
-		if err := payments.PostTx(ctx, tx, "coin_purchase", pur.ID, SystemActor, payments.CoinCurrency,
-			payments.Leg{Code: payments.AccountCoinIssue, Amount: pur.Coins},
-			payments.Leg{Code: payments.AccountCoinWallet, Owner: pur.UserID, Amount: -pur.Coins}); err != nil {
+		return paidCoinsTx(ctx, tx, pur)
+	})
+}
+
+// CustomerCoins is a customer's coins as the help desk sees them.
+type CustomerCoins struct {
+	Coins        int64
+	Transactions []Transaction
+	Purchases    []Purchase
+}
+
+func (s *service) CustomerCoins(ctx context.Context, user uuid.UUID) (CustomerCoins, error) {
+	p, err := authz.RequireRole(ctx, authz.RoleSupport)
+	if err != nil {
+		return CustomerCoins{}, err
+	}
+	if err := s.stepUp.Check(p); err != nil {
+		return CustomerCoins{}, err
+	}
+	out := CustomerCoins{Transactions: []Transaction{}, Purchases: []Purchase{}}
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		bal, err := payments.BalanceOf(ctx, tx, payments.AccountCoinWallet, user, payments.CoinCurrency)
+		if err != nil {
 			return err
 		}
-		return payments.PostTx(ctx, tx, "coin_purchase", pur.ID, SystemActor, strings.TrimSpace(pur.Currency),
-			payments.Leg{Code: payments.AccountProviderClearing, Amount: pur.PriceMinor},
-			payments.Leg{Code: payments.AccountCoinLiability, Owner: pur.UserID, Amount: -pur.PriceMinor})
+		out.Coins = -bal
+		q := s.q.WithTx(tx)
+		ts, err := q.ListTransactions(ctx, store.ListTransactionsParams{UserID: user, RowLimit: 20})
+		if err != nil {
+			return err
+		}
+		for _, r := range ts {
+			out.Transactions = append(out.Transactions, Transaction{ID: r.ID, Kind: r.Kind, Coins: r.Coins, Reference: r.Reference, CreatedAt: r.CreatedAt})
+		}
+		ps, err := q.ListUserPurchases(ctx, store.ListUserPurchasesParams{UserID: user, RowLimit: 20})
+		if err != nil {
+			return err
+		}
+		for _, r := range ps {
+			out.Purchases = append(out.Purchases, toPurchase(r))
+		}
+		return audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: "coins.viewed_by_support", SubjectType: "user", SubjectID: user})
 	})
+	return out, err
 }

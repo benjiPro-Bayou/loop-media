@@ -269,7 +269,7 @@ func run() error {
 	if err := startPushNotices(ctx, cfg, pool, js); err != nil {
 		return err
 	}
-	coinSales, payProvider, err := coinsService(pool, cfg, stepUp)
+	coinSales, payProvider, err := coinsService(pool, cfg, stepUp, streams)
 	if err != nil {
 		return err
 	}
@@ -388,6 +388,11 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 		} else if n > 0 {
 			slog.Info("ended campaigns settled", "campaigns", n)
 		}
+		if n, err := coins.ReleaseEarnings(ctx, pool, time.Now()); err != nil {
+			slog.Error("gift earnings release failed", "err", err)
+		} else if n > 0 {
+			slog.Info("gift earnings released", "creators", n)
+		}
 		if n, err := adServer.PurgeImpressions(ctx, time.Now()); err != nil {
 			slog.Error("ad impressions purge failed", "err", err)
 		} else if n > 0 {
@@ -404,7 +409,7 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 // coinsService wires the coins module (ADR 0034). The fake provider runs
 // when its webhook secret is configured; with no provider, coins are not
 // on sale. Real providers are added here.
-func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy) (coins.Service, coins.Provider, error) {
+func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy, streams live.Service) (coins.Service, coins.Provider, error) {
 	var provider coins.Provider
 	if cfg.PaymentsFakeSecretFile != "" {
 		s, err := secrets.ReadFile(cfg.PaymentsFakeSecretFile)
@@ -414,7 +419,10 @@ func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPol
 		provider = coins.FakeProvider{Secret: []byte(s), CheckoutURL: cfg.PaymentsFakeCheckoutURL}
 		slog.Warn("coins: the FAKE payment provider is on; no real money is taken")
 	}
-	return coins.New(pool, stepUp, provider), provider, nil
+	return coins.New(pool, stepUp, provider, coins.WithStreams(streams), coins.WithEarningsHold(cfg.GiftEarningsHold),
+		coins.WithNewAccountLimit(cfg.CoinsNewAccountAge, cfg.CoinsNewAccountDailyCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
+			return users.CreatedAt(ctx, pool, id)
+		})), provider, nil
 }
 
 // liveService wires the live module. LIVE is optional: without an ingest

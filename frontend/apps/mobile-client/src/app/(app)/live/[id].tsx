@@ -8,15 +8,16 @@ import { Empty, Header, IconButton, PreviewTag, SmallButton, goBack, kit } from 
 import { Avatar, Button, Icon, Screen } from "../../../components/ui";
 import { useApi } from "../../../lib/api";
 import { useEngagement } from "../../../lib/engagement";
-import { useLiveChat, useLiveStream, useLiveStreams } from "../../../lib/live";
+import { GIFT_TINT, giftIcon, useGifts, useSendGift, useWallet, type Gift } from "../../../lib/coins";
+import { useLiveChat, useLiveStream, useLiveStreams, type LiveChat } from "../../../lib/live";
 import { gifts, liveChat, preview } from "../../../lib/preview";
 import { color, font, radius } from "../../../lib/theme";
 import { compact, useProfile } from "../../../lib/videos";
 
 // Screen 18 LIVE viewer (ADR 0020): the LL-HLS stream, host bar with
 // follow, viewer count, chat (polled) and share. "now" opens the stream
-// with the most viewers. Gifts need the coins ledger (an open question),
-// so they appear only in the design's sample room in test builds.
+// with the most viewers. Viewers send gifts from the gift bar with their
+// coins (ADR 0035); gifts show in the chat for everyone.
 export default function Live() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { items, loading } = useLiveStreams(id === "now");
@@ -47,6 +48,13 @@ function Room({ id }: { id: string }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const viewing = live && !!me && stream?.creator_id !== me.id;
+  const gifts = useGifts(viewing);
+  const wallet = useWallet(viewing);
+  const sendGift = useSendGift(id);
+  const [sending, setSending] = useState<string | null>(null);
+  const [balance, setBalance] = useState<number | null>(null);
+  const coins = balance ?? wallet.coins;
   if (followersOnly && !stream) {
     return (
       <Screen>
@@ -66,6 +74,18 @@ function Room({ id }: { id: string }) {
   const handle = profile?.handle ?? "";
   const mine = !!me && stream?.creator_id === me.id;
   const following = stream ? eng.has("follow", stream.creator_id) : false;
+  const give = async (g: Gift) => {
+    if (coins !== null && coins < g.coins) {
+      router.push("/coins");
+      return;
+    }
+    setSending(g.id);
+    setError(null);
+    const r = await sendGift(g);
+    setSending(null);
+    if (r.error) setError(r.error);
+    else if (r.balance !== undefined) setBalance(r.balance);
+  };
   const say = async () => {
     const t = draft.trim();
     if (!t) return;
@@ -117,7 +137,7 @@ function Room({ id }: { id: string }) {
       <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 10) }]}>
         <ScrollView ref={scroll} style={{ maxHeight: 200 }} contentContainerStyle={{ gap: 6 }} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
           {chat.map((c) => (
-            <ChatLine key={c.id} author={c.author_id} body={c.body} />
+            <ChatLine key={c.id} author={c.author_id} body={c.body} gift={c.gift} />
           ))}
         </ScrollView>
         {error ? <Text style={styles.chatError}>{error}</Text> : null}
@@ -130,13 +150,48 @@ function Room({ id }: { id: string }) {
         ) : stream ? (
           <Button label="Back to feed" variant="secondary" onPress={() => goBack()} />
         ) : null}
+        {viewing && gifts.length ? (
+          <View style={styles.giftBar}>
+            <Pressable style={styles.coins} onPress={() => router.push("/coins")} accessibilityRole="button" accessibilityLabel={`${coins ?? 0} coins. Get coins`}>
+              <Icon name="monetization-on" size={16} tint={color.accent} />
+              <Text style={styles.coinsText}>{coins === null ? "—" : compact(coins)}</Text>
+              <Icon name="add" size={14} />
+            </Pressable>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {gifts.map((g) => (
+                <Pressable
+                  key={g.id}
+                  style={[styles.gift, sending === g.id && { backgroundColor: "#252321" }]}
+                  disabled={!!sending}
+                  onPress={() => void give(g)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Send ${g.name}, ${g.coins} ${g.coins === 1 ? "coin" : "coins"}`}
+                >
+                  <Icon name={giftIcon(g.icon)} size={28} tint={GIFT_TINT[g.name] ?? color.text} />
+                  <Text style={styles.giftName}>{g.name}</Text>
+                  <Text style={styles.giftPrice}>{g.coins} coins</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          </View>
+        ) : null}
       </View>
     </Screen>
   );
 }
 
-function ChatLine({ author, body }: { author: string; body: string }) {
+function ChatLine({ author, body, gift }: { author: string; body: string; gift?: LiveChat["gift"] }) {
   const { profile } = useProfile(author, { fresh: false });
+  if (gift) {
+    return (
+      <View style={[styles.giftBanner, { flexDirection: "row", alignItems: "center", gap: 6 }]}>
+        <Icon name={giftIcon(gift.icon)} size={16} tint={color.text} />
+        <Text style={styles.giftText}>
+          <Text style={{ fontFamily: font.uiBold }}>{profile?.handle ?? "viewer"}</Text> {body}
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.msg}>
       <Text style={styles.msgText}>
@@ -270,6 +325,9 @@ const styles = StyleSheet.create({
   chatError: { fontFamily: font.uiMedium, fontSize: 12, color: color.live },
   inputRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   input: { flex: 1, minHeight: 42, backgroundColor: "rgba(34,33,31,0.9)", borderRadius: radius.pill, paddingHorizontal: 14, color: color.text, fontFamily: font.ui, fontSize: 14 },
+  giftBar: { flexDirection: "row", alignItems: "center", gap: 6 },
+  coins: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "rgba(15,14,13,0.6)", borderRadius: radius.pill, paddingHorizontal: 10, minHeight: 36 },
+  coinsText: { fontFamily: font.uiBold, fontSize: 12, color: color.text },
   gift: { alignItems: "center", width: 68, paddingVertical: 6, borderRadius: radius.md },
   giftName: { fontFamily: font.uiBold, fontSize: 11, color: color.text },
   giftPrice: { fontFamily: font.ui, fontSize: 10, color: color.muted },

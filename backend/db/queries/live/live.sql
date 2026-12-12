@@ -90,3 +90,9 @@ SELECT * FROM live.streams
 WHERE status = 'stopped' AND ended_at >= sqlc.arg(since)
 ORDER BY ended_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: InsertGiftChat :one
+INSERT INTO live.chat_messages (id, stream_id, author_id, body, gift_id, gift_name, gift_icon, gift_coins, gift_count)
+VALUES (sqlc.arg(id), sqlc.arg(stream_id), sqlc.arg(author_id), sqlc.arg(body),
+        sqlc.arg(gift_id), sqlc.arg(gift_name), sqlc.arg(gift_icon), sqlc.arg(gift_coins), sqlc.arg(gift_count))
+RETURNING *;

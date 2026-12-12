@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type LiveChatMessage struct {
@@ -16,6 +17,11 @@ type LiveChatMessage struct {
 	AuthorID  uuid.UUID
 	Body      string
 	CreatedAt time.Time
+	GiftID    uuid.NullUUID
+	GiftName  *string
+	GiftIcon  *string
+	GiftCoins pgtype.Int8
+	GiftCount pgtype.Int4
 }
 
 type LiveStream struct {

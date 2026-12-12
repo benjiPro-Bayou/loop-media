@@ -7,8 +7,8 @@ import { FinanceShell } from "./Shell";
 
 // F6 Coins and gifts ledger (ADR 0034): coins sold, money taken, money paid
 // for coins still unspent (deferred revenue) per currency, coins held in
-// wallets, and the coin pack price list. Gifts and creator shares arrive
-// with LIVE gifts.
+// wallets, LIVE gifts and the creators' share (ADR 0035), and the coin pack
+// price list.
 type Sales = Schemas["CoinCurrencySales"];
 type Pack = Schemas["CoinPack"];
 
@@ -91,6 +91,29 @@ export function CoinsPage() {
         </div>
       </div>
 
+      <section className="op-card op-card-pad" aria-labelledby="gifts-h">
+        <h2 id="gifts-h" className="op-h2">
+          LIVE gifts
+        </h2>
+        <dl className="fi-dl">
+          <dt>Gifts sent</dt>
+          <dd className="op-num">{summary ? summary.gifts_sent.toLocaleString() : "—"}</dd>
+          <dt>Coins spent on gifts</dt>
+          <dd className="op-num">{summary ? summary.coins_spent.toLocaleString() : "—"}</dd>
+          <dt>Creators' share, all time</dt>
+          <dd className="op-num">{summary ? formatMoney(summary.creator_share, "USD") : "—"}</dd>
+          <dt>Creator earnings on hold</dt>
+          <dd className="op-num">
+            {summary ? `${formatMoney(summary.earnings_on_hold, "USD")} · ${summary.diamonds_on_hold.toLocaleString()} diamonds` : "—"}
+          </dd>
+          <dt>Taken back after refunds</dt>
+          <dd className="op-num">{summary ? `${summary.diamonds_reversed.toLocaleString()} diamonds` : "—"}</dd>
+        </dl>
+        <p className="op-mu" style={{ margin: 0, fontSize: 12.5 }}>
+          1 diamond = 0.005 USD. Earnings leave the hold after 7 days and then show under Payees, ready for a payout. If the buyer's payment is refunded or charged back first, the gift is taken back.
+        </p>
+      </section>
+
       <section className="op-card" aria-labelledby="sales-h">
         <div className="op-row" style={{ padding: "12px 16px" }}>
           <h2 id="sales-h" className="op-h2">
@@ -106,6 +129,9 @@ export function CoinsPage() {
                 <th style={{ textAlign: "right" }}>Coins sold</th>
                 <th style={{ textAlign: "right" }}>Money taken</th>
                 <th style={{ textAlign: "right" }}>Unspent</th>
+                <th style={{ textAlign: "right" }}>Refunds</th>
+                <th style={{ textAlign: "right" }}>Chargebacks</th>
+                <th style={{ textAlign: "right" }}>Paid back</th>
               </tr>
             </thead>
             <tbody>
@@ -116,6 +142,9 @@ export function CoinsPage() {
                   <td className="op-num">{r.coins_sold.toLocaleString()}</td>
                   <td className="op-num">{formatMoney(r.gross, r.currency)}</td>
                   <td className="op-num">{formatMoney(r.unspent, r.currency)}</td>
+                  <td className="op-num">{r.refunds.toLocaleString()}</td>
+                  <td className="op-num">{r.chargebacks.toLocaleString()}</td>
+                  <td className="op-num">{formatMoney(r.reversed, r.currency)}</td>
                 </tr>
               ))}
             </tbody>

@@ -12,10 +12,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const coinsBoughtSince = `-- name: CoinsBoughtSince :one
+SELECT COALESCE(sum(coins), 0)::bigint FROM coins.purchases
+WHERE user_id = $1 AND created_at >= $2 AND status <> 'failed'
+`
+
+type CoinsBoughtSinceParams struct {
+	UserID uuid.UUID
+	Since  time.Time
+}
+
+// Coins a user bought or is buying since a time (pending counts too).
+func (q *Queries) CoinsBoughtSince(ctx context.Context, arg CoinsBoughtSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, coinsBoughtSince, arg.UserID, arg.Since)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const completePurchase = `-- name: CompletePurchase :one
 UPDATE coins.purchases SET status = 'completed', completed_at = now()
 WHERE id = $1 AND status = 'pending'
-RETURNING id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at
+RETURNING id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at, reversed_at
 `
 
 func (q *Queries) CompletePurchase(ctx context.Context, id uuid.UUID) (CoinsPurchase, error) {
@@ -35,14 +53,47 @@ func (q *Queries) CompletePurchase(ctx context.Context, id uuid.UUID) (CoinsPurc
 		&i.FailureReason,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.ReversedAt,
 	)
 	return i, err
+}
+
+const dueCreators = `-- name: DueCreators :many
+SELECT DISTINCT creator_id FROM coins.gift_sends
+WHERE released_at IS NULL AND release_at <= $1
+LIMIT $2
+`
+
+type DueCreatorsParams struct {
+	Now      time.Time
+	RowLimit int32
+}
+
+// Creators with gifts whose hold has ended.
+func (q *Queries) DueCreators(ctx context.Context, arg DueCreatorsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, dueCreators, arg.Now, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var creator_id uuid.UUID
+		if err := rows.Scan(&creator_id); err != nil {
+			return nil, err
+		}
+		items = append(items, creator_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const failPurchase = `-- name: FailPurchase :one
 UPDATE coins.purchases SET status = 'failed', failure_reason = $1, completed_at = now()
 WHERE id = $2 AND status = 'pending'
-RETURNING id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at
+RETURNING id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at, reversed_at
 `
 
 type FailPurchaseParams struct {
@@ -67,6 +118,45 @@ func (q *Queries) FailPurchase(ctx context.Context, arg FailPurchaseParams) (Coi
 		&i.FailureReason,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.ReversedAt,
+	)
+	return i, err
+}
+
+const getCreatorTotals = `-- name: GetCreatorTotals :one
+SELECT creator_id, gifts, diamonds, held_minor, released_diamonds, released_minor, updated_at FROM coins.creator_totals WHERE creator_id = $1
+`
+
+func (q *Queries) GetCreatorTotals(ctx context.Context, creatorID uuid.UUID) (CoinsCreatorTotal, error) {
+	row := q.db.QueryRow(ctx, getCreatorTotals, creatorID)
+	var i CoinsCreatorTotal
+	err := row.Scan(
+		&i.CreatorID,
+		&i.Gifts,
+		&i.Diamonds,
+		&i.HeldMinor,
+		&i.ReleasedDiamonds,
+		&i.ReleasedMinor,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getGift = `-- name: GetGift :one
+SELECT id, name, icon, coins, sort, active, created_at FROM coins.gifts WHERE id = $1
+`
+
+func (q *Queries) GetGift(ctx context.Context, id uuid.UUID) (CoinsGift, error) {
+	row := q.db.QueryRow(ctx, getGift, id)
+	var i CoinsGift
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Icon,
+		&i.Coins,
+		&i.Sort,
+		&i.Active,
+		&i.CreatedAt,
 	)
 	return i, err
 }
@@ -92,7 +182,7 @@ func (q *Queries) GetPack(ctx context.Context, id uuid.UUID) (CoinsPack, error) 
 }
 
 const getPurchase = `-- name: GetPurchase :one
-SELECT id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at FROM coins.purchases WHERE id = $1
+SELECT id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at, reversed_at FROM coins.purchases WHERE id = $1
 `
 
 func (q *Queries) GetPurchase(ctx context.Context, id uuid.UUID) (CoinsPurchase, error) {
@@ -112,12 +202,13 @@ func (q *Queries) GetPurchase(ctx context.Context, id uuid.UUID) (CoinsPurchase,
 		&i.FailureReason,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.ReversedAt,
 	)
 	return i, err
 }
 
 const getPurchaseByRefForUpdate = `-- name: GetPurchaseByRefForUpdate :one
-SELECT id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at FROM coins.purchases WHERE provider = $1 AND provider_ref = $2 FOR UPDATE
+SELECT id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at, reversed_at FROM coins.purchases WHERE provider = $1 AND provider_ref = $2 FOR UPDATE
 `
 
 type GetPurchaseByRefForUpdateParams struct {
@@ -142,6 +233,113 @@ func (q *Queries) GetPurchaseByRefForUpdate(ctx context.Context, arg GetPurchase
 		&i.FailureReason,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.ReversedAt,
+	)
+	return i, err
+}
+
+const giftTotals = `-- name: GiftTotals :one
+SELECT COALESCE(sum(coins - reversed_coins), 0)::bigint AS coins, count(*)::bigint AS gifts,
+       COALESCE(sum(coins - reversed_coins) FILTER (WHERE released_at IS NULL), 0)::bigint AS diamonds_on_hold,
+       COALESCE(sum(reversed_coins), 0)::bigint AS diamonds_reversed
+FROM coins.gift_sends
+`
+
+type GiftTotalsRow struct {
+	Coins            int64
+	Gifts            int64
+	DiamondsOnHold   int64
+	DiamondsReversed int64
+}
+
+// Coins spent on gifts and diamonds earned, for finance.
+func (q *Queries) GiftTotals(ctx context.Context) (GiftTotalsRow, error) {
+	row := q.db.QueryRow(ctx, giftTotals)
+	var i GiftTotalsRow
+	err := row.Scan(
+		&i.Coins,
+		&i.Gifts,
+		&i.DiamondsOnHold,
+		&i.DiamondsReversed,
+	)
+	return i, err
+}
+
+const heldGiftsBySender = `-- name: HeldGiftsBySender :many
+SELECT id, creator_id, (coins - reversed_coins)::bigint AS remaining FROM coins.gift_sends
+WHERE sender_id = $1 AND released_at IS NULL AND reversed_coins < coins
+ORDER BY created_at DESC, id DESC
+LIMIT 500
+`
+
+type HeldGiftsBySenderRow struct {
+	ID        uuid.UUID
+	CreatorID uuid.UUID
+	Remaining int64
+}
+
+// Gifts a user sent whose creator earnings are still on hold, newest first.
+func (q *Queries) HeldGiftsBySender(ctx context.Context, senderID uuid.UUID) ([]HeldGiftsBySenderRow, error) {
+	rows, err := q.db.Query(ctx, heldGiftsBySender, senderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HeldGiftsBySenderRow
+	for rows.Next() {
+		var i HeldGiftsBySenderRow
+		if err := rows.Scan(&i.ID, &i.CreatorID, &i.Remaining); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertGiftSend = `-- name: InsertGiftSend :one
+INSERT INTO coins.gift_sends (id, sender_id, creator_id, stream_id, gift_id, count, coins, release_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, sender_id, creator_id, stream_id, gift_id, count, coins, created_at, release_at, released_at, reversed_coins
+`
+
+type InsertGiftSendParams struct {
+	ID        uuid.UUID
+	SenderID  uuid.UUID
+	CreatorID uuid.UUID
+	StreamID  uuid.UUID
+	GiftID    uuid.UUID
+	Count     int32
+	Coins     int64
+	ReleaseAt time.Time
+}
+
+func (q *Queries) InsertGiftSend(ctx context.Context, arg InsertGiftSendParams) (CoinsGiftSend, error) {
+	row := q.db.QueryRow(ctx, insertGiftSend,
+		arg.ID,
+		arg.SenderID,
+		arg.CreatorID,
+		arg.StreamID,
+		arg.GiftID,
+		arg.Count,
+		arg.Coins,
+		arg.ReleaseAt,
+	)
+	var i CoinsGiftSend
+	err := row.Scan(
+		&i.ID,
+		&i.SenderID,
+		&i.CreatorID,
+		&i.StreamID,
+		&i.GiftID,
+		&i.Count,
+		&i.Coins,
+		&i.CreatedAt,
+		&i.ReleaseAt,
+		&i.ReleasedAt,
+		&i.ReversedCoins,
 	)
 	return i, err
 }
@@ -203,7 +401,7 @@ func (q *Queries) InsertProviderEvent(ctx context.Context, arg InsertProviderEve
 const insertPurchase = `-- name: InsertPurchase :one
 INSERT INTO coins.purchases (id, user_id, pack_id, coins, currency, price_minor, provider)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at
+RETURNING id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at, reversed_at
 `
 
 type InsertPurchaseParams struct {
@@ -241,6 +439,7 @@ func (q *Queries) InsertPurchase(ctx context.Context, arg InsertPurchaseParams) 
 		&i.FailureReason,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.ReversedAt,
 	)
 	return i, err
 }
@@ -269,6 +468,38 @@ func (q *Queries) InsertTransaction(ctx context.Context, arg InsertTransactionPa
 	return err
 }
 
+const listActiveGifts = `-- name: ListActiveGifts :many
+SELECT id, name, icon, coins, sort, active, created_at FROM coins.gifts WHERE active ORDER BY sort, coins
+`
+
+func (q *Queries) ListActiveGifts(ctx context.Context) ([]CoinsGift, error) {
+	rows, err := q.db.Query(ctx, listActiveGifts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoinsGift
+	for rows.Next() {
+		var i CoinsGift
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Icon,
+			&i.Coins,
+			&i.Sort,
+			&i.Active,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActivePacks = `-- name: ListActivePacks :many
 SELECT id, coins, currency, price_minor, active, created_by, created_at, retired_at FROM coins.packs
 WHERE active AND ($1::text IS NULL OR currency = $1::text)
@@ -293,6 +524,59 @@ func (q *Queries) ListActivePacks(ctx context.Context, currency *string) ([]Coin
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.RetiredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGiftsReceived = `-- name: ListGiftsReceived :many
+SELECT id, sender_id, creator_id, stream_id, gift_id, count, coins, created_at, release_at, released_at, reversed_coins FROM coins.gift_sends
+WHERE creator_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, id DESC
+LIMIT $4
+`
+
+type ListGiftsReceivedParams struct {
+	CreatorID uuid.UUID
+	AfterAt   *time.Time
+	AfterID   uuid.NullUUID
+	RowLimit  int32
+}
+
+func (q *Queries) ListGiftsReceived(ctx context.Context, arg ListGiftsReceivedParams) ([]CoinsGiftSend, error) {
+	rows, err := q.db.Query(ctx, listGiftsReceived,
+		arg.CreatorID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoinsGiftSend
+	for rows.Next() {
+		var i CoinsGiftSend
+		if err := rows.Scan(
+			&i.ID,
+			&i.SenderID,
+			&i.CreatorID,
+			&i.StreamID,
+			&i.GiftID,
+			&i.Count,
+			&i.Coins,
+			&i.CreatedAt,
+			&i.ReleaseAt,
+			&i.ReleasedAt,
+			&i.ReversedCoins,
 		); err != nil {
 			return nil, err
 		}
@@ -352,6 +636,99 @@ func (q *Queries) ListTransactions(ctx context.Context, arg ListTransactionsPara
 	return items, nil
 }
 
+const listUserPurchases = `-- name: ListUserPurchases :many
+SELECT id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at, reversed_at FROM coins.purchases WHERE user_id = $1
+ORDER BY created_at DESC, id DESC LIMIT $2
+`
+
+type ListUserPurchasesParams struct {
+	UserID   uuid.UUID
+	RowLimit int32
+}
+
+func (q *Queries) ListUserPurchases(ctx context.Context, arg ListUserPurchasesParams) ([]CoinsPurchase, error) {
+	rows, err := q.db.Query(ctx, listUserPurchases, arg.UserID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CoinsPurchase
+	for rows.Next() {
+		var i CoinsPurchase
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.PackID,
+			&i.Coins,
+			&i.Currency,
+			&i.PriceMinor,
+			&i.Provider,
+			&i.ProviderRef,
+			&i.CheckoutUrl,
+			&i.Status,
+			&i.FailureReason,
+			&i.CreatedAt,
+			&i.CompletedAt,
+			&i.ReversedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockCreatorTotals = `-- name: LockCreatorTotals :one
+INSERT INTO coins.creator_totals (creator_id) VALUES ($1)
+ON CONFLICT (creator_id) DO UPDATE SET creator_id = EXCLUDED.creator_id
+RETURNING creator_id, gifts, diamonds, held_minor, released_diamonds, released_minor, updated_at
+`
+
+func (q *Queries) LockCreatorTotals(ctx context.Context, creatorID uuid.UUID) (CoinsCreatorTotal, error) {
+	row := q.db.QueryRow(ctx, lockCreatorTotals, creatorID)
+	var i CoinsCreatorTotal
+	err := row.Scan(
+		&i.CreatorID,
+		&i.Gifts,
+		&i.Diamonds,
+		&i.HeldMinor,
+		&i.ReleasedDiamonds,
+		&i.ReleasedMinor,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const releaseDueGifts = `-- name: ReleaseDueGifts :one
+WITH released AS (
+    UPDATE coins.gift_sends SET released_at = $1
+    WHERE creator_id = $2 AND released_at IS NULL AND release_at <= $1
+    RETURNING coins - reversed_coins AS coins
+)
+SELECT COALESCE(sum(coins), 0)::bigint AS diamonds, count(*)::bigint AS gifts FROM released
+`
+
+type ReleaseDueGiftsParams struct {
+	Now       *time.Time
+	CreatorID uuid.UUID
+}
+
+type ReleaseDueGiftsRow struct {
+	Diamonds int64
+	Gifts    int64
+}
+
+// Marks a creator's due gifts released and returns their diamonds.
+func (q *Queries) ReleaseDueGifts(ctx context.Context, arg ReleaseDueGiftsParams) (ReleaseDueGiftsRow, error) {
+	row := q.db.QueryRow(ctx, releaseDueGifts, arg.Now, arg.CreatorID)
+	var i ReleaseDueGiftsRow
+	err := row.Scan(&i.Diamonds, &i.Gifts)
+	return i, err
+}
+
 const retirePack = `-- name: RetirePack :one
 UPDATE coins.packs SET active = false, retired_at = now()
 WHERE id = $1 AND active
@@ -374,21 +751,83 @@ func (q *Queries) RetirePack(ctx context.Context, id uuid.UUID) (CoinsPack, erro
 	return i, err
 }
 
+const reverseGiftCoins = `-- name: ReverseGiftCoins :execrows
+UPDATE coins.gift_sends SET reversed_coins = reversed_coins + $1
+WHERE id = $2 AND released_at IS NULL AND coins - reversed_coins >= $1
+`
+
+type ReverseGiftCoinsParams struct {
+	Coins int64
+	ID    uuid.UUID
+}
+
+// Takes coins back from a gift still on hold.
+func (q *Queries) ReverseGiftCoins(ctx context.Context, arg ReverseGiftCoinsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reverseGiftCoins, arg.Coins, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reversePurchase = `-- name: ReversePurchase :one
+UPDATE coins.purchases SET status = $1, failure_reason = $2, reversed_at = now()
+WHERE id = $3 AND status = 'completed'
+RETURNING id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at, reversed_at
+`
+
+type ReversePurchaseParams struct {
+	Status string
+	Reason *string
+	ID     uuid.UUID
+}
+
+// A completed purchase refunded or charged back by the provider.
+func (q *Queries) ReversePurchase(ctx context.Context, arg ReversePurchaseParams) (CoinsPurchase, error) {
+	row := q.db.QueryRow(ctx, reversePurchase, arg.Status, arg.Reason, arg.ID)
+	var i CoinsPurchase
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.PackID,
+		&i.Coins,
+		&i.Currency,
+		&i.PriceMinor,
+		&i.Provider,
+		&i.ProviderRef,
+		&i.CheckoutUrl,
+		&i.Status,
+		&i.FailureReason,
+		&i.CreatedAt,
+		&i.CompletedAt,
+		&i.ReversedAt,
+	)
+	return i, err
+}
+
 const salesByCurrency = `-- name: SalesByCurrency :many
-SELECT currency::text AS currency, count(*)::bigint AS purchases,
-       COALESCE(sum(coins), 0)::bigint AS coins, COALESCE(sum(price_minor), 0)::bigint AS gross_minor
-FROM coins.purchases WHERE status = 'completed'
+SELECT currency::text AS currency,
+       count(*) FILTER (WHERE status = 'completed')::bigint AS purchases,
+       COALESCE(sum(coins) FILTER (WHERE status = 'completed'), 0)::bigint AS coins,
+       COALESCE(sum(price_minor) FILTER (WHERE status = 'completed'), 0)::bigint AS gross_minor,
+       count(*) FILTER (WHERE status = 'refunded')::bigint AS refunds,
+       count(*) FILTER (WHERE status = 'charged_back')::bigint AS chargebacks,
+       COALESCE(sum(price_minor) FILTER (WHERE status IN ('refunded', 'charged_back')), 0)::bigint AS reversed_minor
+FROM coins.purchases WHERE status IN ('completed', 'refunded', 'charged_back')
 GROUP BY currency ORDER BY currency
 `
 
 type SalesByCurrencyRow struct {
-	Currency   string
-	Purchases  int64
-	Coins      int64
-	GrossMinor int64
+	Currency      string
+	Purchases     int64
+	Coins         int64
+	GrossMinor    int64
+	Refunds       int64
+	Chargebacks   int64
+	ReversedMinor int64
 }
 
-// Completed purchases per currency.
+// Paid purchases per currency; refunds and chargebacks counted apart.
 func (q *Queries) SalesByCurrency(ctx context.Context) ([]SalesByCurrencyRow, error) {
 	rows, err := q.db.Query(ctx, salesByCurrency)
 	if err != nil {
@@ -403,6 +842,9 @@ func (q *Queries) SalesByCurrency(ctx context.Context) ([]SalesByCurrencyRow, er
 			&i.Purchases,
 			&i.Coins,
 			&i.GrossMinor,
+			&i.Refunds,
+			&i.Chargebacks,
+			&i.ReversedMinor,
 		); err != nil {
 			return nil, err
 		}
@@ -414,10 +856,28 @@ func (q *Queries) SalesByCurrency(ctx context.Context) ([]SalesByCurrencyRow, er
 	return items, nil
 }
 
+const setCreatorHeld = `-- name: SetCreatorHeld :exec
+UPDATE coins.creator_totals
+SET diamonds = $1, held_minor = $2, updated_at = now()
+WHERE creator_id = $3
+`
+
+type SetCreatorHeldParams struct {
+	Diamonds  int64
+	HeldMinor int64
+	CreatorID uuid.UUID
+}
+
+// A creator's diamonds and held money after gifts were clawed back.
+func (q *Queries) SetCreatorHeld(ctx context.Context, arg SetCreatorHeldParams) error {
+	_, err := q.db.Exec(ctx, setCreatorHeld, arg.Diamonds, arg.HeldMinor, arg.CreatorID)
+	return err
+}
+
 const setPurchaseCheckout = `-- name: SetPurchaseCheckout :one
 UPDATE coins.purchases SET provider_ref = $1, checkout_url = $2
 WHERE id = $3
-RETURNING id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at
+RETURNING id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at, reversed_at
 `
 
 type SetPurchaseCheckoutParams struct {
@@ -443,6 +903,41 @@ func (q *Queries) SetPurchaseCheckout(ctx context.Context, arg SetPurchaseChecko
 		&i.FailureReason,
 		&i.CreatedAt,
 		&i.CompletedAt,
+		&i.ReversedAt,
 	)
 	return i, err
+}
+
+const updateCreatorHeld = `-- name: UpdateCreatorHeld :exec
+UPDATE coins.creator_totals
+SET gifts = gifts + 1, diamonds = $1, held_minor = $2, updated_at = now()
+WHERE creator_id = $3
+`
+
+type UpdateCreatorHeldParams struct {
+	Diamonds  int64
+	HeldMinor int64
+	CreatorID uuid.UUID
+}
+
+func (q *Queries) UpdateCreatorHeld(ctx context.Context, arg UpdateCreatorHeldParams) error {
+	_, err := q.db.Exec(ctx, updateCreatorHeld, arg.Diamonds, arg.HeldMinor, arg.CreatorID)
+	return err
+}
+
+const updateCreatorReleased = `-- name: UpdateCreatorReleased :exec
+UPDATE coins.creator_totals
+SET released_diamonds = $1, released_minor = $2, updated_at = now()
+WHERE creator_id = $3
+`
+
+type UpdateCreatorReleasedParams struct {
+	ReleasedDiamonds int64
+	ReleasedMinor    int64
+	CreatorID        uuid.UUID
+}
+
+func (q *Queries) UpdateCreatorReleased(ctx context.Context, arg UpdateCreatorReleasedParams) error {
+	_, err := q.db.Exec(ctx, updateCreatorReleased, arg.ReleasedDiamonds, arg.ReleasedMinor, arg.CreatorID)
+	return err
 }

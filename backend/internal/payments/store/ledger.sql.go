@@ -422,6 +422,45 @@ func (q *Queries) LockAccount(ctx context.Context, id uuid.UUID) (PaymentsAccoun
 	return i, err
 }
 
+const ownerAccountsForUpdate = `-- name: OwnerAccountsForUpdate :many
+SELECT id, code, owner_id, currency, created_at FROM payments.accounts
+WHERE code = $1 AND owner_id = $2
+ORDER BY currency
+FOR UPDATE
+`
+
+type OwnerAccountsForUpdateParams struct {
+	Code    string
+	OwnerID uuid.NullUUID
+}
+
+// Every account of one code and owner, locked, one per currency.
+func (q *Queries) OwnerAccountsForUpdate(ctx context.Context, arg OwnerAccountsForUpdateParams) ([]PaymentsAccount, error) {
+	rows, err := q.db.Query(ctx, ownerAccountsForUpdate, arg.Code, arg.OwnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PaymentsAccount
+	for rows.Next() {
+		var i PaymentsAccount
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.OwnerID,
+			&i.Currency,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const payoutTotals = `-- name: PayoutTotals :many
 SELECT currency, status::text AS status, count(*)::bigint AS n, sum(amount_minor)::bigint AS amount
 FROM payments.payouts

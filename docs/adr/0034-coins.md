@@ -67,5 +67,5 @@ in birr as well as USD.
 ## Open questions
 
 - OQ-C1: Which real provider, and its fees per channel (R2-2)?
-- OQ-C2: Refunds and chargebacks after coins were spent (R2-5) come with
-  the real provider (sprint 3).
+- OQ-C2: Refunds and chargebacks after coins were spent (R2-5): answered
+  by ADR 0036 (sprint 3).

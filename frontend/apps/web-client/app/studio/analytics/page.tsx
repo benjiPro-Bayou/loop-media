@@ -9,12 +9,12 @@ import { change, compact, watchTime } from "@/lib/analytics";
 
 // WG7 Studio analytics (ADR 0021): period picker, Overview (figures against
 // the period before, daily views, traffic sources, top posts), Content,
-// Followers and LIVE. The design's Viewers tab (audience age, locations) and
-// Earnings tab are left out: demographics are not collected (OQ-AN2) and
-// creator earnings wait for the coins/gifts phase (OQ-AN5).
+// Followers, LIVE and Earnings (LIVE gifts, ADR 0035). The design's Viewers
+// tab (audience age, locations) is left out: demographics are not
+// collected (OQ-AN2).
 type Overview = Schemas["CreatorAnalytics"];
 type LiveStream = Schemas["LiveStream"];
-const TABS = ["Overview", "Content", "Followers", "LIVE"] as const;
+const TABS = ["Overview", "Content", "Followers", "LIVE", "Earnings"] as const;
 type Tab = (typeof TABS)[number];
 const RANGES = [7, 28, 60] as const;
 const SOURCE_LABEL: Record<Overview["sources"][number]["source"], string> = {
@@ -70,7 +70,7 @@ export default function StudioAnalyticsPage() {
         </div>
         {error ? <ProblemNotice title="Could not load analytics" detail={error.message} /> : null}
         <div role="tabpanel" aria-label={tab}>
-          {tab === "LIVE" ? <LiveTab /> : !data ? null : tab === "Overview" ? <OverviewTab data={data} /> : tab === "Content" ? <ContentTab data={data} /> : <FollowersTab data={data} />}
+          {tab === "Earnings" ? <EarningsTab /> : tab === "LIVE" ? <LiveTab /> : !data ? null : tab === "Overview" ? <OverviewTab data={data} /> : tab === "Content" ? <ContentTab data={data} /> : <FollowersTab data={data} />}
         </div>
         <p className="an-note">Days are in UTC. A view counts once per person per video every 30 minutes; your own views, likes and comments are not counted.</p>
       </div>
@@ -252,5 +252,79 @@ function LiveTab() {
         </tbody>
       </table>
     </section>
+  );
+}
+
+const usd = (minor: number) => `$${Math.floor(minor / 100).toLocaleString("en")}.${String(minor % 100).padStart(2, "0")}`;
+
+// Gift earnings (ADR 0035): 1 coin = 1 diamond = $0.005, held 7 days, then
+// added to the payee balance that Loop's finance team pays out.
+function EarningsTab() {
+  const { api } = useApi();
+  const [e, setE] = useState<Schemas["GiftEarnings"] | null>(null);
+  const [gifts, setGifts] = useState<Schemas["GiftReceived"][]>([]);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [error, setError] = useState<Error | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([api.GET("/coins/earnings"), api.GET("/coins/earnings/gifts", { params: { query: { limit: 20 } } }), api.GET("/coins/gifts")])
+      .then(([a, b, c]) => {
+        if (!live) return;
+        setE(unwrap(a));
+        setGifts(unwrap(b).items);
+        setNames(Object.fromEntries(unwrap(c).items.map((g) => [g.id, g.name])));
+      })
+      .catch((err: Error) => live && setError(err));
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (error) return <ProblemNotice title="Could not load earnings" detail={error.message} />;
+  if (!e) return null;
+  return (
+    <>
+      <div className="an-kpis">
+        <div className="an-kpi">
+          <span className="an-kpi-n">Diamonds</span>
+          <strong className="an-kpi-v">{compact(e.diamonds)}</strong>
+          <span className="an-kpi-d">{compact(e.gifts)} gifts received</span>
+        </div>
+        <div className="an-kpi">
+          <span className="an-kpi-n">On hold</span>
+          <strong className="an-kpi-v">{usd(e.on_hold)}</strong>
+          <span className="an-kpi-d">released after 7 days</span>
+        </div>
+        <div className="an-kpi">
+          <span className="an-kpi-n">Ready for payout</span>
+          <strong className="an-kpi-v">{usd(e.available)}</strong>
+          <span className="an-kpi-d">paid by Loop finance</span>
+        </div>
+        <div className="an-kpi">
+          <span className="an-kpi-n">Released, all time</span>
+          <strong className="an-kpi-v">{usd(e.released)}</strong>
+          <span className="an-kpi-d">{e.currency}</span>
+        </div>
+      </div>
+      <section className="an-card">
+        <h2 className="an-card-h">Recent gifts</h2>
+        {gifts.length === 0 ? <p className="muted">No gifts yet. Viewers send gifts during your LIVE streams.</p> : null}
+        <ul className="an-list">
+          {gifts.map((g) => (
+            <li key={g.id}>
+              <div className="an-src">
+                <span>
+                  {names[g.gift_id] ?? "Gift"}
+                  {g.count > 1 ? ` x${g.count}` : ""}
+                </span>
+                <span className="mono">
+                  {g.coins.toLocaleString("en")} diamonds · {new Date(g.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <p className="an-note">1 diamond is worth $0.005: half of what viewers pay for coins after app store and payment fees.</p>
+    </>
   );
 }
