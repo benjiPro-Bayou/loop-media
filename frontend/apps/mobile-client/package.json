@@ -10,7 +10,8 @@
     "export:web": "expo export --platform web --output-dir dist",
     "typecheck": "tsc -p . --noEmit",
     "serve:web": "node scripts/serve-web.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test": "node --test scripts/look-shader.test.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/bricolage-grotesque": "0.4.1",
@@ -18,6 +19,7 @@
     "@expo/metro-runtime": "~58.0.18",
     "@expo/vector-icons": "^15.0.2",
     "@loop/api-client": "*",
+    "@shopify/react-native-skia": "^2.14.0",
     "expo": "~58.1.1",
     "expo-auth-session": "~58.0.20",
     "expo-camera": "~58.0.14",
@@ -35,13 +37,21 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",
+    "react-native-nitro-image": "^0.15.2",
+    "react-native-nitro-modules": "^0.37.2",
+    "react-native-reanimated": "^4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
-    "react-native-web": "~0.21.4"
+    "react-native-vision-camera": "^5.2.5",
+    "react-native-vision-camera-skia": "^5.2.5",
+    "react-native-vision-camera-worklets": "^5.2.5",
+    "react-native-web": "~0.21.4",
+    "react-native-worklets": "^0.13.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@types/react": "~19.3.0",
+    "canvaskit-wasm": "^0.41.0",
     "typescript": "~6.0.3"
   }
 }

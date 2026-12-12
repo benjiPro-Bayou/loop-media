@@ -39,6 +39,24 @@ Web: select **Upload a video**, then **Select file**. Mobile: **Post**, then
   until a moderator has checked them, usually within a day. A file that fails the scan, or is not a supported video, is
   rejected and you get a notice in Activity.
 
+## Filters, beauty and effects
+
+In the phone app's camera (**+**), tap **Filters**, **Beauty** or
+**Effects**. The camera shows your pick live while you record, in Duet too.
+
+- **Filters**: Vivid, Warm, Cool, Golden, Cinema, Dusk, Mint, Pastel,
+  Fade, Mono, Noir and Sepia, with a strength slider.
+- **Beauty**: Smooth (softens skin while keeping edges sharp) and
+  Brighten.
+- **Effects**: Vignette, Film grain, RGB split, Mirror, Pixelate and
+  Dreamy glow.
+
+Change the look after recording in Edit, or give a gallery video a look
+from Post, **Filters & effects**. The look stays for your next clip until
+you tap **Reset**. Your posted video carries the look in every quality and
+in its thumbnail. In Go LIVE the look shows on your preview only, because
+viewers see what your streaming app sends.
+
 ## Go LIVE
 
 Phone: **Create**, then **LIVE**. Add a title (and a topic if you like) and

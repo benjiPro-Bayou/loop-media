@@ -90,12 +90,18 @@ screen time and family pairing) show the design's sample content in the
 test APK, marked with a **PREVIEW** label; the test APK also fills an empty
 inbox or activity list with sample content. Release builds show an empty
 state there instead. "Not interested" and settings are kept on the phone
-until their APIs exist. Recording uses the phone camera; editing tools,
-streaming from the phone camera and phone sign-up say they are not
-available yet.
+until their APIs exist. Recording uses the phone camera with live
+filters, beauty and effects; other editing tools (text, stickers, voice,
+captions, trim), streaming from the phone camera and phone sign-up say they
+are not available yet.
 
 - Sign in, scroll the feed, open comments, add a comment, post a video.
 - Record a clip with **+**, play it back in Edit, and post it.
+- Camera looks: in Create tap **Filters**, **Beauty** or **Effects**, pick
+  a look and check the camera shows it live (also in Duet and the Go LIVE
+  preview). Record, check Edit plays the clip with the look, post it, and
+  check the published video in the feed carries the same look. A gallery
+  upload can get a look from Post → **Filters & effects**.
 - Walk every tab (Home, Discover, Inbox, Me) and the settings pages.
 - Small phones (5 inch), large phones and tablets: the app keeps a
   phone-width column centred on tablets. It runs in portrait only.

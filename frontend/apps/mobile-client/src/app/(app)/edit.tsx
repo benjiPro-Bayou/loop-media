@@ -1,22 +1,27 @@
-import { router } from "expo-router";
-import { useVideoPlayer, VideoView } from "expo-video";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { IconButton, goBack, kit } from "../../components/kit";
+import { LookPanel, type LookTab } from "../../components/LookPanel";
+import { LookVideo } from "../../components/LookVideo";
 import { SoundsSheet } from "../../components/SoundsSheet";
 import { Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
-import { useCreation } from "../../lib/creation";
+import { setCreation, useCreation } from "../../lib/creation";
+import { describeLook } from "../../lib/look";
 import { color, font, radius } from "../../lib/theme";
 
 // Screen 10 Edit: plays back the recorded clip with the chosen sound and
-// the editing tools. Text, stickers, effects, filters, voice, captions and
-// trim need the media pipeline's processing (S7) and say so for now.
+// the editing tools. Filters, Beauty and Effects change the camera look,
+// shown live on the clip and baked into the published video (ADR 0039).
+// Text, stickers, voice, captions and trim are not built yet and say so.
+const LOOK_TOOLS: Record<string, LookTab> = { Effects: "Effects", Filters: "Filters", Beauty: "Beauty" };
 const TOOLS: { n: string; i: IconName }[] = [
+  { n: "Filters", i: "filter-vintage" },
+  { n: "Beauty", i: "face-retouching-natural" },
+  { n: "Effects", i: "auto-awesome" },
   { n: "Text", i: "title" },
   { n: "Stickers", i: "sticky-note-2" },
-  { n: "Effects", i: "auto-awesome" },
-  { n: "Filters", i: "filter-vintage" },
   { n: "Voice", i: "graphic-eq" },
   { n: "Captions", i: "closed-caption" },
   { n: "Trim", i: "content-cut" },
@@ -24,13 +29,13 @@ const TOOLS: { n: string; i: IconName }[] = [
 
 export default function Edit() {
   const insets = useSafeAreaInsets();
-  const { uri, sound } = useCreation();
+  const { uri, sound, look } = useCreation();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const next = () => (from === "post" && router.canGoBack() ? router.back() : router.push("/post"));
   const [sounds, setSounds] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const player = useVideoPlayer(uri ?? null, (p) => {
-    p.loop = true;
-    p.play();
-  });
+  const [panel, setPanel] = useState<LookTab | null>(null);
+  const lookText = describeLook(look);
   useEffect(() => {
     if (!note) return;
     const t = setTimeout(() => setNote(null), 2600);
@@ -40,7 +45,7 @@ export default function Edit() {
   return (
     <Screen style={{ backgroundColor: "#000" }}>
       <View style={styles.stage}>
-        {uri ? <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} /> : <Text style={[kit.overlayLabel, { alignSelf: "center" }]}>RECORDED CLIP PREVIEW</Text>}
+        {uri ? <LookVideo uri={uri} look={look} /> : <Text style={[kit.overlayLabel, { alignSelf: "center" }]}>RECORDED CLIP PREVIEW</Text>}
         <View style={[styles.top, { paddingTop: insets.top + 6 }]}>
           <IconButton icon="arrow-back-ios-new" label="Back" size={22} onPress={() => goBack("/camera")} />
           <Pressable style={styles.soundPill} onPress={() => setSounds(true)} accessibilityRole="button" accessibilityLabel={sound ? `Sound: ${sound.t}` : "Add sound"}>
@@ -53,17 +58,36 @@ export default function Edit() {
         </View>
         <View style={[styles.tools, { top: insets.top + 64 }]}>
           {TOOLS.map((t) => (
-            <Pressable key={t.n} onPress={() => setNote(`${t.n} is coming soon.`)} accessibilityRole="button" accessibilityLabel={t.n} style={styles.tool}>
-              <Icon name={t.i} size={24} />
+            <Pressable
+              key={t.n}
+              onPress={() => {
+                const tab = LOOK_TOOLS[t.n];
+                if (tab) setPanel((p) => (p === tab ? null : tab));
+                else setNote(`${t.n} is coming soon.`);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={t.n}
+              style={styles.tool}
+            >
+              <Icon name={t.i} size={24} tint={LOOK_TOOLS[t.n] && LOOK_TOOLS[t.n] === panel ? color.accent : color.text} />
               <Text style={styles.toolText}>{t.n}</Text>
             </Pressable>
           ))}
         </View>
+        {lookText && !panel ? (
+          <View style={styles.lookTag} accessibilityLabel={`Look: ${lookText}`}>
+            <Icon name="auto-awesome" size={14} tint={color.accent} />
+            <Text style={styles.lookText} numberOfLines={1}>
+              {lookText}
+            </Text>
+          </View>
+        ) : null}
         {note ? (
           <View style={styles.note}>
             <Notice tone="ok" title={note} />
           </View>
         ) : null}
+        {panel ? <LookPanel look={look} onChange={(l) => setCreation({ look: l })} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} /> : null}
       </View>
       <View style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <View style={styles.timeline} accessibilityRole="image" accessibilityLabel="Timeline">
@@ -73,11 +97,11 @@ export default function Edit() {
           <View style={styles.playhead} />
         </View>
         <View style={styles.actions}>
-          <Pressable style={styles.story} onPress={() => router.push("/post")} accessibilityRole="button" accessibilityLabel="Your story">
+          <Pressable style={styles.story} onPress={next} accessibilityRole="button" accessibilityLabel="Your story">
             <View style={styles.storyDot} />
             <Text style={styles.storyText}>Your story</Text>
           </Pressable>
-          <Button label="Next" onPress={() => router.push("/post")} style={{ flex: 1 }} />
+          <Button label="Next" onPress={next} style={{ flex: 1 }} />
         </View>
       </View>
       <SoundsSheet visible={sounds} onClose={() => setSounds(false)} />
@@ -94,6 +118,8 @@ const styles = StyleSheet.create({
   tool: { alignItems: "center", gap: 2, minWidth: 48, minHeight: 44 },
   toolText: { fontFamily: font.uiMedium, fontSize: 10, color: color.text },
   note: { position: "absolute", left: 16, right: 16, bottom: 16 },
+  lookTag: { position: "absolute", left: 12, bottom: 12, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "rgba(15,14,13,0.7)", borderRadius: radius.pill, paddingHorizontal: 10, minHeight: 28, maxWidth: "70%" },
+  lookText: { fontFamily: font.uiBold, fontSize: 12, color: color.text },
   bottom: { padding: 14, gap: 12, backgroundColor: "#000" },
   timeline: { flexDirection: "row", height: 44, borderRadius: radius.sm, borderWidth: 2, borderColor: color.accent, overflow: "hidden" },
   frame: { flex: 1, backgroundColor: color.surface2 },

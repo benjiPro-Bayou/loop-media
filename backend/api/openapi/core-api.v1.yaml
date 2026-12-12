@@ -102,6 +102,16 @@ paths:
                 value:
                   content_type: video/mp4
                   size_bytes: 48213504
+              withLook:
+                value:
+                  content_type: video/mp4
+                  size_bytes: 48213504
+                  look:
+                    filter: golden
+                    strength: 0.8
+                    smooth: 0.5
+                    brighten: 0.3
+                    effect: vignette
       responses:
         "201":
           description: Upload created.
@@ -7868,6 +7878,43 @@ components:
         caption:
           type: string
           maxLength: 2200
+        look:
+          $ref: "#/components/schemas/CameraLook"
+
+    CameraLook:
+      type: object
+      additionalProperties: false
+      description: >-
+        The camera look picked on the phone (ADR 0039): one colour filter
+        with its strength, beauty smoothing and brightening, and one
+        effect. The phone previews it live; the media pipeline bakes the
+        same look into every rendition and the thumbnail. Leave a field
+        out for none.
+      properties:
+        filter:
+          type: string
+          enum: [vivid, warm, cool, golden, cinema, dusk, mint, pastel, fade, mono, noir, sepia]
+        strength:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Filter strength; 1 when left out.
+        smooth:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Beauty skin smoothing (edge-preserving).
+        brighten:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: Beauty brightening.
+        effect:
+          type: string
+          enum: [vignette, grain, chroma, mirror, pixelate, glow]
 
     UploadTicket:
       type: object
