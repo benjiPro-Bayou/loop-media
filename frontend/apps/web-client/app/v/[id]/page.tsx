@@ -4,6 +4,7 @@ import { Avatar, Button, Icon, ProblemNotice, timeAgo } from "@loop/ui";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { PinnedProduct } from "@/components/PinnedProduct";
 import { VideoFrame, creatorLabel, renderCaption } from "@/components/VideoCard";
 import { useWatchTime } from "@/lib/analytics";
 import { useApi } from "@/lib/api";
@@ -91,6 +92,7 @@ export default function VideoPage() {
               </div>
               {video.caption ? <p>{renderCaption(video.caption)}</p> : null}
             </div>
+            <PinnedProduct target="videos" id={video.id} mine={video.creator_id === me?.id} />
             <div className="copy-link">
               <span className="muted">{link}</span>
               <button

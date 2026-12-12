@@ -18,6 +18,7 @@ import { OverviewPage } from "./OverviewPage";
 import { ReportsPage } from "./ReportsPage";
 import { RolesPage } from "./RolesPage";
 import { RulesPage } from "./RulesPage";
+import { ShopPage } from "./ShopPage";
 import { useRoles } from "./Shell";
 import { UserPage } from "./UserPage";
 import { UsersPage } from "./UsersPage";
@@ -47,6 +48,7 @@ function Routes() {
     if (moderator && path === "/users") return <UsersPage />;
     if (moderator && userId) return <UserPage key={userId} id={userId} />;
     if (moderator && path === "/content") return <ContentPage />;
+    if (moderator && path === "/shop") return <ShopPage />;
     if (admin && path === "/audit") return <AuditPage />;
     if (admin && path === "/logs") return <LogsPage />;
     if (admin && path === "/dead-letters") return <DeadLettersPage />;

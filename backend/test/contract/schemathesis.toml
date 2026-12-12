@@ -19,5 +19,11 @@ expected-statuses = ["2xx", "3xx", "401", "403", "404", "409", "422", "429"]
 [[operations]]
 # Cursors are opaque: a string that matches the pattern but was not issued
 # by the server is a 400, as the contract documents.
-include-name-regex = "^GET /(feed|admin/connectors|videos/\\{video_id\\}/comments|users/\\{user_id\\}/videos|reports/mine|moderation/reports|notifications|conversations|conversations/\\{conversation_id\\}/messages|search/users|search/videos|moderation/targets/\\{target_id\\}/reports|admin/audit|support/tickets|helpdesk/tickets|helpdesk/requesters/\\{user_id\\}/tickets|payouts|finance/payees|finance/journal|ads/advertisers|ads/campaigns|ads/credit-limit-requests|live/streams|live/streams/mine|live/streams/\\{stream_id\\}/chat|admin/users|admin/videos|moderation/appeals|moderation/blocked-domains|admin/logs|admin/staff|admin/access-requests|admin/dead-letters|coins/wallet/transactions|coins/earnings/gifts)$"
+include-name-regex = "^GET /(feed|admin/connectors|videos/\\{video_id\\}/comments|users/\\{user_id\\}/videos|reports/mine|moderation/reports|notifications|conversations|conversations/\\{conversation_id\\}/messages|search/users|search/videos|moderation/targets/\\{target_id\\}/reports|admin/audit|support/tickets|helpdesk/tickets|helpdesk/requesters/\\{user_id\\}/tickets|payouts|finance/payees|finance/journal|ads/advertisers|ads/campaigns|ads/credit-limit-requests|live/streams|live/streams/mine|live/streams/\\{stream_id\\}/chat|admin/users|admin/videos|moderation/appeals|moderation/blocked-domains|admin/logs|admin/staff|admin/access-requests|admin/dead-letters|coins/wallet/transactions|coins/earnings/gifts|shop/seller/products|shop/products|admin/shop/sellers|admin/shop/products|shop/orders|shop/seller/orders)$"
 checks.positive_data_acceptance.expected-statuses = ["2xx", "3xx", "400", "401", "403", "404", "409", "422", "429"]
+
+[[operations]]
+# Product photos: the contract takes any image/* body; only JPEG and PNG
+# up to 4096 x 4096 pixels decode, anything else is a 400.
+include-name-regex = "^POST /shop/seller/products/\\{product_id\\}/images$"
+checks.positive_data_acceptance.expected-statuses = ["2xx", "3xx", "400", "401", "403", "404", "409", "413", "415", "422", "429"]

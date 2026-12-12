@@ -57,6 +57,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
 	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 	"github.com/benjipro-bayou/loop-media/backend/internal/search"
+	"github.com/benjipro-bayou/loop-media/backend/internal/shop"
 	"github.com/benjipro-bayou/loop-media/backend/internal/social"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
@@ -228,6 +229,7 @@ func run(m *testing.M) int {
 	// TTL 0: tests see standing changes at once.
 	standingCache := moderation.NewStandingCache(pool, 0)
 	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
+	market := shop.New(pool, stepUp, shopImages, shop.WithPayments(shop.CoinsProvider{P: fakePay}), shop.WithPinTargets(pinTargets(videos, streams)))
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
@@ -243,18 +245,19 @@ func run(m *testing.M) int {
 			DeadLetters:   deadLetters,
 			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),
 			Payments:      payments.New(pool, stepUp),
-			Coins:         coins.New(pool, stepUp, fakePay, coins.WithStreams(streams), coins.WithEarningsHold(giftHold),
+			Coins: coins.New(pool, stepUp, fakePay, coins.WithStreams(streams), coins.WithEarningsHold(giftHold), coins.WithOtherCheckouts(shop.CoinsWebhooks(market)),
 				coins.WithNewAccountLimit(coins.DefaultNewAccountAge, coins.DefaultNewAccountCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
 					return users.CreatedAt(ctx, pool, id)
 				})),
-			Integrations:  integrations.New(pool),
-			Audit:         audit.Trail{Pool: pool, StepUp: stepUp},
-			Helpdesk:      helpdesk.New(pool, stepUp),
-			Ads:           ads.New(pool, videos, people, stepUp, ads.WithAlcoholBlockedCountries([]string{"SA"})),
-			Live:          streams,
-			Analytics:     stats,
-			Roles:         identity.New(pool, directory, stepUp),
-			Search:        finder,
+			Shop:         market,
+			Integrations: integrations.New(pool),
+			Audit:        audit.Trail{Pool: pool, StepUp: stepUp},
+			Helpdesk:     helpdesk.New(pool, stepUp),
+			Ads:          ads.New(pool, videos, people, stepUp, ads.WithAlcoholBlockedCountries([]string{"SA"})),
+			Live:         streams,
+			Analytics:    stats,
+			Roles:        identity.New(pool, directory, stepUp),
+			Search:       finder,
 		},
 		Verifier:    verifier,
 		Standing:    standingCache.Lookup,
@@ -435,4 +438,19 @@ func mustLogs(l admin.Logs, err error) admin.Logs {
 		panic(err)
 	}
 	return l
+}
+
+// pinTargets lets the Shop check who made a video or LIVE stream before a
+// product is pinned on it.
+func pinTargets(videos content.Service, streams live.Service) shop.PinTargets {
+	return shop.PinTargets{
+		VideoCreator: func(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+			v, err := videos.Get(ctx, id)
+			return v.CreatorID, err
+		},
+		StreamCreator: func(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+			s, err := streams.Get(ctx, id)
+			return s.CreatorID, err
+		},
+	}
 }

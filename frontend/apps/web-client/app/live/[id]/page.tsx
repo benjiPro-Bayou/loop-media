@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
 import { LivePlayer } from "@/components/LivePlayer";
+import { PinnedProduct } from "@/components/PinnedProduct";
 import { useApi } from "@/lib/api";
 import { config } from "@/lib/config";
 
@@ -176,6 +177,7 @@ export default function LivePage() {
           <h2 id="chat-h" className="live-chat-h">
             LIVE chat
           </h2>
+          {stream?.status === "live" ? <PinnedProduct target="streams" id={id} mine={!!me && stream.creator_id === me.id} pollMs={30_000} /> : null}
           <ol className="live-chat-list" ref={list} aria-live="polite">
             {chat.map((m) => (
               <li key={m.id} className={m.gift ? "live-chat-gift" : undefined}>

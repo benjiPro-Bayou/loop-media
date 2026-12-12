@@ -243,3 +243,17 @@ button.ad-tab[aria-selected="true"] { background: var(--op-card); }
 .ad-dlmeta dd { margin: 0; }
 .ad-dlpayload { max-width: 420px; max-height: 200px; overflow: auto; margin: 0; padding: 8px; border-radius: 8px; background: #efede8; color: #1a1917; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .ad-dlacts { gap: 6px; flex-wrap: nowrap; }
+
+/* Shop review (ADR 0037) */
+.ad-shop-tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+.ad-shop-list { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ad-shop-card { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px; padding: 14px; }
+.ad-shop-photos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; align-content: start; }
+.ad-shop-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
+.ad-shop-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ad-shop-body .op-h2, .ad-shop-body p { margin: 0; overflow-wrap: anywhere; }
+.ad-shop-desc { white-space: pre-wrap; max-height: 160px; overflow: auto; }
+.ad-shop-table { margin-top: 12px; overflow-x: auto; }
+@media (max-width: 700px) {
+  .ad-shop-card { grid-template-columns: 1fr; }
+}

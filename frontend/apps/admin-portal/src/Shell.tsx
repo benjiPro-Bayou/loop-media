@@ -33,7 +33,7 @@ export function AdminShell({ crumb, title, actions, children }: { crumb: string;
   if (moderator)
     nav.push({
       section: "Manage",
-      items: [item("/users", "group", "Users"), item("/content", "video_library", "Content")],
+      items: [item("/users", "group", "Users"), item("/content", "video_library", "Content"), item("/shop", "storefront", "Shop review")],
     });
   if (admin)
     nav.push({

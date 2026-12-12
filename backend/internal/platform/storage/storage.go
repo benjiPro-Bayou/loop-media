@@ -2,6 +2,7 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -133,4 +134,32 @@ func (m *MinIO) RemovePrefix(ctx context.Context, bucket, prefix string) error {
 		}
 	}
 	return nil
+}
+
+// Put uploads a small object from memory.
+func (m *MinIO) Put(ctx context.Context, bucket, key string, data []byte, contentType string) error {
+	_, err := m.client.PutObject(ctx, bucket, key, bytes.NewReader(data), int64(len(data)), minio.PutObjectOptions{ContentType: contentType})
+	return err
+}
+
+// Remove deletes one object; a missing object is not an error.
+func (m *MinIO) Remove(ctx context.Context, bucket, key string) error {
+	return m.client.RemoveObject(ctx, bucket, key, minio.RemoveObjectOptions{})
+}
+
+// Bucket is one bucket of a MinIO store, for modules that write small
+// objects there (product photos).
+type Bucket struct {
+	Store *MinIO
+	Name  string
+}
+
+// Put uploads a small object from memory.
+func (b Bucket) Put(ctx context.Context, key string, data []byte, contentType string) error {
+	return b.Store.Put(ctx, b.Name, key, data, contentType)
+}
+
+// Remove deletes one object.
+func (b Bucket) Remove(ctx context.Context, key string) error {
+	return b.Store.Remove(ctx, b.Name, key)
 }

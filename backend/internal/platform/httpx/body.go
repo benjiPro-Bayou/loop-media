@@ -8,6 +8,8 @@ import (
 	"math/big"
 	"mime"
 	"net/http"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -21,10 +23,31 @@ const DefaultMaxBodyBytes = 1 << 20
 // normalises the JSON (see NormalizeJSON) before validation, so every
 // later stage (contract validation, idempotency hashing, decoding) sees
 // the same bytes.
-func JSONBodyMiddleware(maxBytes int64) func(http.Handler) http.Handler {
+//
+// Binary routes are the exceptions: a request matching one may carry one
+// of its media types instead, up to its own size cap, read into memory
+// whole (so idempotency hashing sees it).
+func JSONBodyMiddleware(maxBytes int64, binary ...BinaryRoute) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if hasBody(r) {
+				if b, ok := matchBinary(binary, r); ok {
+					if r.ContentLength > b.MaxBytes {
+						WriteProblem(w, r, RequestTooLarge(""))
+						return
+					}
+					raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, b.MaxBytes))
+					if err != nil {
+						WriteProblem(w, r, RequestTooLarge(""))
+						return
+					}
+					r.Body = io.NopCloser(bytes.NewReader(raw))
+					r.ContentLength = int64(len(raw))
+					r.TransferEncoding = nil
+					r.Header.Set("Content-Length", strconv.Itoa(len(raw)))
+					next.ServeHTTP(w, r)
+					return
+				}
 				if !isJSON(r.Header.Get("Content-Type")) {
 					WriteProblem(w, r, UnsupportedMediaType("request bodies must be application/json; charset=utf-8"))
 					return
@@ -56,6 +79,30 @@ func JSONBodyMiddleware(maxBytes int64) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// BinaryRoute lets one path take a non-JSON body. Any method passes the
+// body through, so a wrong method still gets its 405 from the router.
+type BinaryRoute struct {
+	Path     *regexp.Regexp
+	Types    []string // media types without parameters; "image/*" matches any image type
+	MaxBytes int64
+}
+
+func matchBinary(routes []BinaryRoute, r *http.Request) (BinaryRoute, bool) {
+	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		return BinaryRoute{}, false
+	}
+	for _, b := range routes {
+		if b.Path.MatchString(r.URL.Path) && slices.ContainsFunc(b.Types, func(t string) bool {
+			prefix, wild := strings.CutSuffix(t, "/*")
+			return t == mt || (wild && strings.HasPrefix(mt, prefix+"/"))
+		}) {
+			return b, true
+		}
+	}
+	return BinaryRoute{}, false
 }
 
 func hasBody(r *http.Request) bool {

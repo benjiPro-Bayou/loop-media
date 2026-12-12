@@ -15,3 +15,4 @@ CREATE SCHEMA live;
 CREATE SCHEMA analytics;
 CREATE SCHEMA identity;
 CREATE SCHEMA coins;
+CREATE SCHEMA shop;

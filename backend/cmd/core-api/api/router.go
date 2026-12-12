@@ -19,6 +19,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/shop"
 )
 
 // BasePath is where the versioned API is mounted.
@@ -96,7 +97,7 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 
 	r.Route(BasePath, func(v1 chi.Router) {
 		v1.Use(
-			httpx.JSONBodyMiddleware(httpx.DefaultMaxBodyBytes),
+			httpx.JSONBodyMiddleware(httpx.DefaultMaxBodyBytes, productImages),
 			authz.Middleware(d.Verifier),
 			standing(d.Standing),
 			httpx.RateLimitMiddleware(d.RateLimiter, authz.Scope),
@@ -115,6 +116,18 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 		httpx.WriteProblem(w, req, &httpx.Problem{Type: "about:blank", Title: "Method Not Allowed", Status: http.StatusMethodNotAllowed})
 	})
 	return r, nil
+}
+
+// productImages is the one route that takes a binary body: product photos.
+var productImages = httpx.BinaryRoute{Path: regexp.MustCompile(`^` + BasePath + `/shop/seller/products/[^/]+/images$`),
+	Types: []string{"image/*"}, MaxBytes: shop.MaxImageBytes}
+
+func init() {
+	// The contract accepts image/*; the shop decodes and refuses anything
+	// but JPEG and PNG with 400.
+	for _, t := range []string{"image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/tiff", "image/avif", "image/heic", "image/svg+xml"} {
+		openapi3filter.RegisterBodyDecoder(t, openapi3filter.FileBodyDecoder)
+	}
 }
 
 // requestValidator validates every request against the contract and

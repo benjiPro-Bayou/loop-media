@@ -23,6 +23,7 @@ export default function Discover() {
           <Icon name="search" size={20} tint={color.muted} />
           <Text style={styles.searchText}>Search</Text>
         </Pressable>
+        <IconButton icon="storefront" label="Shop" onPress={() => router.push("/shop")} />
         <IconButton icon="qr-code-scanner" label="Scan a Loop code" onPress={() => router.push("/camera")} />
       </View>
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
