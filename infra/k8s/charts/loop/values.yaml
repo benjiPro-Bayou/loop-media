@@ -37,9 +37,13 @@ platform:
   keycloakInternalURL: http://keycloak.identity.svc:8080/auth
   redisAddr: redis.data.svc:6379
   natsURL: tls://nats.data.svc:4222
+  # Dedicated 3-node OpenSearch cluster; it shares nodes with nothing
+  # (logs go to Loki). ADR 0033.
   searchURL: https://opensearch.data.svc:9200
   searchUser: core-api
-  s3Endpoint: minio.storage.svc:9000
+  # Production object storage is Ceph RGW (S3 API); MinIO stays for
+  # development and test only (ADR 0033, OQ-F1). Only the S3 API is used.
+  s3Endpoint: rgw.storage.svc:443
   s3Secure: true
   uploadBucket: quarantine
   newAccountHold: 24h             # first 3 videos of younger accounts wait for review (ADR 0015); 0s turns it off

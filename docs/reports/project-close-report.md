@@ -93,26 +93,20 @@ alerts (runbooks are keyed to today's signals), no pen-test report
 
 ## 7. Open items, proposed owners and dates
 
-Dates are the plan's milestone weeks, counted from the plan's start; the
-product owner should confirm or change them.
+Updated 12 December 2026, after the full build (PRs 1 to 46). The owner
+split by role was accepted on 12 December (ADR 0033, row 12); the product
+owner fills in names and confirms the target weeks, counted from the
+plan's start.
 
-| Item | Owner (role) | Target |
-| --- | --- | --- |
-| Keycloak service accounts (T-003) | Security engineer | Week 8 (M2) |
-| Run the Helm chart (`infra/k8s/charts/loop`, statically validated) on an RKE2 cluster with Linkerd, Vault injector and ingress; platform service charts (T-011, OQ-F2) | Platform engineer | Week 8 (M2) |
-| Observability: tracing (OpenTelemetry) and alert routing (OQ-I1); metrics and 8 alert rules exist | Platform engineer | Week 8 (M2) |
-| ABAC policy set in OPA | Security engineer | Week 12 (M3) |
-| Audit chain anchoring, retention, audited actions; GHCR until Harbor (T-015, OQ-H1 to H3) | Security engineer | Week 12 (M3) |
-| ClamAV, FFmpeg to HLS, playback | Go engineer (media) | Week 14 (M4) |
-| Outbox relay and idempotent consumers; dead-letter queue | Backend lead | Week 14 |
-| Help desk and business portals, remaining screens, WCAG 2.2 AA (T-014) | Frontend engineers | Week 18 (M5) |
-| Bank connector in sandbox; webhook signatures | Go engineer (integrations) | Week 23 (M6) |
-| Live streaming (D-03 decision first) | Architect, Go engineer (media) | Separate phase |
-| Production backups (WAL archiving, second site), agreed RPO and RTO | Platform engineer | Week 24 |
-| Agree SLOs (OQ-I4; k6 test uses proposed targets); capacity test on production-like hardware; third-party penetration test (ZAP API scan done) | QA automation; security engineer | Weeks 24 to 27 |
-| MinIO keep, buy or replace (OQ-F1) | Product owner | Before production |
-| Update third-party images with critical findings (test report) | Platform engineer | Next sprint |
-| Phone on the LAN against the Compose stack without USB (OQ-I2); web client URLs fixed at image build (OQ-I3) | Platform engineer | Week 8 (M2) |
+| Item | Owner (role) | Name | Target |
+| --- | --- | --- | --- |
+| Run the Helm chart on an RKE2 cluster with Linkerd, Vault injector and ingress; Ceph RGW object storage and a 3-node OpenSearch cluster (ADR 0033) | Platform lead | | Week 8 (M2) |
+| Production backups (WAL archiving, second site), agreed RPO and RTO; Vault 2.x upgrade with a restore drill | Platform lead | | Week 24 |
+| Swap the test credentials for real ones (RTMPS certificate, SMTP relay; deployment guide) | Platform lead | | Before production |
+| API and ledger: bank connector in sandbox, webhook signatures; ads billing on the ledger | Backend lead | | Week 23 (M6) |
+| Apps and portals: receiving-team acceptance of the six apps; release 2 scope (Shop, coins and gifts) | Frontend lead | | Release 2 |
+| Secrets and audit: ABAC policy set in OPA; audit chain anchoring to a write-once bucket; third-party penetration test | Security lead | | Weeks 12 to 27 |
+| CSAM and terrorist-content hash matching (PhotoDNA, NCMEC reporting); licence confirmation (AGPL, GPL); per-country ad category list | Security lead with legal | | Before a public launch |
 
 ## 8. Open risks
 
@@ -123,7 +117,7 @@ product owner should confirm or change them.
 | R-03 Live streaming scope growth | Open. Live kept as its own phase |
 | R-04 Security findings late | Reduced: SAST and image scans gate every PR. Open: DAST, pen test, third-party image findings |
 | R-05 Data protection rules unclear | Open. No retention decided per data class |
-| R-06 MinIO community edition in maintenance | Open (OQ-F1). Built from pinned, patched source meanwhile |
+| R-06 MinIO community edition in maintenance | Closed for production: Ceph RGW in production, MinIO for development and test only (ADR 0033) |
 
 ## 9. Lessons learned
 
