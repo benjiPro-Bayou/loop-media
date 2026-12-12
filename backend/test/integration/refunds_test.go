@@ -42,16 +42,20 @@ func balance(t *testing.T, code string, owner uuid.UUID, currency string) int64 
 	return b
 }
 
-func lastKind(t *testing.T, u *user) (api.CoinTransactionKind, int64) {
+// historyLine finds a wallet history line of kind; lines written in one
+// transaction share a timestamp, so their order is not fixed.
+func historyLine(t *testing.T, u *user, kind api.CoinTransactionKind) (int64, bool) {
 	t.Helper()
 	r := do(t, req{method: "GET", path: "/v1/coins/wallet/transactions", as: u})
 	expect(t, r, 200)
 	var page api.CoinTransactionPage
 	r.json(t, &page)
-	if len(page.Items) == 0 {
-		t.Fatal("no wallet history")
+	for _, it := range page.Items {
+		if it.Kind == kind {
+			return it.Coins, true
+		}
 	}
-	return page.Items[0].Kind, page.Items[0].Coins
+	return 0, false
 }
 
 // A refund after the buyer spent coins on gifts still on hold: the gifts
@@ -84,8 +88,11 @@ func TestRefundClawsBackGiftsOnHold(t *testing.T) {
 	if w := wallet(t, &viewer); w != 0 {
 		t.Fatalf("wallet after refund = %d, want 0", w)
 	}
-	if k, c := lastKind(t, &viewer); k != api.CoinTransactionKindRefund || c != -1400 {
-		t.Fatalf("last history line = %s %d", k, c)
+	if c, ok := historyLine(t, &viewer, api.CoinTransactionKindRefund); !ok || c != -1400 {
+		t.Fatalf("refund line = %d %v", c, ok)
+	}
+	if c, ok := historyLine(t, &viewer, api.CoinTransactionKindGiftReversed); !ok || c != 990 {
+		t.Fatalf("gift reversed line = %d %v", c, ok)
 	}
 	if e := earnings(t, &creator); e.Diamonds != 0 || e.OnHold != 0 {
 		t.Fatalf("earnings after clawback = %+v", e)
@@ -117,8 +124,8 @@ func TestChargebackLeavesNegativeWallet(t *testing.T) {
 	if w := wallet(t, &viewer); w != -990 {
 		t.Fatalf("wallet = %d, want -990", w)
 	}
-	if k, _ := lastKind(t, &viewer); k != api.CoinTransactionKindChargeback {
-		t.Fatalf("last history line = %s", k)
+	if c, ok := historyLine(t, &viewer, api.CoinTransactionKindChargeback); !ok || c != -1400 {
+		t.Fatalf("chargeback line = %d %v", c, ok)
 	}
 	if e := earnings(t, &creator); e.Diamonds != 990 || e.Available != 495 {
 		t.Fatalf("creator earnings = %+v", e)
