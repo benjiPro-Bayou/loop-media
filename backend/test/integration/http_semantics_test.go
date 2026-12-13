@@ -13,7 +13,7 @@ import (
 func TestUndeclaredMethodIs405WithAllow(t *testing.T) {
 	u := newUser(t)
 	cases := []struct{ method, path, allow string }{
-		{http.MethodDelete, "/v1/users/me", "GET"},
+		{http.MethodDelete, "/v1/users/me", "GET, PATCH"},
 		{http.MethodOptions, "/v1/videos/uploads", "POST"},
 		{"TRACE", "/v1/videos/" + uuid.NewString(), "GET"},
 		{http.MethodPut, "/v1/videos/" + uuid.NewString() + "/comments", "GET, POST"},

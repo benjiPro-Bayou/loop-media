@@ -39,6 +39,15 @@ type Service interface {
 	Users(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[users.User], error)
 	// Videos finds published videos by caption or hashtag, newest first.
 	Videos(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[content.Video], error)
+	// Hashtags ranks hashtags by published videos using them since
+	// since, most used first (Discover trends, ADR 0041).
+	Hashtags(ctx context.Context, since time.Time, limit int) ([]TagCount, error)
+}
+
+// TagCount is a hashtag (without '#') and how many videos used it.
+type TagCount struct {
+	Tag    string
+	Videos int64
 }
 
 // Blocks answers whether either of two users has blocked the other
@@ -296,4 +305,33 @@ func (s *service) Videos(ctx context.Context, q string, after *httpx.Cursor, lim
 		h, err := s.hidden(ctx, seen, p.UserID, v.CreatorID)
 		return v, err == nil && !h, err
 	})
+}
+
+func (s *service) Hashtags(ctx context.Context, since time.Time, limit int) ([]TagCount, error) {
+	if _, err := authz.FromContext(ctx); err != nil {
+		return nil, err
+	}
+	body := map[string]any{
+		"size":  0,
+		"query": map[string]any{"range": map[string]any{"at": map[string]any{"gte": since.UTC().Format(time.RFC3339)}}},
+		"aggs":  map[string]any{"tags": map[string]any{"terms": map[string]any{"field": "tags", "size": min(max(limit, 1), 50)}}},
+	}
+	var res struct {
+		Aggregations struct {
+			Tags struct {
+				Buckets []struct {
+					Key   string `json:"key"`
+					Count int64  `json:"doc_count"`
+				} `json:"buckets"`
+			} `json:"tags"`
+		} `json:"aggregations"`
+	}
+	if _, err := s.c.do(ctx, "POST", "/"+VideosIndex+"/_search", body, &res); err != nil {
+		return nil, err
+	}
+	out := make([]TagCount, 0, len(res.Aggregations.Tags.Buckets))
+	for _, b := range res.Aggregations.Tags.Buckets {
+		out = append(out, TagCount{Tag: b.Key, Videos: b.Count})
+	}
+	return out, nil
 }

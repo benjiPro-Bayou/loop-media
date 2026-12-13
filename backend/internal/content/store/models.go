@@ -60,6 +60,29 @@ func (ns NullContentVideoState) Value() (driver.Value, error) {
 	return string(ns.ContentVideoState), nil
 }
 
+type ContentPlaylist struct {
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	Name      string
+	CreatedAt time.Time
+}
+
+type ContentPlaylistVideo struct {
+	PlaylistID uuid.UUID
+	VideoID    uuid.UUID
+	AddedAt    time.Time
+}
+
+type ContentSound struct {
+	ID            uuid.UUID
+	OwnerID       uuid.UUID
+	SourceVideoID uuid.UUID
+	Title         string
+	DurationMs    int32
+	AudioKey      string
+	CreatedAt     time.Time
+}
+
 type ContentVideo struct {
 	ID           uuid.UUID
 	CreatorID    uuid.UUID
@@ -78,4 +101,5 @@ type ContentVideo struct {
 	Height       pgtype.Int4
 	RejectReason *string
 	Look         []byte
+	SoundID      uuid.NullUUID
 }

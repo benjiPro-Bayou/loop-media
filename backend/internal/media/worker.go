@@ -38,6 +38,8 @@ type Transcoder interface {
 	Transcode(ctx context.Context, src string, p Probe, dir string) (Output, error)
 	// Bake applies a camera look (ADR 0039); a neutral look returns src.
 	Bake(ctx context.Context, src string, p Probe, look Look, dir string) (string, Probe, error)
+	// Dub replaces the audio with a sound file (ADR 0041).
+	Dub(ctx context.Context, src string, p Probe, sound, dir string) (string, Probe, error)
 }
 
 // Publisher sends a result to JetStream with a fixed message ID.
@@ -90,9 +92,17 @@ type uploaded struct {
 	ContentType string    `json:"content_type"`
 	MediaToken  string    `json:"media_token"`
 	Look        *Look     `json:"look,omitempty"`
+	// Sound is a picked sound whose audio replaces the recording.
+	Sound *struct {
+		AudioKey string `json:"audio_key"`
+	} `json:"sound,omitempty"`
 }
 
 var token = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// soundKey is the only shape of key a sound's audio may have: an
+// audio.m4a this worker wrote into another video's media folder.
+var soundKey = regexp.MustCompile(`^videos/[0-9a-f-]{36}/[0-9a-f]{32}/audio\.m4a$`)
 
 // Handle is the events.Handler for the worker's consumer. A returned
 // error is retried; a bad file is reported as media.rejected, not retried.
@@ -166,6 +176,19 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 		}
 		return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
 	}
+	if err == nil && e.Sound != nil {
+		// Like a look, a sound that fails must not cost the creator the
+		// video: it is published with its recorded audio.
+		dubbed, dp, derr := w.dub(ctx, src, probe, e.Sound.AudioKey, dir)
+		switch {
+		case derr == nil:
+			src, probe = dubbed, dp
+		case ctx.Err() != nil:
+			return ctx.Err()
+		default:
+			log.Warn("could not use the picked sound; publishing the recorded audio", "err", derr)
+		}
+	}
 	if err == nil && e.Look != nil && !e.Look.Neutral() {
 		// A look that fails to bake must not cost the creator the video:
 		// the original is published without it.
@@ -200,12 +223,33 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 		return fmt.Errorf("upload renditions: %w", err)
 	}
 	if err := w.Publish(ctx, events.SubjectMediaTranscoded, events.ResultID(e.VideoID, events.SubjectMediaTranscoded),
-		events.MediaTranscoded{VideoID: e.VideoID, Prefix: prefix, DurationMS: probe.DurationMS, Width: out.Width, Height: out.Height}); err != nil {
+		transcoded(e.VideoID, prefix, probe, out)); err != nil {
 		return err
 	}
 	log.Info("video transcoded", "renditions", len(out.Renditions), "duration_ms", probe.DurationMS)
 	// Last: the original leaves quarantine only once the result is sent.
 	return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Originals, e.ObjectKey)
+}
+
+func transcoded(id uuid.UUID, prefix string, p Probe, o Output) events.MediaTranscoded {
+	r := events.MediaTranscoded{VideoID: id, Prefix: prefix, DurationMS: p.DurationMS, Width: o.Width, Height: o.Height}
+	if o.Audio {
+		r.AudioKey = prefix + "/audio.m4a"
+	}
+	return r
+}
+
+// dub fetches a sound's audio from the media bucket and puts it under
+// the video.
+func (w *Worker) dub(ctx context.Context, src string, p Probe, key, dir string) (string, Probe, error) {
+	if !soundKey.MatchString(key) {
+		return "", Probe{}, fmt.Errorf("sound key %q refused", key)
+	}
+	audio := filepath.Join(dir, "sound.m4a")
+	if err := w.Store.FGet(ctx, w.Buckets.Media, key, audio); err != nil {
+		return "", Probe{}, fmt.Errorf("download sound: %w", err)
+	}
+	return w.Transcoder.Dub(ctx, src, p, audio, dir)
 }
 
 // upload copies every file under dir to bucket/prefix/<relative path>.

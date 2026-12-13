@@ -111,6 +111,7 @@ export default function Post() {
             size_bytes: body.size,
             ...(caption.trim() ? { caption: caption.trim() } : {}),
             ...(look ? { look: look as Schemas["CameraLook"] } : {}),
+            ...(creation.sound?.id ? { sound_id: creation.sound.id } : {}),
           },
         }),
       );

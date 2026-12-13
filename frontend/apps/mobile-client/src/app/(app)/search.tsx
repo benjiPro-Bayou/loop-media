@@ -7,14 +7,16 @@ import { Empty, IconButton, PreviewTag, SearchField, SmallButton, Tabs, Tile, go
 import { Avatar, Icon, Screen } from "../../components/ui";
 import { useApi } from "../../lib/api";
 import { useEngagement } from "../../lib/engagement";
+import { useLiveSearch, useSoundSearch } from "../../lib/discover";
+import { SoundRow, useSoundPreview } from "../../components/SoundRow";
 import { creator, preview, results, sounds } from "../../lib/preview";
 import { color, font } from "../../lib/theme";
 import { compact, useProfile } from "../../lib/videos";
 
 // Screen 08 Search results: Top, Videos, Users, Sounds and LIVE (Shop is
 // out of the first release). Users and videos come from /search (OpenSearch,
-// ADR 0014); sounds and LIVE have no search yet. Preview test builds show
-// the design's sample results instead.
+// ADR 0014); sounds and LIVE streams from /search/sounds and /search/live
+// (ADR 0041). Preview test builds show the design's sample results instead.
 const TABS = ["Top", "Videos", "Users", "Sounds", "LIVE"] as const;
 
 export default function Search() {
@@ -121,8 +123,8 @@ function LiveResults({ q, tab }: { q: string; tab: (typeof TABS)[number] }) {
   const showVideos = tab === "Top" || tab === "Videos";
   const people = useSearch<Schemas["User"]>("/search/users", q, showUsers);
   const videos = useSearch<Video>("/search/videos", q, showVideos);
-  if (tab === "Sounds") return <Empty icon="music-note" title="Sound search is coming" detail="Sounds can’t be searched on this server yet." />;
-  if (tab === "LIVE") return <Empty icon="sensors" title="No one is LIVE for this search" />;
+  if (tab === "Sounds") return <SoundResults q={q} />;
+  if (tab === "LIVE") return <LiveStreamResults q={q} />;
   const users = showUsers ? (tab === "Top" ? people.items.slice(0, 3) : people.items) : [];
   const vids = showVideos ? videos.items : [];
   if ((showUsers && people.loading) || (showVideos && videos.loading)) return null;
@@ -143,6 +145,65 @@ function LiveResults({ q, tab }: { q: string; tab: (typeof TABS)[number] }) {
         </View>
       ) : null}
     </ScrollView>
+  );
+}
+
+function SoundResults({ q }: { q: string }) {
+  const found = useSoundSearch(q);
+  const [playing, setPlaying] = useState<string | null>(null);
+  useSoundPreview(found.data.find((s) => s.id === playing)?.audio_url, !!playing);
+  if (found.loading && !found.data.length) return null;
+  if (!found.data.length)
+    return <Empty icon="music-off" title={found.failed ? "Search didn’t work" : `No sounds for “${q}”`} detail={found.failed ? "Check your connection and try again." : "Sounds are named after their creator, like “original sound - @handle”."} />;
+  return (
+    <ScrollView contentContainerStyle={{ padding: 12, gap: 4 }}>
+      {found.data.map((s) => (
+        <SoundRow
+          key={s.id}
+          sound={s}
+          playing={playing === s.id}
+          onTogglePlay={() => setPlaying(playing === s.id ? null : s.id)}
+          onPress={() => {
+            setPlaying(null);
+            router.push({ pathname: "/sound/[id]", params: { id: s.id } });
+          }}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+
+function LiveStreamResults({ q }: { q: string }) {
+  const found = useLiveSearch(q);
+  if (found.loading && !found.data.length) return null;
+  if (!found.data.length) return <Empty icon="sensors" title={found.failed ? "Search didn’t work" : "No one is LIVE for this search"} detail={found.failed ? "Check your connection and try again." : undefined} />;
+  return (
+    <ScrollView contentContainerStyle={{ padding: 12, gap: 12 }}>
+      {found.data.map((s) => (
+        <LiveResult key={s.id} s={s} />
+      ))}
+    </ScrollView>
+  );
+}
+
+function LiveResult({ s }: { s: Schemas["LiveStream"] }) {
+  const { profile } = useProfile(s.creator_id, { fresh: false });
+  const name = profile?.handle ? `@${profile.handle}` : "";
+  return (
+    <Pressable style={styles.user} onPress={() => router.push({ pathname: "/live/[id]", params: { id: s.id } })} accessibilityRole="button" accessibilityLabel={`${s.title}, LIVE, ${name}`}>
+      <View style={[styles.soundIcon, { backgroundColor: color.live }]}>
+        <Icon name="sensors" tint={color.onAccent} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.handle} numberOfLines={1}>
+          {s.title}
+        </Text>
+        <Text style={styles.meta}>
+          {name}
+          {s.topic ? ` · ${s.topic}` : ""} · {compact(s.viewers)} watching
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 

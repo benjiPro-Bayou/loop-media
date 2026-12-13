@@ -154,7 +154,15 @@ func TestFFmpegTranscode(t *testing.T) {
 	if len(out.Renditions) != 2 || out.Width != 720 || out.Height != 1280 {
 		t.Fatalf("output = %+v", out)
 	}
-	for _, f := range []string{"master.m3u8", "thumb.jpg", "720p/index.m3u8", "360p/index.m3u8", "360p/seg_0000.ts"} {
+	if !out.Audio {
+		t.Fatal("no audio.m4a for a clip with sound")
+	}
+	// The sound goes under another video, looped to its length.
+	dubbed, dp, err := f.Dub(ctx, "testdata/clip.mp4", p, filepath.Join(dir, "audio.m4a"), t.TempDir())
+	if err != nil || !dp.HasAudio || dp.DurationMS < 1900 || dp.DurationMS > 2300 {
+		t.Fatalf("dub %s: %+v %v", dubbed, dp, err)
+	}
+	for _, f := range []string{"master.m3u8", "thumb.jpg", "audio.m4a", "720p/index.m3u8", "360p/index.m3u8", "360p/seg_0000.ts"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Errorf("missing %s", f)
 		}
@@ -237,6 +245,7 @@ type fakeTranscoder struct {
 	bakes   *[]Look
 	bakeErr error
 	src     *string // last Transcode source
+	dubs    *[]string
 }
 
 func (f fakeTranscoder) Probe(context.Context, string) (Probe, error) {
@@ -267,6 +276,13 @@ func (f fakeTranscoder) Bake(_ context.Context, _ string, p Probe, l Look, dir s
 		return "", Probe{}, f.bakeErr
 	}
 	return filepath.Join(dir, "baked.mkv"), p, nil
+}
+
+func (f fakeTranscoder) Dub(_ context.Context, _ string, p Probe, sound, dir string) (string, Probe, error) {
+	if f.dubs != nil {
+		*f.dubs = append(*f.dubs, sound)
+	}
+	return filepath.Join(dir, "dubbed.mkv"), p, nil
 }
 
 type sent struct {
@@ -425,5 +441,32 @@ func TestWorkerBakesLook(t *testing.T) {
 	}
 	if strings.HasSuffix(src, "baked.mkv") || len(*out) != 1 || (*out)[0].subject != events.SubjectMediaTranscoded {
 		t.Fatalf("after failed bake: transcoded %q, sent %+v", src, *out)
+	}
+}
+
+func TestWorkerDubsPickedSound(t *testing.T) {
+	var dubs []string
+	var src string
+	w, st, out, id := newWorker(t, "clean video bytes", fakeTranscoder{dubs: &dubs, src: &src})
+	key := "videos/" + uuid.NewString() + "/0123456789abcdef0123456789abcdef/audio.m4a"
+	sound := filepath.Join(t.TempDir(), "a.m4a")
+	os.WriteFile(sound, []byte("aac"), 0o600)
+	st.objects["media/"+key] = sound
+	body := strings.Replace(string(uploadedEvent(id)), `}`, `,"sound":{"audio_key":"`+key+`"}}`, 1)
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, []byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if len(dubs) != 1 || !strings.HasSuffix(src, "dubbed.mkv") || (*out)[0].subject != events.SubjectMediaTranscoded {
+		t.Fatalf("dubs %v, transcoded %q, sent %+v", dubs, src, *out)
+	}
+	// A key outside a media folder is refused; the recording is kept.
+	dubs = nil
+	w, _, out, id = newWorker(t, "clean video bytes", fakeTranscoder{dubs: &dubs, src: &src})
+	body = strings.Replace(string(uploadedEvent(id)), `}`, `,"sound":{"audio_key":"../../etc/passwd"}}`, 1)
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, []byte(body)); err != nil {
+		t.Fatal(err)
+	}
+	if len(dubs) != 0 || strings.HasSuffix(src, "dubbed.mkv") || (*out)[0].subject != events.SubjectMediaTranscoded {
+		t.Fatalf("bad key: dubs %v, transcoded %q", dubs, src)
 	}
 }

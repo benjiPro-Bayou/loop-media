@@ -83,6 +83,55 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+    patch:
+      operationId: updateCurrentUser
+      tags: [users]
+      summary: Edit your profile
+      description: >-
+        Changes the caller's display name, bio (up to 80 characters) and
+        link (https, up to 200 characters; an empty string removes it).
+        Fields left out stay as they are. Text passes the safety filter's
+        caption rules; a block rule returns 422. Safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+            examples:
+              bio:
+                value:
+                  bio: one-pan dinners for tired people
+                  link: https://nadiacooks.example/book
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              examples:
+                user:
+                  value:
+                    id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    handle: mei.l
+                    display_name: Mei L.
+                    created_at: "2026-12-08T10:00:00Z"
+                    bio: one-pan dinners for tired people
+                    link: https://nadiacooks.example/book
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /videos/uploads:
     post:
       operationId: startVideoUpload
@@ -3290,6 +3339,491 @@ paths:
                     next_cursor: null
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /discover/trends:
+    get:
+      operationId: getTrends
+      tags: [search]
+      summary: Trending hashtags and sounds
+      description: >-
+        Discover's trends: hashtags ranked by published videos using them in
+        the last 7 days, and sounds ranked by published videos made with
+        them in the same window. Up to 10 of each.
+      responses:
+        "200":
+          description: Trends.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Trends"
+              examples:
+                trends:
+                  value:
+                    hashtags:
+                      - tag: onepandinner
+                        video_count: 412
+                    sounds:
+                      - id: 7a1c2e3f-4b5d-4c6e-8f70-819a2b3c4d5e
+                        owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        source_video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        title: original sound - @mei.l
+                        duration_ms: 22000
+                        video_count: 14
+                        audio_url: https://media.loop.example/videos/5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6/9f0e1d2c3b4a59687766554433221100/audio.m4a
+                        created_at: "2026-12-08T10:05:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /search/sounds:
+    get:
+      operationId: searchSounds
+      tags: [search]
+      summary: Find sounds
+      description: Matches sound titles (which name the creator, "original sound - @handle"), newest first. Only sounds whose video is published.
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of sounds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SoundPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 7a1c2e3f-4b5d-4c6e-8f70-819a2b3c4d5e
+                        owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        source_video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        title: original sound - @mei.l
+                        duration_ms: 22000
+                        video_count: 14
+                        audio_url: https://media.loop.example/videos/5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6/9f0e1d2c3b4a59687766554433221100/audio.m4a
+                        created_at: "2026-12-08T10:05:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /search/live:
+    get:
+      operationId: searchLive
+      tags: [search]
+      summary: Find LIVE streams
+      description: Streams live now whose title or topic matches, or whose creator's handle or name matches, newest first.
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of streams.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStreamPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 6e7f8091-a2b3-4c4d-9e5f-60718293a4b5
+                        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        title: Sanding the walnut table
+                        topic: DIY
+                        status: live
+                        created_at: "2026-12-10T19:58:00Z"
+                        started_at: "2026-12-10T20:00:00Z"
+                        ended_at: null
+                        stop_reason: ""
+                        viewers: 212
+                        peak_viewers: 340
+                        followers_only: false
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /sounds/{sound_id}:
+    parameters:
+      - $ref: "#/components/parameters/SoundId"
+    get:
+      operationId: getSound
+      tags: [videos]
+      summary: A sound
+      description: A sound whose video is published, with how many published videos use it.
+      responses:
+        "200":
+          description: The sound.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sound"
+              examples:
+                sound:
+                  value:
+                    id: 7a1c2e3f-4b5d-4c6e-8f70-819a2b3c4d5e
+                    owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    source_video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    title: original sound - @mei.l
+                    duration_ms: 22000
+                    video_count: 14
+                    audio_url: https://media.loop.example/videos/5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6/9f0e1d2c3b4a59687766554433221100/audio.m4a
+                    created_at: "2026-12-08T10:05:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /sounds/{sound_id}/videos:
+    parameters:
+      - $ref: "#/components/parameters/SoundId"
+    get:
+      operationId: listSoundVideos
+      tags: [videos]
+      summary: Videos made with a sound
+      description: Published videos using the sound, newest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of videos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        state: published
+                        caption: "Sunday #pasta"
+                        created_at: "2026-12-08T10:00:00Z"
+                        published_at: "2026-12-08T10:05:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/playlists:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listUserPlaylists
+      tags: [videos]
+      summary: A creator's playlists
+      description: The user's playlists, newest first, each with its count of published videos.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of playlists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaylistPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 2b4d6f80-1a3c-4e5f-9071-8293a4b5c6d7
+                        owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        name: Weeknight
+                        video_count: 24
+                        created_at: "2026-12-08T10:00:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /playlists:
+    post:
+      operationId: createPlaylist
+      tags: [videos]
+      summary: Make a playlist
+      description: A named group of the caller's own published videos, shown on their profile. Up to 50 playlists (422 playlist-limit); names are 1 to 40 characters and pass the caption rules.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaylistRequest"
+            examples:
+              weeknight:
+                value:
+                  name: Weeknight
+      responses:
+        "201":
+          description: The playlist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Playlist"
+              examples:
+                created:
+                  value:
+                    id: 2b4d6f80-1a3c-4e5f-9071-8293a4b5c6d7
+                    owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    name: Weeknight
+                    video_count: 24
+                    created_at: "2026-12-08T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /playlists/{playlist_id}:
+    parameters:
+      - $ref: "#/components/parameters/PlaylistId"
+    get:
+      operationId: getPlaylist
+      tags: [videos]
+      summary: A playlist
+      description: Name, owner and count of published videos.
+      responses:
+        "200":
+          description: The playlist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Playlist"
+              examples:
+                playlist:
+                  value:
+                    id: 2b4d6f80-1a3c-4e5f-9071-8293a4b5c6d7
+                    owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    name: Weeknight
+                    video_count: 24
+                    created_at: "2026-12-08T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: renamePlaylist
+      tags: [videos]
+      summary: Rename a playlist
+      description: Owner only (others get 404). Safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlaylistRequest"
+            examples:
+              rename:
+                value:
+                  name: Weeknight
+      responses:
+        "200":
+          description: The playlist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Playlist"
+              examples:
+                renamed:
+                  value:
+                    id: 2b4d6f80-1a3c-4e5f-9071-8293a4b5c6d7
+                    owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    name: Weeknight
+                    video_count: 24
+                    created_at: "2026-12-08T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deletePlaylist
+      tags: [videos]
+      summary: Delete a playlist
+      description: Owner only (others get 404). The videos stay published.
+      responses:
+        "204":
+          description: Deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /playlists/{playlist_id}/videos:
+    parameters:
+      - $ref: "#/components/parameters/PlaylistId"
+    get:
+      operationId: listPlaylistVideos
+      tags: [videos]
+      summary: Videos in a playlist
+      description: Published videos in the playlist, most recently added first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of videos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items:
+                      - id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        state: published
+                        caption: "Sunday #pasta"
+                        created_at: "2026-12-08T10:00:00Z"
+                        published_at: "2026-12-08T10:05:00Z"
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /playlists/{playlist_id}/videos/{video_id}:
+    parameters:
+      - $ref: "#/components/parameters/PlaylistId"
+      - $ref: "#/components/parameters/VideoId"
+    put:
+      operationId: addPlaylistVideo
+      tags: [videos]
+      summary: Add a video to a playlist
+      description: Owner only, and only their own published videos (422 video-not-published; 422 playlist-full past 500). Safe to repeat.
+      responses:
+        "200":
+          description: The playlist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Playlist"
+              examples:
+                added:
+                  value:
+                    id: 2b4d6f80-1a3c-4e5f-9071-8293a4b5c6d7
+                    owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    name: Weeknight
+                    video_count: 24
+                    created_at: "2026-12-08T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removePlaylistVideo
+      tags: [videos]
+      summary: Take a video out of a playlist
+      description: Owner only. Safe to repeat.
+      responses:
+        "200":
+          description: The playlist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Playlist"
+              examples:
+                removed:
+                  value:
+                    id: 2b4d6f80-1a3c-4e5f-9071-8293a4b5c6d7
+                    owner_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    name: Weeknight
+                    video_count: 24
+                    created_at: "2026-12-08T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -7716,6 +8250,22 @@ components:
       schema:
         type: string
         format: uuid
+    PlaylistId:
+      name: playlist_id
+      in: path
+      required: true
+      description: Playlist ID.
+      schema:
+        type: string
+        format: uuid
+    SoundId:
+      name: sound_id
+      in: path
+      required: true
+      description: Sound ID.
+      schema:
+        type: string
+        format: uuid
     UserId:
       name: user_id
       in: path
@@ -7858,6 +8408,119 @@ components:
         created_at:
           type: string
           format: date-time
+        bio:
+          description: Up to 80 characters; empty when unset.
+          type: string
+        link:
+          description: One https link shown on the profile.
+          type: [string, "null"]
+
+    UpdateProfileRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 30
+          pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]"
+        bio:
+          type: string
+          maxLength: 80
+        link:
+          description: An https link (the scheme may be left out); "" removes it.
+          type: string
+          maxLength: 200
+
+    Sound:
+      description: An original sound, the audio of a published video that other videos may use (ADR 0041).
+      type: object
+      required: [id, owner_id, source_video_id, title, duration_ms, video_count, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        source_video_id: { type: string, format: uuid }
+        title: { type: string }
+        duration_ms: { type: integer, format: int32, minimum: 0 }
+        video_count:
+          description: Published videos using the sound.
+          type: integer
+          format: int64
+        audio_url:
+          description: AAC audio to preview the sound.
+          type: string
+          format: uri
+        created_at: { type: string, format: date-time }
+
+    SoundPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Sound"
+        next_cursor:
+          type: [string, "null"]
+
+    TrendingHashtag:
+      type: object
+      required: [tag, video_count]
+      properties:
+        tag:
+          description: Lower case, without "#".
+          type: string
+        video_count:
+          type: integer
+          format: int64
+
+    Trends:
+      type: object
+      required: [hashtags, sounds]
+      properties:
+        hashtags:
+          type: array
+          items:
+            $ref: "#/components/schemas/TrendingHashtag"
+        sounds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Sound"
+
+    Playlist:
+      type: object
+      required: [id, owner_id, name, video_count, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        owner_id: { type: string, format: uuid }
+        name: { type: string }
+        video_count:
+          description: Published videos in the playlist.
+          type: integer
+          format: int64
+        created_at: { type: string, format: date-time }
+
+    PlaylistPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Playlist"
+        next_cursor:
+          type: [string, "null"]
+
+    PlaylistRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]"
 
     StartUploadRequest:
       type: object
@@ -7881,6 +8544,13 @@ components:
           maxLength: 2200
         look:
           $ref: "#/components/schemas/CameraLook"
+        sound_id:
+          description: >-
+            A sound picked in the camera (ADR 0041). The media pipeline
+            replaces the recorded audio with it, cut to the video's length.
+            An unknown or unlisted sound returns 422 (sound-unavailable).
+          type: string
+          format: uuid
 
     CameraLook:
       type: object
@@ -7983,6 +8653,10 @@ components:
           description: Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes.
           type: string
           enum: [infected, unreadable, too_long]
+        sound_id:
+          description: The sound the video uses (its own original sound, or one picked in the camera).
+          type: string
+          format: uuid
 
     Playback:
       description: Where to stream a published video. Present once the media pipeline has transcoded it.
@@ -8049,6 +8723,10 @@ components:
           type: boolean
         viewer_blocks:
           type: boolean
+        bio:
+          type: string
+        link:
+          type: [string, "null"]
 
     VideoStats:
       type: object

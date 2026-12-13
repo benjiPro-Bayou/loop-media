@@ -207,6 +207,9 @@ type Service interface {
 	Create(ctx context.Context, title, topic string, followersOnly bool) (Setup, error)
 	Live(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Stream], error)
 	Mine(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Stream], error)
+	// Search finds streams live now by title or topic, or by creator
+	// (creators found by name in search), newest first (ADR 0041).
+	Search(ctx context.Context, q string, creators []uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Stream], error)
 	Get(ctx context.Context, id uuid.UUID) (Stream, error)
 	// End is the creator ending their own stream.
 	End(ctx context.Context, id uuid.UUID) (Stream, error)
@@ -479,6 +482,25 @@ func (s *service) Live(ctx context.Context, after *httpx.Cursor, limit int) (htt
 		arg.AfterAt, arg.AfterID = &after.At, uuid.NullUUID{UUID: after.ID, Valid: true}
 	}
 	rows, err := s.q.ListLiveStreams(ctx, arg)
+	if err != nil {
+		return httpx.Page[Stream]{}, err
+	}
+	return s.page(ctx, rows, limit, func(x Stream) httpx.Cursor { return httpx.Cursor{At: *x.StartedAt, ID: x.ID} })
+}
+
+func (s *service) Search(ctx context.Context, q string, creators []uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Stream], error) {
+	if _, err := authz.FromContext(ctx); err != nil {
+		return httpx.Page[Stream]{}, err
+	}
+	if creators == nil {
+		creators = []uuid.UUID{}
+	}
+	q = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(q))
+	arg := store.SearchLiveStreamsParams{Q: q, CreatorIds: creators, RowLimit: httpx.RowLimit(limit)}
+	if after != nil {
+		arg.AfterAt, arg.AfterID = &after.At, uuid.NullUUID{UUID: after.ID, Valid: true}
+	}
+	rows, err := s.q.SearchLiveStreams(ctx, arg)
 	if err != nil {
 		return httpx.Page[Stream]{}, err
 	}

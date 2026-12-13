@@ -1,6 +1,6 @@
 -- name: InsertVideo :one
-INSERT INTO content.videos (id, creator_id, state, caption, content_type, size_bytes, object_key, look)
-VALUES (sqlc.arg(id), sqlc.arg(creator_id), 'awaiting_upload', sqlc.arg(caption), sqlc.arg(content_type), sqlc.arg(size_bytes), sqlc.arg(object_key), sqlc.narg(look))
+INSERT INTO content.videos (id, creator_id, state, caption, content_type, size_bytes, object_key, look, sound_id)
+VALUES (sqlc.arg(id), sqlc.arg(creator_id), 'awaiting_upload', sqlc.arg(caption), sqlc.arg(content_type), sqlc.arg(size_bytes), sqlc.arg(object_key), sqlc.narg(look), sqlc.narg(sound_id))
 RETURNING *;
 
 -- name: GetVideo :one
