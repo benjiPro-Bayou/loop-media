@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PinnedProduct } from "@/components/PinnedProduct";
+import { CreatorLink } from "@/components/CreatorLink";
 import { VideoFrame, creatorLabel, renderCaption } from "@/components/VideoCard";
 import { useWatchTime } from "@/lib/analytics";
 import { useApi } from "@/lib/api";
@@ -86,7 +87,7 @@ export default function VideoPage() {
               <div className="row">
                 <Avatar name={creatorLabel(video.creator_id)} size={44} />
                 <div>
-                  <strong>{creatorLabel(video.creator_id)}</strong>
+                  <CreatorLink id={video.creator_id} />
                   <div className="muted small">{timeAgo(video.published_at ?? video.created_at)}</div>
                 </div>
               </div>
