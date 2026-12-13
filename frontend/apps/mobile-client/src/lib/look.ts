@@ -1,7 +1,7 @@
 import catalogue from "./looks.json";
 
 // Camera looks (ADR 0039): one colour filter with a strength, beauty
-// (skin smoothing and brightening) and one effect. The phone previews the
+// (skin smoothing, brightening, face slimming) and one effect. The phone previews the
 // look live with a Skia shader (lookShader.ts); the upload carries it and
 // the media worker bakes the same look into every rendition with FFmpeg.
 // looks.json is shared byte-for-byte with backend/internal/media, and the
@@ -12,6 +12,7 @@ export interface Look {
   strength?: number;
   smooth?: number;
   brighten?: number;
+  slim?: number;
   effect?: string;
 }
 
@@ -42,15 +43,17 @@ export function cleanLook(l: Look): Look {
   }
   const smooth = clamp01(l.smooth);
   const brighten = clamp01(l.brighten);
+  const slim = clamp01(l.slim);
   if (smooth) out.smooth = smooth;
   if (brighten) out.brighten = brighten;
+  if (slim) out.slim = slim;
   if (l.effect && EFFECT_INDEX[l.effect]) out.effect = l.effect;
   return out;
 }
 
 export function isNeutral(l: Look): boolean {
   const c = cleanLook(l);
-  return (!c.filter || c.strength === 0) && !c.smooth && !c.brighten && !c.effect;
+  return (!c.filter || c.strength === 0) && !c.smooth && !c.brighten && !c.slim && !c.effect;
 }
 
 /** The look as the upload API takes it, or undefined for none. */
@@ -63,7 +66,7 @@ export function describeLook(l: Look): string {
   const c = cleanLook(l);
   const parts: string[] = [];
   if (c.filter) parts.push(`${FILTERS.find((f) => f.id === c.filter)!.name}${c.strength !== 1 ? ` ${Math.round((c.strength ?? 1) * 100)}%` : ""}`);
-  if (c.smooth || c.brighten) parts.push("Beauty");
+  if (c.smooth || c.brighten || c.slim) parts.push("Beauty");
   if (c.effect) parts.push(EFFECTS.find((e) => e.id === c.effect)!.name);
   return parts.join(" · ");
 }
@@ -142,3 +145,10 @@ export const smoothSigmaR = (s: number) => 0.04 + 0.1 * s;
 export const chromaShift = (w: number) => Math.max(2, Math.round(w * 0.006));
 export const pixelBlock = (maxDim: number) => Math.max(4, Math.round(maxDim / 72));
 export const glowSigma = (maxDim: number) => maxDim / 120;
+
+// Face slimming geometry, shared with backend/internal/media/face/slim.go:
+// an ellipse of radius 0.75 face widths centred 0.15 below the face
+// centre, strongest at the jaw, pulling the cheeks towards the middle.
+export const SLIM_RADIUS = 0.75;
+export const SLIM_CENTRE = 0.15;
+export const SLIM_GAIN = 0.3;

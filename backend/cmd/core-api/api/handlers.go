@@ -114,7 +114,7 @@ func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadReq
 	if req.Body.Caption != nil {
 		in.Caption = *req.Body.Caption
 	}
-	if l := req.Body.Look; l != nil && (l.Filter != nil || l.Smooth != nil || l.Brighten != nil || l.Effect != nil) {
+	if l := req.Body.Look; l != nil && (l.Filter != nil || l.Smooth != nil || l.Brighten != nil || l.Slim != nil || l.Effect != nil) {
 		b, err := json.Marshal(l)
 		if err != nil {
 			return nil, err

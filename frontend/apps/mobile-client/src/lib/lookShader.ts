@@ -4,7 +4,9 @@ import { EFFECT_INDEX, cleanLook, lookColour, smoothSigmaR, type Look } from "./
 // worker's FFmpeg chain does, in the same order: geometry effects (mirror,
 // pixelate, RGB split), edge-preserving smoothing (bilateral, like FFmpeg
 // `bilateral`), the colour transform (FFmpeg applies it as a 3D LUT), then
-// vignette (FFmpeg `vignette` formula), grain or glow. Coordinates are in
+// vignette (FFmpeg `vignette` formula), grain or glow. Face slimming
+// warps every sample first (the server warps frames in Go before FFmpeg).
+// Coordinates are in
 // pixels of the source image; `axis` is the display's x direction in it,
 // because camera frames arrive rotated.
 export const LOOK_SKSL = `
@@ -21,8 +23,45 @@ uniform float time;
 uniform float shift;
 uniform float block;
 uniform float glowR;
+uniform float slim;
+uniform float3 tm0;
+uniform float3 tm1;
+uniform float3 ti0;
+uniform float3 ti1;
+uniform float4 face0;
+uniform float2 down0;
+uniform float4 face1;
+uniform float2 down1;
 
-float3 tap(float2 p) { return src.eval(clamp(p, float2(0.5), size - 0.5)).rgb; }
+// Face slimming, in display pixels (q): face.xy centre, face.z width,
+// face.w 1 when present, dn the eyes-to-chin direction. Same maths as
+// backend/internal/media/face/slim.go.
+float2 slimFace(float2 q, float4 f, float2 dn) {
+  if (f.w < 0.5 || f.z < 4.0) { return q; }
+  float2 a = float2(-dn.y, dn.x);
+  float2 r = q - f.xy;
+  float across = dot(r, a);
+  float u = across / f.z;
+  float v = dot(r, dn) / f.z;
+  float du = u / 0.75;
+  float dv = (v - 0.15) / 0.75;
+  float e = du * du + dv * dv;
+  if (e >= 1.0) { return q; }
+  float w = (1.0 - e) * (1.0 - e) * smoothstep(-0.25, 0.3, v) * 0.3 * slim;
+  return q + a * across * w;
+}
+
+// Every sample goes through the slimming warp first, so the other steps
+// see the slimmed picture, as on the server.
+float2 warp(float2 p) {
+  if (slim <= 0.0) { return p; }
+  float2 q = float2(dot(tm0.xy, p) + tm0.z, dot(tm1.xy, p) + tm1.z);
+  float2 q1 = slimFace(q, face1, down1);
+  if (q1.x == q.x && q1.y == q.y) { q1 = slimFace(q, face0, down0); }
+  return float2(dot(ti0.xy, q1) + ti0.z, dot(ti1.xy, q1) + ti1.z);
+}
+
+float3 tap(float2 p) { return src.eval(clamp(warp(p), float2(0.5), size - 0.5)).rgb; }
 
 float3 smoothed(float2 p) {
   float3 c = tap(p);
@@ -105,6 +144,7 @@ export interface LookParams {
   sigR: number;
   rows: number[]; // r0, r1, r2 (12 numbers)
   effect: number;
+  slim: number;
 }
 
 export function lookParams(l: Look): LookParams {
@@ -113,16 +153,30 @@ export function lookParams(l: Look): LookParams {
   const rows: number[] = [];
   for (let i = 0; i < 3; i++) rows.push(a.m[i * 3]!, a.m[i * 3 + 1]!, a.m[i * 3 + 2]!, a.o[i]!);
   const s = c.smooth ?? 0;
-  const neutral = !s && (c.effect === undefined) && rows.every((v, i) => Math.abs(v - [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0][i]!) < 1e-6);
-  return { neutral, radiusK: s ? (1 + 2 * s) / 360 : 0, sigR: smoothSigmaR(s), rows, effect: c.effect ? EFFECT_INDEX[c.effect]! : 0 };
+  const neutral = !s && !c.slim && (c.effect === undefined) && rows.every((v, i) => Math.abs(v - [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0][i]!) < 1e-6);
+  return { neutral, radiusK: s ? (1 + 2 * s) / 360 : 0, sigR: smoothSigmaR(s), rows, effect: c.effect ? EFFECT_INDEX[c.effect]! : 0, slim: c.slim ?? 0 };
 }
+
+const IDENTITY = [1, 0, 0, 0, 1, 0];
 
 /**
  * Uniforms in declaration order for an image of w×h whose display x runs
- * along (ax, ay). Runs on the camera's worklet thread too.
+ * along (ax, ay). `toDisplay` maps image pixels to display pixels
+ * ([a, b, c, d, e, f]: X = a·x + b·y + c, Y = d·x + e·y + f) and `faces`
+ * holds up to two faces in display pixels as [cx, cy, width, downX,
+ * downY] each. Runs on the camera's worklet thread too.
  */
-export function lookUniforms(p: LookParams, w: number, h: number, ax: number, ay: number, time: number): number[] {
+export function lookUniforms(p: LookParams, w: number, h: number, ax: number, ay: number, time: number, toDisplay: number[] = IDENTITY, faces: number[] = []): number[] {
   "worklet";
+  const [a, b, c, d, e, f] = toDisplay as [number, number, number, number, number, number];
+  const det = a * e - b * d || 1;
+  const inv = [e / det, -b / det, (b * f - c * e) / det, -d / det, a / det, (c * d - a * f) / det];
+  const face = (i: number) => {
+    const o = i * 5;
+    return faces.length >= o + 5 ? [faces[o]!, faces[o + 1]!, faces[o + 2]!, 1, faces[o + 3]!, faces[o + 4]!] : [0, 0, 0, 0, 0, 1];
+  };
+  const f0 = face(0);
+  const f1 = face(1);
   const maxDim = Math.max(w, h);
   const displayW = ax !== 0 ? w : h;
   return [
@@ -133,5 +187,10 @@ export function lookUniforms(p: LookParams, w: number, h: number, ax: number, ay
     Math.max(2, Math.round(displayW * 0.006)),
     Math.max(4, Math.round(maxDim / 72)),
     maxDim / 120,
+    p.slim,
+    a, b, c, d, e, f,
+    ...inv,
+    f0[0]!, f0[1]!, f0[2]!, f0[3]!, f0[4]!, f0[5]!,
+    f1[0]!, f1[1]!, f1[2]!, f1[3]!, f1[4]!, f1[5]!,
   ];
 }

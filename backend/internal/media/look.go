@@ -14,11 +14,14 @@ import (
 // phone shows it live with a Skia shader; the worker bakes the same look
 // into the video before the HLS ladder, so every rendition and the
 // thumbnail carry it. Values outside the catalogue or 0..1 are ignored.
+// Face slimming finds faces in every frame (package face) and warps them
+// in Go before the rest of the chain.
 type Look struct {
 	Filter   string   `json:"filter,omitempty"`
 	Strength *float64 `json:"strength,omitempty"` // filter strength, default 1
 	Smooth   float64  `json:"smooth,omitempty"`
 	Brighten float64  `json:"brighten,omitempty"`
+	Slim     float64  `json:"slim,omitempty"` // face slimming
 	Effect   string   `json:"effect,omitempty"`
 }
 
@@ -64,7 +67,7 @@ func (l Look) Clean() Look {
 		}
 		return math.Min(1, math.Max(0, v))
 	}
-	out := Look{Smooth: clamp(l.Smooth), Brighten: clamp(l.Brighten)}
+	out := Look{Smooth: clamp(l.Smooth), Brighten: clamp(l.Brighten), Slim: clamp(l.Slim)}
 	if _, ok := filterOps[l.Filter]; ok {
 		out.Filter = l.Filter
 		s := 1.0
@@ -82,7 +85,7 @@ func (l Look) Clean() Look {
 // Neutral reports whether the look changes nothing.
 func (l Look) Neutral() bool {
 	l = l.Clean()
-	return (l.Filter == "" || *l.Strength == 0) && l.Smooth == 0 && l.Brighten == 0 && l.Effect == ""
+	return (l.Filter == "" || *l.Strength == 0) && l.Smooth == 0 && l.Brighten == 0 && l.Slim == 0 && l.Effect == ""
 }
 
 // Affine is a colour transform out = M·rgb + O on 0..1 values.

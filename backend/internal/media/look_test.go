@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"os/exec"
@@ -26,8 +27,8 @@ func TestLooksCatalogueMatchesMobile(t *testing.T) {
 
 func TestLookClean(t *testing.T) {
 	two := 2.0
-	l := Look{Filter: "nope';rm", Strength: &two, Smooth: -1, Brighten: math.NaN(), Effect: "x[y]"}.Clean()
-	if l.Filter != "" || l.Effect != "" || l.Smooth != 0 || l.Brighten != 0 {
+	l := Look{Filter: "nope';rm", Strength: &two, Smooth: -1, Brighten: math.NaN(), Slim: -3, Effect: "x[y]"}.Clean()
+	if l.Filter != "" || l.Effect != "" || l.Smooth != 0 || l.Brighten != 0 || l.Slim != 0 {
 		t.Fatalf("unknown values kept: %+v", l)
 	}
 	if !l.Neutral() {
@@ -36,6 +37,9 @@ func TestLookClean(t *testing.T) {
 	l = Look{Filter: "noir", Strength: &two}.Clean()
 	if *l.Strength != 1 {
 		t.Fatalf("strength not clamped: %v", *l.Strength)
+	}
+	if (Look{Slim: 0.3}).Neutral() || (Look{Slim: 7}).Clean().Slim != 1 {
+		t.Fatal("slim must count and clamp")
 	}
 	zero := 0.0
 	if !(Look{Filter: "noir", Strength: &zero}).Neutral() {
@@ -117,8 +121,10 @@ func TestFFmpegBake(t *testing.T) {
 	for _, e := range cat.Effects {
 		looks = append(looks, Look{Effect: e.ID, Filter: "warm"})
 	}
+	// Face slimming runs frames through Go; with and without the rest.
+	looks = append(looks, Look{Slim: 0.8}, Look{Slim: 0.5, Filter: "noir", Effect: "glow"})
 	for _, l := range looks {
-		name := l.Filter + "-" + l.Effect
+		name := fmt.Sprintf("%s-%s-slim%.1f", l.Filter, l.Effect, l.Slim)
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			out, bp, err := f.Bake(ctx, "testdata/clip.mp4", p, l, dir)

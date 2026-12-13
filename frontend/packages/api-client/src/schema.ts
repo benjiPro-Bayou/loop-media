@@ -3229,7 +3229,7 @@ export interface components {
             caption?: string;
             look?: components["schemas"]["CameraLook"];
         };
-        /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing and brightening, and one effect. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
+        /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing, brightening and face slimming, and one effect. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
         CameraLook: {
             /** @enum {string} */
             filter?: "vivid" | "warm" | "cool" | "golden" | "cinema" | "dusk" | "mint" | "pastel" | "fade" | "mono" | "noir" | "sepia";
@@ -3248,6 +3248,11 @@ export interface components {
              * @description Beauty brightening.
              */
             brighten?: number;
+            /**
+             * Format: double
+             * @description Beauty face slimming. The phone tracks faces live; the media pipeline finds faces in every frame and applies the same warp.
+             */
+            slim?: number;
             /** @enum {string} */
             effect?: "vignette" | "grain" | "chroma" | "mirror" | "pixelate" | "glow";
         };

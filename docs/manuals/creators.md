@@ -46,8 +46,9 @@ In the phone app's camera (**+**), tap **Filters**, **Beauty** or
 
 - **Filters**: Vivid, Warm, Cool, Golden, Cinema, Dusk, Mint, Pastel,
   Fade, Mono, Noir and Sepia, with a strength slider.
-- **Beauty**: Smooth (softens skin while keeping edges sharp) and
-  Brighten.
+- **Beauty**: Smooth (softens skin while keeping edges sharp), Brighten
+  and Slim face (narrows the cheeks and jaw; works for up to two faces).
+  Edit plays your clip without the slimming, but the posted video has it.
 - **Effects**: Vignette, Film grain, RGB split, Mirror, Pixelate and
   Dreamy glow.
 
