@@ -97,3 +97,6 @@ ON CONFLICT (campaign_id, user_id, day) DO UPDATE SET served = ads.impressions.s
 
 -- name: PurgeImpressions :execrows
 DELETE FROM ads.impressions WHERE day < sqlc.arg(before)::date;
+
+-- name: GetAdvertiserByAccount :one
+SELECT * FROM ads.advertisers WHERE account_id = sqlc.arg(account_id);

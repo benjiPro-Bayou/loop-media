@@ -151,7 +151,7 @@ type ReasonCount struct {
 	Count  int64
 }
 
-// Service is the ads module's public interface. Every method needs the ads
+// Service is the ads module's public interface. Ads ops methods need the ads
 // role and a recent MFA sign-in.
 type Service interface {
 	CreateAdvertiser(ctx context.Context, in NewAdvertiser) (Advertiser, error)
@@ -175,6 +175,8 @@ type Service interface {
 	RequestCreditLimit(ctx context.Context, advertiserID uuid.UUID, currency string, limit int64) (CreditLimitRequest, error)
 	ApproveCreditLimit(ctx context.Context, requestID uuid.UUID) (CreditLimitRequest, error)
 	CreditLimitRequests(ctx context.Context, status string, after *httpx.Cursor, limit int) (httpx.Page[CreditLimitRequest], error)
+
+	SelfService
 }
 
 // Option configures the service.
@@ -234,6 +236,12 @@ func (s *service) CreateAdvertiser(ctx context.Context, in NewAdvertiser) (Adver
 	if err != nil {
 		return Advertiser{}, err
 	}
+	return s.createAdvertiser(ctx, p.UserID, in)
+}
+
+// createAdvertiser validates and stores an advertiser; actor is ads ops or,
+// for self-service, the account itself (ADR 0044).
+func (s *service) createAdvertiser(ctx context.Context, actor uuid.UUID, in NewAdvertiser) (Advertiser, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	var fields []httpx.FieldError
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > 80 {
@@ -268,16 +276,16 @@ func (s *service) CreateAdvertiser(ctx context.Context, in NewAdvertiser) (Adver
 		return Advertiser{}, err
 	}
 	var out Advertiser
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		a, err := s.q.WithTx(tx).InsertAdvertiser(ctx, store.InsertAdvertiserParams{ID: uuid.New(), Name: in.Name, Category: in.Category,
-			Country: in.Country, AccountID: in.AccountID, LicenceNumber: in.LicenceNumber, CreatedBy: p.UserID})
+			Country: in.Country, AccountID: in.AccountID, LicenceNumber: in.LicenceNumber, CreatedBy: actor})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return httpx.Conflict("this account already belongs to an advertiser")
 		}
 		if err != nil {
 			return err
 		}
-		if err := audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: "advertiser.created", SubjectType: "advertiser", SubjectID: a.ID,
+		if err := audit.Record(ctx, tx, audit.Entry{ActorID: actor, Action: "advertiser.created", SubjectType: "advertiser", SubjectID: a.ID,
 			Details: map[string]any{"name": a.Name, "account_id": a.AccountID.String()}}); err != nil {
 			return err
 		}
@@ -380,6 +388,12 @@ func (s *service) CreateCampaign(ctx context.Context, in NewCampaign) (Campaign,
 	if err != nil {
 		return Campaign{}, err
 	}
+	return s.createCampaign(ctx, p.UserID, in)
+}
+
+// createCampaign validates and stores a campaign for review; actor is ads
+// ops or the advertiser's own account (ADR 0044).
+func (s *service) createCampaign(ctx context.Context, actor uuid.UUID, in NewCampaign) (Campaign, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	var fields []httpx.FieldError
 	bad := func(f, m string) { fields = append(fields, httpx.FieldError{Field: f, Message: m}) }
@@ -465,12 +479,12 @@ func (s *service) CreateCampaign(ctx context.Context, in NewCampaign) (Campaign,
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		c, err := s.q.WithTx(tx).InsertCampaign(ctx, store.InsertCampaignParams{ID: uuid.New(), AdvertiserID: adv.ID, Name: in.Name,
 			Format: in.Format, VideoID: in.VideoID, LandingUrl: in.LandingURL, Countries: in.Countries, MinAge: int16(in.MinAge), // #nosec G115 -- checked 18..99 above
-			Currency: in.Currency, BudgetMinor: in.BudgetMinor, StartsOn: date(in.StartsOn), EndsOn: date(in.EndsOn), CreatedBy: p.UserID,
+			Currency: in.Currency, BudgetMinor: in.BudgetMinor, StartsOn: date(in.StartsOn), EndsOn: date(in.EndsOn), CreatedBy: actor,
 			ExcludedTags: in.ExcludedTags})
 		if err != nil {
 			return err
 		}
-		if err := audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: "campaign.created", SubjectType: "campaign", SubjectID: c.ID,
+		if err := audit.Record(ctx, tx, audit.Entry{ActorID: actor, Action: "campaign.created", SubjectType: "campaign", SubjectID: c.ID,
 			Details: map[string]any{"advertiser_id": adv.ID.String(), "currency": c.Currency, "budget_minor": c.BudgetMinor}}); err != nil {
 			return err
 		}
@@ -484,6 +498,10 @@ func (s *service) Campaigns(ctx context.Context, status string, advertiser *uuid
 	if _, err := s.authorize(ctx); err != nil {
 		return httpx.Page[Campaign]{}, err
 	}
+	return s.campaigns(ctx, status, advertiser, after, limit)
+}
+
+func (s *service) campaigns(ctx context.Context, status string, advertiser *uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Campaign], error) {
 	arg := store.ListCampaignsParams{RowLimit: httpx.RowLimit(limit), OldestFirst: status == StatusInReview}
 	if status != "" {
 		if !slices.Contains([]string{StatusInReview, StatusApproved, StatusRejected, StatusPaused}, status) {

@@ -179,7 +179,11 @@ export function CampaignsPage() {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-function NewCampaign({ onCreated }: { onCreated: (c: Campaign) => void }) {
+/**
+ * The new-campaign form. Ads ops pick the advertiser and type a video ID;
+ * an advertiser on self-service (ADR 0044) picks one of their own videos.
+ */
+export function NewCampaign({ onCreated, own }: { onCreated: (c: Campaign) => void; own?: { videos: { id: string; caption: string }[] } }) {
   const api = useApi();
   const { advertisers } = useAdsData();
   const list = [...advertisers.values()].filter((a) => a.kyb_status !== "rejected").sort((a, b) => a.name.localeCompare(b.name));
@@ -209,12 +213,8 @@ function NewCampaign({ onCreated }: { onCreated: (c: Campaign) => void }) {
     setBusy(true);
     setError(null);
     try {
-      const out = unwrap(
-        await api.POST("/ads/campaigns", {
-          params: { header: { "Idempotency-Key": idempotencyKey() } },
-          body: {
-            advertiser_id: advertiser,
-            name: name.trim(),
+      const body = {
+        name: name.trim(),
             format,
             video_id: video.trim(),
             landing_url: url.trim(),
@@ -224,9 +224,11 @@ function NewCampaign({ onCreated }: { onCreated: (c: Campaign) => void }) {
             budget: { currency: cur, minor_units: minor },
             starts_on: starts,
             ends_on: ends,
-          },
-        }),
-      );
+      };
+      const headers = { header: { "Idempotency-Key": idempotencyKey() } };
+      const out = own
+        ? unwrap(await api.POST("/ads/me/campaigns", { params: headers, body }))
+        : unwrap(await api.POST("/ads/campaigns", { params: headers, body: { ...body, advertiser_id: advertiser } }));
       onCreated(out);
     } catch (err) {
       setError(message(err));
@@ -240,17 +242,19 @@ function NewCampaign({ onCreated }: { onCreated: (c: Campaign) => void }) {
         New campaign
       </h2>
       <div className="bp-fields">
-        <label className="op-field">
-          Advertiser
-          <select className="op-input" required value={advertiser} onChange={(e) => setAdvertiser(e.target.value)}>
-            <option value="">Choose…</option>
-            {list.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {own ? null : (
+          <label className="op-field">
+            Advertiser
+            <select className="op-input" required value={advertiser} onChange={(e) => setAdvertiser(e.target.value)}>
+              <option value="">Choose…</option>
+              {list.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="op-field">
           Campaign name
           <input className="op-input" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
@@ -265,10 +269,24 @@ function NewCampaign({ onCreated }: { onCreated: (c: Campaign) => void }) {
             ))}
           </select>
         </label>
-        <label className="op-field">
-          Video ID <small>a published video of the advertiser&apos;s account</small>
-          <input className="op-input op-mono" required pattern="[0-9a-fA-F-]{36}" value={video} onChange={(e) => setVideo(e.target.value)} />
-        </label>
+        {own ? (
+          <label className="op-field">
+            Video <small>one of your published videos</small>
+            <select className="op-input" required value={video} onChange={(e) => setVideo(e.target.value)}>
+              <option value="">Choose…</option>
+              {own.videos.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.caption || v.id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <label className="op-field">
+            Video ID <small>a published video of the advertiser&apos;s account</small>
+            <input className="op-input op-mono" required pattern="[0-9a-fA-F-]{36}" value={video} onChange={(e) => setVideo(e.target.value)} />
+          </label>
+        )}
         <label className="op-field">
           Landing page <small>https only</small>
           <input className="op-input" type="url" required pattern="https://.+" maxLength={500} value={url} onChange={(e) => setUrl(e.target.value)} />

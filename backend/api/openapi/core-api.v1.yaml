@@ -4637,6 +4637,210 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /ads/me:
+    get:
+      operationId: getMyAdvertiser
+      tags: [ads]
+      summary: Your advertiser account
+      description: >-
+        Advertiser self-service (ADR 0044): the business the caller's Loop
+        account advertises as, with its verification (KYB) status. 404 when
+        the account has not applied. Any account, with step-up MFA.
+      responses:
+        "200":
+          description: The advertiser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Advertiser"
+              examples:
+                advertiser:
+                  $ref: "#/components/examples/Advertiser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: applyAdvertiser
+      tags: [ads]
+      summary: Apply to advertise
+      description: >-
+        Makes the caller's account an advertiser, pending verification by
+        ads ops. Adults only, with a birth date on the account (422
+        advertiser-age); banned categories are 422; an account that already
+        advertises is 409. Any account, with step-up MFA.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdvertiserApplication"
+            examples:
+              advertiser:
+                value:
+                  name: Northwind Coffee
+                  category: food
+                  country: US
+      responses:
+        "201":
+          description: The advertiser, KYB pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Advertiser"
+              examples:
+                advertiser:
+                  $ref: "#/components/examples/Advertiser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/me/campaigns:
+    get:
+      operationId: listMyCampaigns
+      tags: [ads]
+      summary: Your campaigns
+      description: The caller's campaigns, newest first. 404 when the account is not an advertiser. Step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of campaigns.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createMyCampaign
+      tags: [ads]
+      summary: Submit your campaign for review
+      description: >-
+        Promotes one of the caller's own published videos; ads ops review
+        it before it runs, and only once the business is verified. Rejected
+        businesses get 422 advertiser-rejected. Step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MyCampaignRequest"
+            examples:
+              campaign:
+                value:
+                  name: Winter blend launch
+                  format: spark
+                  video_id: 7d9f1b3c-5e6a-4c8e-9a0b-1c3e5a7c9e2b
+                  landing_url: https://northwind.example/winter
+                  countries: [US, CA]
+                  min_age: 18
+                  budget:
+                    currency: USD
+                    minor_units: 500000
+                  starts_on: "2026-12-15"
+                  ends_on: "2027-01-15"
+      responses:
+        "201":
+          description: The campaign, in review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+              examples:
+                campaign:
+                  $ref: "#/components/examples/Campaign"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/me/billing:
+    get:
+      operationId: getMyBilling
+      tags: [ads]
+      summary: Your ad money
+      description: Funds, credit, reserved and spent budget per currency for the caller's advertiser. 404 when not an advertiser. Step-up MFA required.
+      responses:
+        "200":
+          description: The billing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdvertiserBilling"
+              examples:
+                billing:
+                  value:
+                    advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                    currencies:
+                      - currency: USD
+                        funds: 250000
+                        credit_limit: 0
+                        reserved: 120000
+                        spent: 30000
+                        available: 130000
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /ads/advertisers/{advertiser_id}:
     parameters:
       - $ref: "#/components/parameters/AdvertiserId"
@@ -11225,6 +11429,75 @@ components:
         landing_url:
           description: The advertiser's https page ("Learn more").
           type: string
+
+    MyCampaignRequest:
+      type: object
+      additionalProperties: false
+      required: [name, format, video_id, landing_url, countries, budget, starts_on, ends_on]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+        format: { $ref: "#/components/schemas/CampaignFormat" }
+        video_id:
+          description: A published video of the advertiser's own account.
+          type: string
+          format: uuid
+        landing_url:
+          type: string
+          format: uri
+          pattern: "^https://"
+          maxLength: 500
+        countries:
+          description: ISO 3166-1 alpha-2 codes.
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            pattern: "^[A-Z]{2}$"
+        min_age:
+          description: Youngest audience. Ads never target anyone under 18.
+          type: integer
+          minimum: 18
+          maximum: 99
+          default: 18
+        budget: { $ref: "#/components/schemas/Money" }
+        starts_on: { type: string, format: date }
+        ends_on:
+          description: On or after starts_on.
+          type: string
+          format: date
+        excluded_tags:
+          description: Brand safety. Hashtags (without #) the ad must never appear next to in the feed.
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 51
+
+    AdvertiserApplication:
+      type: object
+      additionalProperties: false
+      required: [name, category, country]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+        category: { $ref: "#/components/schemas/AdvertiserCategory" }
+        country:
+          description: ISO 3166-1 alpha-2 code.
+          type: string
+          pattern: "^[A-Z]{2}$"
+        licence_number:
+          description: The regulator's licence number; required for financial services, checked at KYB.
+          type: string
+          maxLength: 60
 
     CampaignRequest:
       type: object

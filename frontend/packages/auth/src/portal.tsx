@@ -21,12 +21,12 @@ export async function loadPortalConfig(defaults: PortalConfig): Promise<PortalCo
   }
 }
 
-function Gate({ role, children }: { role: string | string[]; children: ReactNode }) {
-  const any = Array.isArray(role) ? role : [role];
+function Gate({ role, children }: { role?: string | string[]; children: ReactNode }) {
+  const any = role === undefined ? [] : Array.isArray(role) ? role : [role];
   const { ready, user } = useAuth();
   if (!ready || !user) return <div className="op-empty" aria-busy="true">Signing you in…</div>;
   // Display check only: core-api enforces the role and step-up on every call.
-  if (!any.some((r) => rolesOf(user).includes(r))) {
+  if (any.length && !any.some((r) => rolesOf(user).includes(r))) {
     return (
       <div className="op-empty" role="alert">
         This portal needs the {any.join(" or ")} role. Ask an administrator for access.
@@ -36,8 +36,12 @@ function Gate({ role, children }: { role: string | string[]; children: ReactNode
   return <>{children}</>;
 }
 
-/** Signs staff in with step-up MFA (acr "mfa") and checks they hold the role, or one of the roles. */
-export function PortalAuth({ config, role, children }: { config: PortalConfig; role: string | string[]; children: ReactNode }) {
+/**
+ * Signs staff in with step-up MFA (acr "mfa") and checks they hold the
+ * role, or one of the roles. Without a role any signed-in account passes
+ * (the business portal's advertiser self-service, ADR 0044).
+ */
+export function PortalAuth({ config, role, children }: { config: PortalConfig; role?: string | string[]; children: ReactNode }) {
   const [manager] = useState(() =>
     createUserManager({
       authority: config.oidcAuthority,

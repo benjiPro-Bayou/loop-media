@@ -1,3 +1,4 @@
+import { rolesOf, useAuth } from "@loop/auth";
 import { loadPortalConfig, PortalAuth } from "@loop/auth/portal";
 import "@loop/ui/styles.css";
 import "@loop/ui/ops.css";
@@ -8,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import { AdvertisersPage } from "./AdvertisersPage";
 import { ApiProvider } from "./api";
 import { CampaignsPage } from "./CampaignsPage";
+import { MyBusinessPage } from "./MyBusinessPage";
 import { AdsDataProvider } from "./data";
 import { ReviewPage } from "./ReviewPage";
 
@@ -26,13 +28,23 @@ function Routes() {
   return page;
 }
 
+// Ads ops (the ads role) get the operations pages; every other signed-in
+// account gets advertiser self-service (ADR 0044).
+function Home() {
+  const { user } = useAuth();
+  if (!rolesOf(user).includes("ads")) return <MyBusinessPage />;
+  return (
+    <AdsDataProvider>
+      <Routes />
+    </AdsDataProvider>
+  );
+}
+
 // No StrictMode: the OIDC code callback must be handled exactly once.
 createRoot(document.getElementById("root")!).render(
-  <PortalAuth config={config} role="ads">
+  <PortalAuth config={config}>
     <ApiProvider baseUrl={config.apiBaseUrl}>
-      <AdsDataProvider>
-        <Routes />
-      </AdsDataProvider>
+      <Home />
     </ApiProvider>
   </PortalAuth>,
 );
