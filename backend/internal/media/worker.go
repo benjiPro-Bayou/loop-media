@@ -93,6 +93,7 @@ type uploaded struct {
 	MediaToken  string    `json:"media_token"`
 	Look        *Look     `json:"look,omitempty"`
 	CoverMS     int32     `json:"cover_ms,omitempty"` // thumbnail frame (ADR 0045)
+	Edit        *Edit     `json:"edit,omitempty"`     // Edit screen and camera (ADR 0046)
 	// Sound is a picked sound whose audio replaces the recording.
 	Sound *struct {
 		AudioKey string `json:"audio_key"`
@@ -164,7 +165,35 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 		return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
 	}
 
-	probe, err := w.Transcoder.Probe(ctx, src)
+	var probe Probe
+	editor, _ := w.Transcoder.(Editor)
+	var edit Edit
+	if e.Edit != nil {
+		edit = e.Edit.Clean()
+	} else {
+		edit = Edit{}.Clean()
+	}
+	switch {
+	case PhotoTypes[e.ContentType] && editor != nil:
+		src, probe, err = editor.RenderPhoto(ctx, src, edit, dir)
+	case e.ContentType == TextType && editor != nil:
+		src, probe, err = editor.RenderText(ctx, src, edit, dir)
+	default:
+		probe, err = w.Transcoder.Probe(ctx, src)
+	}
+	if err == nil && editor != nil && edit.Retimes() {
+		// Trim, speed and voice come before a picked sound replaces the
+		// audio. Like a look, an edit that fails costs only the edit.
+		rt, rp, rerr := editor.Retime(ctx, src, probe, edit, dir)
+		switch {
+		case rerr == nil:
+			src, probe = rt, rp
+		case ctx.Err() != nil:
+			return ctx.Err()
+		default:
+			log.Warn("could not apply trim, speed or voice; publishing without them", "err", rerr)
+		}
+	}
 	maxDur := w.MaxDuration
 	if maxDur <= 0 {
 		maxDur = DefaultMaxDuration
@@ -201,6 +230,18 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 			return ctx.Err()
 		default:
 			log.Warn("could not apply the camera look; publishing without it", "err", berr)
+		}
+	}
+	if err == nil && editor != nil && edit.Overlays() {
+		// Text, stickers and captions go on top of the look.
+		ov, op, oerr := editor.Overlay(ctx, src, probe, edit, dir)
+		switch {
+		case oerr == nil:
+			src, probe = ov, op
+		case ctx.Err() != nil:
+			return ctx.Err()
+		default:
+			log.Warn("could not draw text, stickers or captions; publishing without them", "err", oerr)
 		}
 	}
 	var out Output
