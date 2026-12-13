@@ -62,15 +62,20 @@ platforms.
   Gallery uploads therefore get slimming too. Edit previews the clip
   without slimming because it has no live face data; the panel says the
   posted video carries it.
-- **Go LIVE**: the preview shows the look, but viewers see what the RTMPS
-  encoder sends (phase 1). The panel says so. Phone publishing (phase 2)
-  can feed the same Skia frames to its encoder.
+- **Go LIVE**: on Android the phone streams itself (ADR 0040) and runs
+  the same shader, translated to GLSL, before encoding, so viewers get the
+  look. With an external encoder (iOS, or "Use another app") viewers see
+  what that encoder sends; the panel says so.
 
 ## Consequences
 
 - The app now needs VisionCamera 5 (Nitro modules), Skia, Reanimated 4 and
   Worklets. They are native modules, so looks work only in builds made with
   `expo prebuild` (the CI test APK and release builds), not in Expo Go.
+- Android builds need minSdk 26 (Android 8.0, `plugins/with-min-sdk.js`):
+  VisionCamera only compiles the HardwareBuffer frames Skia draws on when
+  minSdk is 26 or higher; with 24 the camera preview stayed black. The CI
+  emulator run (ADR 0040) found it.
 - Upload processing costs one extra encode when a look is set (veryfast,
   CRF 16), plus the bilateral filter when smoothing is on.
 - The recorded original in object storage stays without the look, so a

@@ -1,0 +1,6 @@
+{
+  "name": "loop-live",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Go LIVE from the phone: camera, look shader, H.264/AAC and RTMPS (ADR 0020 phase 2). Android only."
+}
