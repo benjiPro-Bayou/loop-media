@@ -70,7 +70,7 @@ test("creator signs in, posts a video, and comments on it once published", async
 
 test("creator edits their bio and link, and finds Discover, sound and LIVE search", async ({ page }) => {
   await signIn(page);
-  await page.getByRole("button", { name: "Me" }).click();
+  await page.getByRole("button", { name: "Me", exact: true }).click();
   await page.getByRole("button", { name: "Edit profile" }).click();
   const bio = `one-pan dinners ${Date.now() % 100000}`;
   await page.getByLabel("Bio").fill(bio);

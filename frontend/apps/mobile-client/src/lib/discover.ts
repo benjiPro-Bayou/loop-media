@@ -46,9 +46,21 @@ export function useHashtagVideos(tag: string, limit = 4): Loaded<Video[]> {
   return useLoad(() => api.GET("/search/videos", { params: { query: { q: `#${tag}`, limit } } }).then((r) => unwrap(r).items), [], [api, tag, limit]);
 }
 
+// Every feed slide names its sound: each sound is fetched once per run.
+const sounds = new Map<string, Promise<Sound>>();
+
 export function useSound(id: string | undefined): Loaded<Sound | null> {
   const { api } = useApi();
-  return useLoad(id ? () => api.GET("/sounds/{sound_id}", { params: { path: { sound_id: id } } }).then(unwrap) : null, null, [api, id]);
+  const fetchSound = (sid: string) => {
+    let p = sounds.get(sid);
+    if (!p) {
+      p = api.GET("/sounds/{sound_id}", { params: { path: { sound_id: sid } } }).then(unwrap);
+      p.catch(() => sounds.delete(sid));
+      sounds.set(sid, p);
+    }
+    return p;
+  };
+  return useLoad(id ? () => fetchSound(id) : null, null, [api, id]);
 }
 
 export function useSoundVideos(id: string | undefined, limit = 30): Loaded<Video[]> {

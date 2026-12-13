@@ -78,7 +78,7 @@ export default function Discover() {
 
 function TrendHead({ icon, title, sub, count, onPress }: { icon: "tag" | "music-note"; title: string; sub: string; count: string; onPress: () => void }) {
   return (
-    <Pressable style={styles.trend} onPress={onPress} accessibilityRole="button" accessibilityLabel={`${title}, ${sub}, ${count}`}>
+    <Pressable style={styles.trend} onPress={onPress} accessibilityRole="button">
       <View style={styles.hash}>
         <Icon name={icon} size={18} />
       </View>
