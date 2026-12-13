@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'example.loop'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.looplive"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // The same face detector the camera preview uses (vision-camera-face-detector).
+  implementation "com.google.mlkit:face-detection:16.1.7"
+}

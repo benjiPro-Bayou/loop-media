@@ -32,6 +32,9 @@ jobs:
       - name: Generated API client matches the contract
         run: npm run check-generated
       - run: npm run typecheck
+      # The mobile LIVE shader test compiles GLSL in Chromium's WebGL.
+      - name: Install Chromium for unit tests
+        run: npx playwright install --with-deps chromium
       - run: npm test
       - name: Build web client and portals
         run: npm run build -w @loop/web-client -w @loop/admin-portal -w @loop/finance-portal -w @loop/helpdesk-portal -w @loop/business-portal

@@ -157,8 +157,6 @@ export function lookParams(l: Look): LookParams {
   return { neutral, radiusK: s ? (1 + 2 * s) / 360 : 0, sigR: smoothSigmaR(s), rows, effect: c.effect ? EFFECT_INDEX[c.effect]! : 0, slim: c.slim ?? 0 };
 }
 
-const IDENTITY = [1, 0, 0, 0, 1, 0];
-
 /**
  * Uniforms in declaration order for an image of w×h whose display x runs
  * along (ax, ay). `toDisplay` maps image pixels to display pixels
@@ -166,9 +164,10 @@ const IDENTITY = [1, 0, 0, 0, 1, 0];
  * holds up to two faces in display pixels as [cx, cy, width, downX,
  * downY] each. Runs on the camera's worklet thread too.
  */
-export function lookUniforms(p: LookParams, w: number, h: number, ax: number, ay: number, time: number, toDisplay: number[] = IDENTITY, faces: number[] = []): number[] {
+export function lookUniforms(p: LookParams, w: number, h: number, ax: number, ay: number, time: number, toDisplay?: number[], faces: number[] = []): number[] {
   "worklet";
-  const [a, b, c, d, e, f] = toDisplay as [number, number, number, number, number, number];
+  // No module constants here: a worklet only sees what it closes over.
+  const [a, b, c, d, e, f] = (toDisplay ?? [1, 0, 0, 0, 1, 0]) as [number, number, number, number, number, number];
   const det = a * e - b * d || 1;
   const inv = [e / det, -b / det, (b * f - c * e) / det, -d / det, a / det, (c * d - a * f) / det];
   const face = (i: number) => {
@@ -193,4 +192,51 @@ export function lookUniforms(p: LookParams, w: number, h: number, ax: number, ay
     f0[0]!, f0[1]!, f0[2]!, f0[3]!, f0[4]!, f0[5]!,
     f1[0]!, f1[1]!, f1[2]!, f1[3]!, f1[4]!, f1[5]!,
   ];
+}
+
+/**
+ * The same shader in GLSL ES 1.0 for the phone's LIVE encoder
+ * (modules/loop-live, ADR 0020 phase 2), translated from LOOK_SKSL so the
+ * two never drift. The source is a 2D texture of the upright picture;
+ * lookEval() turns SkSL's top-left pixel coordinates into texture
+ * coordinates and main() passes the fragment's top-left pixel centre.
+ */
+export const LOOK_GLSL = (() => {
+  const body = LOOK_SKSL.replace("uniform shader src;", "uniform sampler2D src;")
+    .replace(/\b(?:float|half)([234])\b/g, "vec$1")
+    .replace(/\bhalf\b/g, "float")
+    .replace(/\bsrc\.eval\(/g, "lookEval(")
+    .replace("vec4 main(vec2 xy)", "vec4 lookMain(vec2 xy)");
+  const last = body.lastIndexOf("uniform ");
+  const cut = body.indexOf("\n", last) + 1;
+  return (
+    "precision highp float;\n" +
+    body.slice(0, cut) +
+    "\nvec4 lookEval(vec2 p) { return texture2D(src, vec2(p.x / size.x, 1.0 - p.y / size.y)); }\n" +
+    body.slice(cut) +
+    "\nvoid main() { gl_FragColor = lookMain(vec2(gl_FragCoord.x, size.y - gl_FragCoord.y)); }\n"
+  );
+})();
+
+/** The shader's float uniforms in declaration order (lookUniforms() order). */
+export const LOOK_UNIFORMS: { name: string; size: number }[] = [...LOOK_SKSL.matchAll(/^uniform float([234]?) (\w+);/gm)].map((m) => ({ name: m[2]!, size: Number(m[1] || 1) }));
+
+/** The LIVE encoder's picture size (modules/loop-live LivePipeline). */
+export const LIVE_SIZE = { width: 720, height: 1280 };
+
+/**
+ * A look for the LIVE encoder: GLSL plus every uniform for its upright
+ * 720×1280 picture. The encoder fills in time and the faces it tracks.
+ * A neutral look sends no shader, so frames skip the pass.
+ */
+export function liveLook(l: Look): { glsl: string; names: string[]; sizes: number[]; values: number[]; slim: boolean } {
+  const p = lookParams(l);
+  if (p.neutral) return { glsl: "", names: [], sizes: [], values: [], slim: false };
+  return {
+    glsl: LOOK_GLSL,
+    names: LOOK_UNIFORMS.map((u) => u.name),
+    sizes: LOOK_UNIFORMS.map((u) => u.size),
+    values: lookUniforms(p, LIVE_SIZE.width, LIVE_SIZE.height, 1, 0, 0),
+    slim: p.slim > 0,
+  };
 }

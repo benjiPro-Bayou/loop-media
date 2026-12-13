@@ -83,9 +83,8 @@ Watch / Warn / End, alert feed).
   an audit trail. The smoke test and three e2e tests (admin, phone, web)
   publish a real stream end to end.
 - Not built, and left out of the screens rather than shown as fake:
-  - publishing straight from the phone camera (needs a native RTMP or
-    WebRTC encoder module in the app; the design's camera preview stays as
-    the setup backdrop);
+  - publishing straight from the phone camera (built for Android in
+    phase 2, ADR 0040; iOS still uses an external encoder);
   - gifts and coin balances (coins purchase is open, Gate A Q4);
   - friends-only streams, LIVE moderators assigned by the creator, comment
     keyword filters;
@@ -106,8 +105,9 @@ Watch / Warn / End, alert feed).
   (ADR 0011 items 1 and 2) are still open before production use.
 - OQ-L2 (answered 2026-12-11, see "RTMPS ingest" below): Production ingest: RTMPS (TLS at a TCP load balancer or OME's own
   TLS port) or SRT with a passphrase? Which hostname and certificate?
-- OQ-L3: Publishing from the phone: which encoder (WebRTC/WHIP to OME, or
-  an RTMP library), and on which devices?
+- OQ-L3 (answered 2026-12-13, ADR 0040): Publishing from the phone: which
+  encoder (WebRTC/WHIP to OME, or an RTMP library), and on which devices?
+  Android publishes RTMPS with its own encoder and the look applied.
 - OQ-L4: Who can go LIVE: everyone, or only accounts over an age or
   follower threshold, as many platforms require? Default applied
   (2026-12-11, open decisions doc), see "Eligibility and followers-only

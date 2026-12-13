@@ -92,8 +92,9 @@ inbox or activity list with sample content. Release builds show an empty
 state there instead. "Not interested" and settings are kept on the phone
 until their APIs exist. Recording uses the phone camera with live
 filters, beauty and effects; other editing tools (text, stickers, voice,
-captions, trim), streaming from the phone camera and phone sign-up say they
-are not available yet.
+captions, trim) and phone sign-up say they are not available yet.
+Streaming from the phone camera works on Android; iPhone shows the OBS
+server and key.
 
 - Sign in, scroll the feed, open comments, add a comment, post a video.
 - Record a clip with **+**, play it back in Edit, and post it.
@@ -102,6 +103,12 @@ are not available yet.
   preview). Record, check Edit plays the clip with the look, post it, and
   check the published video in the feed carries the same look. A gallery
   upload can get a look from Post → **Filters & effects**.
+- Go LIVE from an Android phone: pick a look (try Mono and Slim face),
+  select **Go LIVE**, and watch the stream from a second phone or the web.
+  Check viewers see the same look and slimming, the front camera is not
+  mirrored for viewers, sound arrives, **Audio** mutes it, **Flip** works
+  while LIVE, and leaving the app for a few seconds does not end the
+  stream. Note the phone model if the picture is rotated or stretched.
 - Face slimming: in **Beauty**, move **Slim face** up with your face in
   view (front and back camera, phone upright and sideways). Check the
   cheeks and jaw narrow smoothly without wobbling, and that the posted
