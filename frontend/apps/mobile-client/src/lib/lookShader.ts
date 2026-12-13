@@ -157,8 +157,6 @@ export function lookParams(l: Look): LookParams {
   return { neutral, radiusK: s ? (1 + 2 * s) / 360 : 0, sigR: smoothSigmaR(s), rows, effect: c.effect ? EFFECT_INDEX[c.effect]! : 0, slim: c.slim ?? 0 };
 }
 
-const IDENTITY = [1, 0, 0, 0, 1, 0];
-
 /**
  * Uniforms in declaration order for an image of w×h whose display x runs
  * along (ax, ay). `toDisplay` maps image pixels to display pixels
@@ -166,9 +164,10 @@ const IDENTITY = [1, 0, 0, 0, 1, 0];
  * holds up to two faces in display pixels as [cx, cy, width, downX,
  * downY] each. Runs on the camera's worklet thread too.
  */
-export function lookUniforms(p: LookParams, w: number, h: number, ax: number, ay: number, time: number, toDisplay: number[] = IDENTITY, faces: number[] = []): number[] {
+export function lookUniforms(p: LookParams, w: number, h: number, ax: number, ay: number, time: number, toDisplay?: number[], faces: number[] = []): number[] {
   "worklet";
-  const [a, b, c, d, e, f] = toDisplay as [number, number, number, number, number, number];
+  // No module constants here: a worklet only sees what it closes over.
+  const [a, b, c, d, e, f] = (toDisplay ?? [1, 0, 0, 0, 1, 0]) as [number, number, number, number, number, number];
   const det = a * e - b * d || 1;
   const inv = [e / det, -b / det, (b * f - c * e) / det, -d / det, a / det, (c * d - a * f) / det];
   const face = (i: number) => {
