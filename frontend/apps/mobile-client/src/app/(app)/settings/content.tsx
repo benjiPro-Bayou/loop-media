@@ -2,19 +2,22 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Group, Header, Page, Row, SectionLabel } from "../../../components/kit";
 import { Icon, Notice, Screen } from "../../../components/ui";
-import { usePref } from "../../../lib/prefs";
-import { filteredKeywords, preview, topics } from "../../../lib/preview";
+import { topics } from "../../../lib/preview";
+import { useSettings } from "../../../lib/settings";
 import { color, font, radius } from "../../../lib/theme";
 
-// Screen G8 Content preferences. Kept on this device until the
-// preferences API feeds them into ranking (S9).
+// Screen G8 Content preferences, stored on the server (ADR 0042). Muted
+// keywords leave matching videos out of the For You feed; topic levels and
+// restricted mode are kept for ranking and the apps.
 const LEVELS = ["Less", "Default", "More"] as const;
 
 export default function ContentPrefs() {
-  const [restricted, setRestricted] = usePref("content.restricted", false);
-  const [words, setWords] = usePref<string[]>("content.keywords", preview ? filteredKeywords : []);
-  const [levels, setLevels] = usePref<Record<string, number>>("content.topics", Object.fromEntries(topics));
-  const [, setInterests] = usePref<string[]>("interests", []);
+  const { settings, controls, update } = useSettings();
+  const restricted = settings.content.restricted_mode || !!controls?.restricted_mode;
+  const words = settings.content.keywords;
+  const levels: Record<string, number> = { ...Object.fromEntries(topics.map(([n]) => [n, 2])), ...settings.content.topics };
+  const setWords = (w: string[]) => update((s) => void (s.content.keywords = w));
+  const setLevel = (n: string, v: number) => update((s) => void (s.content.topics = { ...s.content.topics, [n]: v }));
   const [draft, setDraft] = useState("");
   const [reset, setReset] = useState(false);
   const add = () => {
@@ -28,9 +31,13 @@ export default function ContentPrefs() {
       <Page>
         <SectionLabel>Filters</SectionLabel>
         <Group>
-          <Row icon="shield" label="Restricted mode" sub="Limits content that may not suit everyone" toggle={{ value: restricted, onChange: setRestricted }} />
+          {controls?.restricted_mode ? (
+            <Row icon="shield" label="Restricted mode" sub="Turned on by your parent" value="On" />
+          ) : (
+            <Row icon="shield" label="Restricted mode" sub="Limits content that may not suit everyone" toggle={{ value: restricted, onChange: (v) => update((s) => void (s.content.restricted_mode = v)) }} />
+          )}
           <Row icon="filter-alt" label="Filter keywords" value={`${words.length} word${words.length === 1 ? "" : "s"}`} />
-          <Row icon="refresh" label="Refresh your For You feed" sub="Start over as if you just joined" onPress={() => { setInterests([]); setReset(true); }} last />
+          <Row icon="refresh" label="Refresh your For You feed" sub="Start over as if you just joined" onPress={() => { update((s) => { s.interests = []; s.content.topics = {}; }); setReset(true); }} last />
         </Group>
         {reset ? <Notice tone="ok" title="Your For You feed will start fresh." /> : null}
         <SectionLabel>Your filtered keywords</SectionLabel>
@@ -57,7 +64,7 @@ export default function ContentPrefs() {
                 {LEVELS.map((l, k) => {
                   const on = v === k + 1;
                   return (
-                    <Pressable key={l} onPress={() => setLevels({ ...levels, [n]: k + 1 })} accessibilityRole="radio" aria-checked={on} style={[styles.segBtn, on && { backgroundColor: color.text }]}>
+                    <Pressable key={l} onPress={() => setLevel(n, k + 1)} accessibilityRole="radio" aria-checked={on} style={[styles.segBtn, on && { backgroundColor: color.text }]}>
                       <Text style={[styles.segText, { color: on ? color.onAccent : color.muted }]}>{l}</Text>
                     </Pressable>
                   );

@@ -132,7 +132,7 @@ export interface paths {
         put?: never;
         /**
          * Add a comment
-         * @description Only published videos accept comments. Emits `comment.created` through the outbox.
+         * @description Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions.
          */
         post: operations["createComment"];
         delete?: never;
@@ -1397,7 +1397,7 @@ export interface paths {
         put?: never;
         /**
          * Open a conversation with a user
-         * @description Returns the existing conversation with that user, or creates it. Refused when either user has blocked the other, or for yourself.
+         * @description Returns the existing conversation with that user, or creates it. Refused when either user has blocked the other, or for yourself, and with 422 messages-restricted when the other user's message setting leaves the caller out or the caller's direct messages are off.
          */
         post: operations["openConversation"];
         delete?: never;
@@ -1424,7 +1424,7 @@ export interface paths {
         put?: never;
         /**
          * Send a message
-         * @description Members only. Refused when either user has blocked the other. Emits `message.sent` (without the text) through the outbox.
+         * @description Members only. Refused when either user has blocked the other, and with 422 messages-restricted under the same message settings as opening. Emits `message.sent` (without the text) through the outbox.
          */
         post: operations["sendMessage"];
         delete?: never;
@@ -3420,10 +3420,310 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your settings
+         * @description The caller's privacy, notification, content and screen-time settings as they chose them, what the server enforces (effective: with a paired parent's controls on top) and the parent, if any. Users who never changed anything get the defaults.
+         */
+        get: operations["getSettings"];
+        /**
+         * Save your settings
+         * @description Replaces the caller's whole settings document. Keywords and interests are trimmed, lower-cased and de-duplicated. Comments, mentions and direct messages are enforced by the server; a parent's controls stay on top. Safe to repeat.
+         */
+        put: operations["putSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wellbeing/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your screen time
+         * @description The caller's time in the app for each of the last 14 UTC days (oldest first), with daily averages for the last 7 days and the 7 before. Kept for 90 days.
+         */
+        get: operations["getScreenTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wellbeing/usage/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The UTC day, yesterday, today or tomorrow (for clocks across midnight); other days return 422. */
+                day: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Report screen time
+         * @description The app's running total of seconds in the app for one UTC day. The server keeps the largest total it was sent, so repeats and late reports are safe.
+         */
+        put: operations["recordScreenTime"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a family pairing code
+         * @description A one-time code, valid for 15 minutes, that a teen enters on their phone to be paired with the caller as their parent. Making a new code cancels the caller's older one. An account managed by a parent cannot make codes (422 family-teen).
+         */
+        post: operations["createFamilyInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your family pairing
+         * @description The teens the caller manages and the caller's own parent, if any.
+         */
+        get: operations["getFamily"];
+        put?: never;
+        /**
+         * Pair with a parent
+         * @description Redeems a parent's code: the caller becomes a managed account and the parent can set their controls and see their screen time. Wrong or expired codes return 422 family-code-invalid; an account that is already paired, manages others, or a full family (5 accounts) also return 422.
+         */
+        post: operations["joinFamily"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/links/{teen_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unpair
+         * @description Removes a family link. The parent or the teen may do it; anyone else gets 404.
+         */
+        delete: operations["unpairFamily"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/links/{teen_id}/controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a teen's controls
+         * @description The parent's controls for a paired teen. They override the teen's own settings. Anyone but the teen's parent gets 404. Safe to repeat.
+         */
+        put: operations["setFamilyControls"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/links/{teen_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A teen's screen time
+         * @description A paired teen's screen time, for their parent. Anyone else gets 404.
+         */
+        get: operations["getTeenScreenTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Who may do something. friends = you follow each other.
+         * @enum {string}
+         */
+        Audience: "everyone" | "followers" | "friends" | "no_one" | "only_me";
+        PrivacySettings: {
+            /** @description Only followers see the profile's videos and playlists. */
+            private_account: boolean;
+            suggest_account: boolean;
+            comments: components["schemas"]["Audience"];
+            /** @enum {string} */
+            mentions: "everyone" | "friends" | "no_one";
+            duet: components["schemas"]["Audience"];
+            stitch: components["schemas"]["Audience"];
+            downloads: boolean;
+            /** @enum {string} */
+            direct_messages: "everyone" | "friends" | "no_one";
+            liked_videos_public: boolean;
+        };
+        /** @description Which pushes the user wants. Activity in the app always lists everything. */
+        NotificationSettings: {
+            likes: boolean;
+            comments: boolean;
+            new_followers: boolean;
+            mentions: boolean;
+            direct_messages: boolean;
+            live: boolean;
+            /** @enum {string} */
+            quiet_hours: "off" | "22-07" | "23-08";
+            weekly_summary: boolean;
+        };
+        ContentSettings: {
+            restricted_mode: boolean;
+            /** @description Videos whose caption contains one of these are left out of the feed. */
+            keywords: string[];
+            /** @description Topic to level, 1 (less), 2 (default) or 3 (more). */
+            topics: {
+                [key: string]: number;
+            };
+        };
+        WellbeingSettings: {
+            /**
+             * @description 0 is off.
+             * @enum {integer}
+             */
+            daily_limit_minutes: 0 | 30 | 45 | 60 | 90 | 120;
+            sleep_reminder: boolean;
+            break_reminder: boolean;
+        };
+        Settings: {
+            privacy: components["schemas"]["PrivacySettings"];
+            notifications: components["schemas"]["NotificationSettings"];
+            content: components["schemas"]["ContentSettings"];
+            interests: string[];
+            wellbeing: components["schemas"]["WellbeingSettings"];
+        };
+        FamilyControls: {
+            /**
+             * @description 0 leaves the teen's own limit.
+             * @enum {integer}
+             */
+            daily_limit_minutes: 0 | 30 | 45 | 60 | 90 | 120;
+            restricted_mode: boolean;
+            direct_messages_off: boolean;
+            /** @description No people or LIVE search. */
+            search_limited: boolean;
+        };
+        AccountSettings: {
+            settings: components["schemas"]["Settings"];
+            effective: components["schemas"]["Settings"];
+            /**
+             * Format: uuid
+             * @description The paired parent, if any.
+             */
+            managed_by?: string;
+            controls?: components["schemas"]["FamilyControls"];
+        };
+        ScreenTimeDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int32 */
+            seconds: number;
+        };
+        ScreenTime: {
+            days: components["schemas"]["ScreenTimeDay"][];
+            /**
+             * Format: int32
+             * @description Seconds per day over the last 7 days.
+             */
+            this_week_average: number;
+            /** Format: int32 */
+            last_week_average: number;
+            /** @description The limit in force, 0 if none. */
+            daily_limit_minutes: number;
+        };
+        ScreenTimeReport: {
+            /** Format: int32 */
+            seconds: number;
+        };
+        FamilyInvite: {
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        FamilyJoinRequest: {
+            code: string;
+        };
+        FamilyLink: {
+            /** Format: uuid */
+            parent_id: string;
+            /** Format: uuid */
+            teen_id: string;
+            controls: components["schemas"]["FamilyControls"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        Family: {
+            teens: components["schemas"]["FamilyLink"][];
+            parent?: components["schemas"]["FamilyLink"];
+        };
         /** @description RFC 9457 problem details. */
         Problem: {
             /**
@@ -3649,6 +3949,8 @@ export interface components {
             viewer_blocks: boolean;
             bio?: string;
             link?: string | null;
+            /** @description Only followers see this account's videos and playlists; for anyone else those lists are empty. */
+            private_account?: boolean;
         };
         VideoStats: {
             /** Format: int64 */
@@ -3699,7 +4001,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided";
+        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -5713,6 +6015,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The paired teen's user ID. */
+        TeenId: string;
         /**
          * @description Client-generated UUID. Same key and same body return the first result.
          * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
@@ -11390,6 +11694,288 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Settings"];
+            };
+        };
+        responses: {
+            /** @description The settings now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getScreenTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Screen time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenTime"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    recordScreenTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The UTC day, yesterday, today or tomorrow (for clocks across midnight); other days return 422. */
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenTimeReport"];
+            };
+        };
+        responses: {
+            /** @description Stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createFamilyInvite: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyInvite"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The family. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Family"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    joinFamily: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilyJoinRequest"];
+            };
+        };
+        responses: {
+            /** @description The link. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyLink"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unpairFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unpaired. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setFamilyControls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilyControls"];
+            };
+        };
+        responses: {
+            /** @description The link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyLink"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getTeenScreenTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Screen time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenTime"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];

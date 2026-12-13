@@ -100,3 +100,23 @@ test("creator edits their bio and link, and finds Discover, sound and LIVE searc
   await page.getByRole("tab", { name: "LIVE" }).click();
   await expect(page.getByText(/No one is LIVE for this search|watching/).filter({ visible: true }).first()).toBeVisible();
 });
+
+test("settings follow the account and family pairing makes a code", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/settings/privacy");
+  const priv = page.getByRole("switch", { name: "Private account" });
+  const was = await priv.isChecked();
+  await priv.click();
+  // Saved on the server: a fresh load shows the change.
+  await page.waitForResponse((r) => r.url().endsWith("/v1/settings") && r.request().method() === "PUT");
+  await page.reload();
+  await expect(page.getByRole("switch", { name: "Private account" })).toBeChecked({ checked: !was });
+  await page.getByRole("switch", { name: "Private account" }).click();
+  await page.waitForResponse((r) => r.url().endsWith("/v1/settings") && r.request().method() === "PUT");
+
+  await page.goto("/settings/screen-time");
+  await expect(page.getByText(/Daily average/)).toBeVisible();
+  await page.getByRole("button", { name: /Family pairing|Managed by a parent/ }).click();
+  await page.getByRole("button", { name: "Get a pairing code" }).click();
+  await expect(page.getByText(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/)).toBeVisible();
+});

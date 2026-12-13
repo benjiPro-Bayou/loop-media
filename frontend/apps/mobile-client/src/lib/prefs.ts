@@ -7,7 +7,7 @@ import { Platform } from "react-native";
 const PREFIX = "loop.pref.";
 const listeners = new Map<string, Set<(v: unknown) => void>>();
 
-async function read<T>(key: string): Promise<T | undefined> {
+export async function read<T>(key: string): Promise<T | undefined> {
   const k = PREFIX + key.replace(/[^A-Za-z0-9._-]/g, "_");
   const raw = Platform.OS === "web" ? globalThis.localStorage?.getItem(k) : await SecureStore.getItemAsync(k);
   if (raw == null) return undefined;
@@ -18,7 +18,7 @@ async function read<T>(key: string): Promise<T | undefined> {
   }
 }
 
-async function write(key: string, value: unknown): Promise<void> {
+export async function write(key: string, value: unknown): Promise<void> {
   const k = PREFIX + key.replace(/[^A-Za-z0-9._-]/g, "_");
   const raw = JSON.stringify(value);
   if (Platform.OS === "web") globalThis.localStorage?.setItem(k, raw);
