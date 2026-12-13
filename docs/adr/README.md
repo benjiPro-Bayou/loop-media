@@ -44,6 +44,7 @@ lists the same decisions by D-number; this table links the two.
 | [0037](0037-shop-catalogue.md) | Shop sellers and catalogue | Accepted | OQ-SH1 |
 | [0038](0038-shop-orders.md) | Shop cart, checkout, orders and returns | Accepted | OQ-SH2, OQ-SH3 |
 | [0039](0039-camera-looks.md) | Live camera filters, beauty and effects | Accepted | OQ-CL1, OQ-CL2 |
+| [0040](0040-phone-publishing.md) | Go LIVE from the phone (LIVE phase 2) | Accepted | OQ-P1, OQ-P2, OQ-P3 |
 
 ## How to add one
 

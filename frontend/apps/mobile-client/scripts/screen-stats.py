@@ -1,15 +1,20 @@
-"""Reads `adb exec-out screencap` raw output (no -p) and prints JSON stats
-of the centre of the screen: mean RGB, mean colourfulness (|r-g|+|g-b|)
-and luma spread. Used by emulator-smoke.sh to check camera looks."""
+"""Reads `adb exec-out screencap` raw output (no -p), or with --rgba W H a
+raw RGBA frame (a LIVE stream frame from FFmpeg), and prints JSON stats of
+the centre of the picture: mean RGB, mean colourfulness (|r-g|+|g-b|) and
+luma spread. Used by emulator-smoke.sh to check camera looks."""
 import json
 import struct
 import sys
 
-data = open(sys.argv[1], "rb").read()
-w, h, fmt = struct.unpack_from("<III", data, 0)
-# Android 10+ adds a 4-byte colour space after the format.
-off = 16 if len(data) >= 16 + w * h * 4 else 12
-px = memoryview(data)[off:]
+if sys.argv[1] == "--rgba":
+    w, h = int(sys.argv[2]), int(sys.argv[3])
+    px = memoryview(open(sys.argv[4], "rb").read())
+else:
+    data = open(sys.argv[1], "rb").read()
+    w, h, fmt = struct.unpack_from("<III", data, 0)
+    # Android 10+ adds a 4-byte colour space after the format.
+    off = 16 if len(data) >= 16 + w * h * 4 else 12
+    px = memoryview(data)[off:]
 x0, x1, y0, y1 = w // 4, 3 * w // 4, h // 3, 2 * h // 3
 n = 0
 sr = sg = sb = sc = 0

@@ -1,11 +1,12 @@
 import type { CameraType } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CameraStage } from "../../components/CameraStage";
 import { Chip, Group, IconButton, Row, Tile, goBack } from "../../components/kit";
+import { LiveStage, liveFromPhone, type LiveHandle, type LiveState } from "../../components/LiveStage";
 import { LookPanel, type LookTab } from "../../components/LookPanel";
 import { Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
 import { useApi } from "../../lib/api";
@@ -16,18 +17,18 @@ import { usePref } from "../../lib/prefs";
 import { color, font, radius } from "../../lib/theme";
 import { compact } from "../../lib/videos";
 
-// Screen G1 Go LIVE. Phase 1 (ADR 0020): the phone sets the stream up and
-// shows the RTMPS server and one-time stream key for an encoder such as OBS;
-// publishing straight from the phone camera needs a native encoder module
-// and comes later. The stream goes LIVE when the encoder connects, and this
-// screen then shows viewers and End LIVE. Going LIVE needs a date of birth
-// showing 18 or older, a 30-day-old account and no active strike (OQ-L4
-// default); "Who can watch" offers followers only. LIVE moderators and
-// gifts (coins, release 2) are not offered.
+// Screen G1 Go LIVE. The phone sets the stream up (ADR 0020). On Android
+// the phone streams itself (phase 2): the LIVE camera runs the look on the
+// GPU and sends that picture over RTMPS, so viewers see what the creator
+// sees. iOS and the web build, and anyone who prefers it, get the RTMPS
+// server and one-time stream key for an encoder such as OBS (phase 1).
+// The stream goes LIVE when the encoder connects, and the screen then
+// shows viewers and End LIVE. Going LIVE needs a date of birth showing 18
+// or older, a 30-day-old account and no active strike (OQ-L4 default);
+// "Who can watch" offers followers only. LIVE moderators and gifts (coins,
+// release 2) are not offered.
 // "Pin products" belongs to Shop and is out of the first release.
-// Enhance and Effects open the look panel (ADR 0039): the preview shows it
-// live. Viewers see what the encoder sends, so the look reaches the stream
-// once the phone itself publishes (phase 2); the panel says so.
+// Enhance and Effects open the look panel (ADR 0039).
 const TOPICS = ["DIY", "Cooking", "Gaming", "Music", "Chat", "Fitness"];
 
 export default function GoLive() {
@@ -44,11 +45,21 @@ export default function GoLive() {
   const blocked = eligibility && !eligibility.eligible ? eligibility.reasons : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const stage = useRef<LiveHandle>(null);
+  const [live, setLive] = useState<{ state: LiveState; detail: string }>({ state: "starting", detail: "" });
+  const [muted, setMuted] = useState(false);
+  const [otherApp, setOtherApp] = useState(!liveFromPhone);
+  const publish = (s: LiveSetup) => {
+    setLive({ state: "connecting", detail: "" });
+    stage.current?.publish(s.ingest_url, s.stream_key).catch((e: unknown) => setLive({ state: "failed", detail: e instanceof Error ? e.message : String(e) }));
+  };
   const tools: { n: string; i: IconName; run?: () => void; on?: boolean }[] = [
     { n: "Flip", i: "flip-camera-ios", run: () => setFacing((f) => (f === "front" ? "back" : "front")) },
     { n: "Enhance", i: "face-retouching-natural", run: () => setPanel((p) => (p === "Beauty" ? null : "Beauty")), on: !!(look.smooth || look.brighten) },
     { n: "Effects", i: "auto-awesome", run: () => setPanel((p) => (p === "Effects" ? null : "Effects")), on: !isNeutral(look) },
-    { n: "Audio", i: "mic" },
+    liveFromPhone
+      ? { n: muted ? "Muted" : "Audio", i: muted ? "mic-off" : "mic", run: () => setMuted((m) => !m), on: muted }
+      : { n: "Audio", i: "mic" },
   ];
   const start = async () => {
     setBusy(true);
@@ -56,12 +67,14 @@ export default function GoLive() {
     const r = await createLive(api, title.trim(), topic ?? "", followersOnly);
     setBusy(false);
     if (typeof r === "string") setError(r);
-    else setSetup(r);
+    else {
+      setSetup(r);
+      if (!otherApp) publish(r);
+    }
   };
-  if (setup) return <OnAir setup={setup} onDone={() => goBack()} />;
-  return (
-    <Screen style={{ backgroundColor: "#000" }}>
-      <CameraStage facing={facing} look={look} label="FRONT CAMERA PREVIEW">
+  if (setup && otherApp) return <OnAir setup={setup} onDone={() => goBack()} />;
+  const overlay = (
+    <>
         <View style={[styles.top, { paddingTop: insets.top + 6 }]}>
           <IconButton icon="close" label="Close" onPress={() => goBack()} />
           <IconButton icon="settings" label="LIVE settings" onPress={() => router.push("/settings/privacy")} />
@@ -76,13 +89,30 @@ export default function GoLive() {
         </View>
         {panel ? (
           <>
-            <View style={styles.lookNote}>
-              <Notice tone="ok" title="Preview only for now" detail="Viewers see what your streaming app sends. The look reaches viewers once LIVE streams straight from the phone." />
-            </View>
+            {otherApp ? (
+              <View style={styles.lookNote}>
+                <Notice tone="ok" title="Preview only" detail="Viewers see what your streaming app sends, so this look stays on your screen." />
+              </View>
+            ) : null}
             <LookPanel look={look} onChange={(l) => setCreation({ look: l })} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} />
           </>
         ) : null}
-      </CameraStage>
+    </>
+  );
+  return (
+    <Screen style={{ backgroundColor: "#000" }}>
+      {liveFromPhone ? (
+        <LiveStage ref={stage} facing={facing} look={look} muted={muted} label="FRONT CAMERA PREVIEW" onStatus={(state, detail) => setLive({ state, detail })}>
+          {overlay}
+        </LiveStage>
+      ) : (
+        <CameraStage facing={facing} look={look} label="FRONT CAMERA PREVIEW">
+          {overlay}
+        </CameraStage>
+      )}
+      {setup ? (
+        <PhoneOnAir setup={setup} state={live} onRetry={() => publish(setup)} onStop={() => stage.current?.stop() ?? Promise.resolve()} onOtherApp={() => setOtherApp(true)} onDone={() => goBack()} />
+      ) : (
       <View style={styles.panel}>
         <View style={styles.head}>
           <Tile style={styles.cover} a11y="Change cover">
@@ -108,7 +138,7 @@ export default function GoLive() {
         {blocked ? <Notice title="You can’t go LIVE yet" detail={blocked.map((r) => ELIGIBILITY_TEXT[r]).join(" ")} /> : null}
         {error ? <Notice title="Couldn’t start LIVE" detail={error} /> : null}
         <Button label="Go LIVE" icon="sensors" busy={busy} disabled={!title.trim() || !!blocked} onPress={() => void start()} style={{ backgroundColor: color.live }} />
-        <Text style={styles.hint}>You’ll get a server address and stream key for OBS or another RTMPS encoder.</Text>
+        <Text style={styles.hint}>{otherApp ? "You’ll get a server address and stream key for OBS or another RTMPS encoder." : "Your camera goes LIVE with the look you see here."}</Text>
         <View style={[styles.modes, { paddingBottom: Math.max(insets.bottom, 6) }]}>
           <Pressable onPress={() => router.replace("/post")} accessibilityRole="button" accessibilityLabel="Post" hitSlop={8}>
             <Text style={styles.mode}>POST</Text>
@@ -119,7 +149,86 @@ export default function GoLive() {
           <Text style={[styles.mode, { color: color.text }]}>LIVE</Text>
         </View>
       </View>
+      )}
     </Screen>
+  );
+}
+
+const PHONE_STATE: Partial<Record<LiveState, string>> = {
+  starting: "Starting the camera…",
+  previewing: "Connecting…",
+  camera: "Connecting…",
+  connecting: "Connecting…",
+  live: "Sending your video…",
+};
+
+/** Android, after Go LIVE: the phone streams the camera; status, viewers and End LIVE. */
+function PhoneOnAir({ setup, state, onRetry, onStop, onOtherApp, onDone }: { setup: LiveSetup; state: { state: LiveState; detail: string }; onRetry: () => void; onStop: () => Promise<void>; onOtherApp: () => void; onDone: () => void }) {
+  const { api } = useApi();
+  const insets = useSafeAreaInsets();
+  const { stream: polled, refresh } = useLiveStream(setup.stream.id, false, 3_000);
+  const stream = polled ?? setup.stream;
+  const [ending, setEnding] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const end = async () => {
+    setEnding(true);
+    await onStop().catch(() => undefined);
+    await endLive(api, stream.id);
+    await refresh();
+    setEnding(false);
+  };
+  const over = stream.status === "ended" || stream.status === "stopped";
+  const failed = !over && (state.state === "failed" || state.state === "camera-error");
+  const onAirFor = stream.started_at ? Math.max(0, Math.floor((now - new Date(stream.started_at).getTime()) / 1000)) : 0;
+  const clock = `${Math.floor(onAirFor / 60)}:${String(onAirFor % 60).padStart(2, "0")}`;
+  return (
+    <View style={[styles.panel, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      {stream.status === "live" ? (
+        <View style={styles.badgeRow} accessibilityLiveRegion="polite">
+          <View style={styles.liveBadge}>
+            <Text style={styles.liveBadgeText}>LIVE</Text>
+          </View>
+          <Text style={styles.stat}>{clock}</Text>
+          <View style={styles.viewers}>
+            <Icon name="visibility" size={16} />
+            <Text style={styles.stat}>{compact(stream.viewers)}</Text>
+          </View>
+        </View>
+      ) : null}
+      <Text style={styles.onairTitle} accessibilityRole="header" numberOfLines={2}>
+        {stream.title}
+      </Text>
+      {!over && !failed ? (
+        <Text style={styles.onairText} accessibilityLiveRegion="polite">
+          {stream.status === "live" ? "You’re LIVE. Viewers see this picture, look included, a few seconds behind." : (PHONE_STATE[state.state] ?? "Connecting…")}
+        </Text>
+      ) : null}
+      {failed ? (
+        <Notice title="Your video isn’t reaching Loop" detail={state.detail || "The connection to the LIVE server failed."} />
+      ) : null}
+      {over ? (
+        <Notice
+          tone={stream.status === "ended" ? "ok" : "error"}
+          title={stream.status === "ended" ? "LIVE ended" : "A moderator ended this LIVE"}
+          detail={stream.status === "stopped" ? stream.stop_reason : `Peak viewers: ${compact(stream.peak_viewers)}`}
+        />
+      ) : null}
+      {failed && stream.status === "created" ? (
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <Button label="Try again" icon="refresh" onPress={onRetry} style={{ flex: 1 }} />
+          <Button label="Use another app" variant="secondary" onPress={onOtherApp} style={{ flex: 1 }} />
+        </View>
+      ) : null}
+      {over ? (
+        <Button label="Done" onPress={onDone} />
+      ) : (
+        <Button label={stream.status === "live" ? "End LIVE" : "Cancel"} variant="secondary" busy={ending} onPress={() => void end()} />
+      )}
+    </View>
   );
 }
 

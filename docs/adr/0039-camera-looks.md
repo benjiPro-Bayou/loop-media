@@ -62,9 +62,10 @@ platforms.
   Gallery uploads therefore get slimming too. Edit previews the clip
   without slimming because it has no live face data; the panel says the
   posted video carries it.
-- **Go LIVE**: the preview shows the look, but viewers see what the RTMPS
-  encoder sends (phase 1). The panel says so. Phone publishing (phase 2)
-  can feed the same Skia frames to its encoder.
+- **Go LIVE**: on Android the phone streams itself (ADR 0040) and runs
+  the same shader, translated to GLSL, before encoding, so viewers get the
+  look. With an external encoder (iOS, or "Use another app") viewers see
+  what that encoder sends; the panel says so.
 
 ## Consequences
 

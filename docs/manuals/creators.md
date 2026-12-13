@@ -55,14 +55,26 @@ In the phone app's camera (**+**), tap **Filters**, **Beauty** or
 Change the look after recording in Edit, or give a gallery video a look
 from Post, **Filters & effects**. The look stays for your next clip until
 you tap **Reset**. Your posted video carries the look in every quality and
-in its thumbnail. In Go LIVE the look shows on your preview only, because
-viewers see what your streaming app sends.
+in its thumbnail. When you go LIVE from your Android phone, viewers see
+the look too. If you stream from another app (OBS, or an iPhone for now),
+viewers see what that app sends.
 
 ## Go LIVE
 
 Phone: **Create**, then **LIVE**. Add a title (and a topic if you like) and
-select **Go LIVE**. Loop shows a **Server** address and a **Stream key**.
-Enter both in OBS (Settings, Stream, Service: Custom) or any encoder that
+select **Go LIVE**.
+
+On Android your camera goes LIVE straight away, with the look you chose.
+Within a few seconds the screen shows **LIVE**, your time on air and how
+many people are watching. **Audio** mutes your microphone, **Flip**
+switches camera, and **End LIVE** stops. If the connection fails, select
+**Try again**, or **Use another app** to stream from OBS instead. If the
+connection drops while you are LIVE, the LIVE ends; start a new one.
+Leaving the app keeps the stream going with your last picture until you
+come back.
+
+On iPhone (and with **Use another app**) Loop shows a **Server** address
+and a **Stream key**. Enter both in OBS (Settings, Stream, Service: Custom) or any encoder that
 supports RTMPS (the server address starts with `rtmps://`, so the stream
 and its key travel encrypted) and start streaming; within a few seconds the screen shows **LIVE**, your
 time on air and how many people are watching. Select **End LIVE** to stop.

@@ -69,8 +69,9 @@ jobs:
 
   # Runs the test APK on an Android emulator: installs it, opens the
   # test-only camera lab with each camera look, checks the app keeps running,
-  # the camera shows a picture and the looks change it, and keeps the
-  # screenshots as the "emulator-screens" artifact.
+  # the camera shows a picture and the looks change it, then goes LIVE from
+  # the phone to an FFmpeg RTMP listener and checks the stream (look
+  # included). Keeps the screenshots and streams as "emulator-screens".
   emulator:
     needs: apk
     runs-on: ubuntu-latest
@@ -81,6 +82,11 @@ jobs:
         with:
           name: loop-test-apk
           path: apk
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: RTMP publisher on the JVM
+        working-directory: frontend/apps/mobile-client
+        run: bash scripts/rtmp-check.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
