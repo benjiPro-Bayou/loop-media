@@ -97,3 +97,23 @@ test("every screen fits small phones and tablets and passes accessibility checks
     }
   }
 });
+
+test("sign-up phone field has a searchable country code picker", async ({ page }) => {
+  await page.setViewportSize({ width: sizes[0].width, height: sizes[0].height });
+  await page.goto("/signup");
+  await page.getByRole("tab", { name: "Phone" }).click();
+  await expect(page.getByRole("button", { name: "Country code Ethiopia +251" })).toBeVisible();
+  await expectAccessible(page, "mobile-signup-phone");
+  await page.getByRole("button", { name: "Country code Ethiopia +251" }).click();
+  await page.getByPlaceholder("Search country or code").fill("ken");
+  // React Native Web gives the sheet role=dialog once its slide-in ends.
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.screenshot({ path: "test-results/responsive/mobile-country-code.png" });
+  await expectAccessible(page, "mobile-country-code");
+  await page.getByRole("button", { name: "Kenya +254" }).click();
+  await expect(page.getByRole("button", { name: "Country code Kenya +254" })).toBeVisible();
+  await page.getByLabel("Phone number").fill("+251 911 234 567");
+  await expect(page.getByRole("button", { name: "Country code Ethiopia +251" })).toBeVisible();
+  await expect(page.getByLabel("Phone number")).toHaveValue("911234567");
+  await noSidewaysScroll(page);
+});

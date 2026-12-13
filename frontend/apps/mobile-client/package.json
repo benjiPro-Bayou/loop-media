@@ -11,7 +11,7 @@
     "typecheck": "tsc -p . --noEmit",
     "serve:web": "node scripts/serve-web.mjs",
     "test:e2e": "playwright test",
-    "test": "node --test scripts/look-shader.test.mjs"
+    "test": "node --test scripts/look-shader.test.mjs scripts/countries.test.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/bricolage-grotesque": "0.4.1",
