@@ -58,6 +58,8 @@
 .hd-facts dt { color: var(--op-muted); }
 .hd-facts dd { margin: 0; }
 .hd-h3 { margin: 0; font: 600 13px var(--lp-font-ui); color: var(--op-muted); }
+.hd-h4 { margin: 8px 0 0; font: 600 12px var(--lp-font-ui); color: var(--op-muted); }
+.hd-history [data-tone="neg"] { color: var(--op-text); }
 .hd-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .hd-history a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 

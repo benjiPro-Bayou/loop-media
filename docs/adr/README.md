@@ -47,6 +47,7 @@ lists the same decisions by D-number; this table links the two.
 | [0040](0040-phone-publishing.md) | Go LIVE from the phone (LIVE phase 2) | Accepted | OQ-P1, OQ-P2, OQ-P3 |
 | [0041](0041-discover-sounds-profiles.md) | Discover trends, sounds, LIVE search and profile extras | Accepted | OQ-SN1, OQ-SN2 |
 | [0042](0042-settings-family-mentions.md) | Settings on the server, screen time, family pairing and mentions | Accepted | OQ-ST1, OQ-ST2 |
+| [0043](0043-admin-health-helpdesk-coins.md) | Incidents and system health on the admin Overview; coins in the help desk | Accepted | OQ-HL1 |
 
 ## How to add one
 

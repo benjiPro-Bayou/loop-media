@@ -51,6 +51,7 @@ type Services struct {
 	Analytics     analytics.Service
 	Rules         rules.Admin
 	Logs          admin.Logs
+	Health        admin.HealthChecker
 	DeadLetters   admin.DeadLetters
 	Roles         identity.Service
 	// Events holds the open event streams (ADR 0032); nil disables them.

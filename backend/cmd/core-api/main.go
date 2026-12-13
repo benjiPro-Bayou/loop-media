@@ -198,7 +198,9 @@ func run() error {
 	soc := social.New(pool, videos, people, filter, social.WithSettings(settings))
 	// Who may be @mentioned and which pushes users want (ADR 0042).
 	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
-		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) { return users.IDsByHandles(ctx, pool, h) }}
+		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {
+			return users.IDsByHandles(ctx, pool, h)
+		}}
 	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
 	streams, liveSecret, err := liveService(pool, cfg, stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
 	if err != nil {
@@ -260,6 +262,32 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	healthChecker, err := admin.NewHealth(admin.PrometheusConfig{URL: cfg.PrometheusURL, CAFile: cfg.PrometheusCAFile}, []admin.Probe{
+		admin.DatabaseProbe(pool),
+		{Name: "event bus", Check: func(ctx context.Context) (string, bool, error) {
+			info, err := js.AccountInfo(ctx)
+			if err != nil {
+				return "", false, err
+			}
+			return fmt.Sprintf("%d streams, %d consumers", info.Streams, info.Consumers), false, nil
+		}},
+		admin.OutboxProbe(pool),
+		admin.DeadLetterProbe(pool),
+		{Name: "search", Check: func(ctx context.Context) (string, bool, error) {
+			st, err := searchClient.Health(ctx)
+			if err != nil {
+				return "", false, err
+			}
+			// A single-node cluster is yellow (no replica copies) and fine.
+			return "cluster " + st, st == "red", nil
+		}},
+		{Name: "object storage", Check: func(ctx context.Context) (string, bool, error) {
+			return "bucket " + cfg.UploadBucket, false, objects.Ping(ctx, cfg.UploadBucket)
+		}},
+	})
+	if err != nil {
+		return err
+	}
 	var directory identity.Directory
 	if cfg.DirectoryURL != "" {
 		secret, err := identity.ReadSecret(cfg.DirectorySecretFile)
@@ -293,6 +321,7 @@ func run() error {
 			Events:        hub,
 			Rules:         rules.NewAdmin(filter, stepUp),
 			Logs:          logs,
+			Health:        healthChecker,
 			DeadLetters:   deadLetters,
 			Roles:         identity.New(pool, directory, stepUp),
 			Search:        finder,

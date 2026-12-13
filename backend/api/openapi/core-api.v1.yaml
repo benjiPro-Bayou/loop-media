@@ -1329,6 +1329,49 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /admin/health:
+    get:
+      operationId: getSystemHealth
+      tags: [admin]
+      summary: System health and incidents
+      description: >-
+        For the admin Overview (ADR 0043): alerts firing or pending in
+        Prometheus as incidents, Prometheus scrape targets, and core-api's
+        own checks of the database, event bus and relay, dead letters,
+        search and object storage. Checked at most every 10 seconds;
+        monitoring is false when Prometheus did not answer (then only
+        core-api's checks are listed). Admin or moderator role required.
+      responses:
+        "200":
+          description: The current picture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemHealth"
+              examples:
+                incident:
+                  value:
+                    checked_at: "2026-12-13T09:00:00Z"
+                    monitoring: true
+                    incidents:
+                      - name: CoreAPIHighLatency
+                        severity: ticket
+                        state: firing
+                        summary: core-api p95 latency above 500 ms
+                        runbook: docs/runbooks/core-api-latency.md
+                        since: "2026-12-13T08:51:00Z"
+                    components:
+                      - { name: database, status: up, detail: 3 of 20 connections in use, latency_ms: 1 }
+                      - { name: event relay, status: degraded, detail: "412 events waiting, oldest 2m10s", latency_ms: 2 }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /admin/logs:
     get:
       operationId: searchLogs
@@ -8691,6 +8734,58 @@ components:
         format: uuid
 
   schemas:
+    SystemHealth:
+      type: object
+      required: [checked_at, monitoring, incidents, components]
+      properties:
+        checked_at:
+          type: string
+          format: date-time
+        monitoring:
+          type: boolean
+          description: Whether Prometheus answered.
+        incidents:
+          type: array
+          items:
+            $ref: "#/components/schemas/Incident"
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/HealthComponent"
+    Incident:
+      type: object
+      required: [name, severity, state, summary, runbook, since]
+      properties:
+        name:
+          type: string
+        severity:
+          type: string
+          description: page (wake someone) or ticket (next working day).
+        state:
+          type: string
+          enum: [firing, pending]
+        summary:
+          type: string
+        runbook:
+          type: string
+          description: The runbook to follow, a path in docs/runbooks or a URL.
+        since:
+          type: string
+          format: date-time
+    HealthComponent:
+      type: object
+      required: [name, status, detail, latency_ms]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [up, degraded, down]
+        detail:
+          type: string
+        latency_ms:
+          type: integer
+          format: int64
     Audience:
       type: string
       description: Who may do something. friends = you follow each other.
