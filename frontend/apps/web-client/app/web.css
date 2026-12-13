@@ -113,6 +113,17 @@
 .progress { height: 6px; border-radius: 3px; background: var(--lp-surface-3); overflow: hidden; }
 .progress span { display: block; height: 100%; background: var(--lp-accent); }
 .done strong { color: var(--lp-accent); }
+.cover-field { display: flex; align-items: center; gap: 14px; }
+.cover-field input[type="range"] { width: 100%; accent-color: var(--lp-accent); }
+.cover-frame { width: 54px; height: 96px; object-fit: cover; border-radius: 8px; background: #000; flex: none; }
+.options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.options-grid select.lp-input { appearance: auto; color-scheme: dark; }
+.switch-list { display: flex; flex-direction: column; background: var(--lp-surface-2); border-radius: 12px; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; }
+.switch-row + .switch-row { border-top: 1px solid var(--lp-line); }
+.error { color: var(--lp-live); margin-top: 6px; }
+.phone-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.phone-place { display: flex; align-items: center; gap: 2px; color: var(--lp-muted); margin: 2px 0; }
 .studio-actions { display: flex; gap: 12px; margin-top: 24px; }
 .studio-actions .lp-btn[data-variant="primary"] { width: 160px; }
 .phone { width: 282px; height: 580px; border-radius: 36px; border: 8px solid #1a1917; background: #000; padding: 0; overflow: hidden; }
@@ -225,6 +236,7 @@
   .video-panel { padding: 16px 16px 0; }
   .studio { padding: 16px 16px 84px; gap: 24px; }
   .studio-actions { flex-wrap: wrap; }
+  .options-grid { grid-template-columns: 1fr; }
   .studio-actions .lp-btn { flex: 1; }
   .studio-actions .lp-btn[data-variant="primary"] { width: auto; }
   .phone { width: 240px; height: 494px; }

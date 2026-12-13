@@ -200,7 +200,11 @@ paths:
       operationId: getVideo
       tags: [videos]
       summary: Get a video
-      description: Published videos are visible to every signed-in user. Unpublished videos are visible only to their creator.
+      description: >-
+        Published videos are visible to every signed-in user their audience
+        allows (everyone; friends = people the creator follows who follow
+        back; only me). Unpublished and scheduled videos are visible only
+        to their creator. Anything else is a 404.
       responses:
         "200":
           description: The video.
@@ -215,6 +219,49 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateVideoOptions
+      tags: [videos]
+      summary: Change a video's post options
+      description: >-
+        The creator changes who can watch, whether comments and Duet or
+        Stitch are on, and the location label of their own video (ADR
+        0045). Fields left out stay as they are. Search drops a video that
+        is no longer for everyone. Someone else's video is a 404. Safe to
+        repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoOptionsPatch"
+            examples:
+              friends:
+                value:
+                  audience: friends
+                  allow_comments: false
+      responses:
+        "200":
+          description: The video.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+              examples:
+                published:
+                  $ref: "#/components/examples/PublishedVideo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -9411,6 +9458,34 @@ components:
             An unknown or unlisted sound returns 422 (sound-unavailable).
           type: string
           format: uuid
+        audience:
+          $ref: "#/components/schemas/VideoAudience"
+        allow_comments:
+          description: Comments on (default) or off.
+          type: boolean
+        allow_duet:
+          description: Duet and Stitch on (default) or off.
+          type: boolean
+        location:
+          description: A place name shown under the caption; empty for none.
+          type: string
+          maxLength: 60
+        cover_ms:
+          description: >-
+            The frame, in milliseconds from the start, used as the cover
+            (thumbnail). Past the end of the video, or left out, the cover
+            is taken at 1 second.
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 600000
+        publish_at:
+          description: >-
+            Schedule the post: it is published at this time instead of when
+            processing ends. Must be 15 minutes to 30 days ahead, else 422
+            (schedule-out-of-range).
+          type: string
+          format: date-time
 
     CameraLook:
       type: object
@@ -9480,9 +9555,34 @@ components:
       description: >-
         in_review is the new-account hold: one of the first 3 videos of an
         account under 24 hours old waits for a moderator, visible only to
-        its creator and moderators.
+        its creator and moderators. scheduled is a processed video waiting
+        for its publish_at time.
       type: string
-      enum: [awaiting_upload, uploaded, processing, in_review, published, rejected, removed]
+      enum: [awaiting_upload, uploaded, processing, in_review, scheduled, published, rejected, removed]
+
+    VideoAudience:
+      description: >-
+        Who can watch (ADR 0045): everyone (default), friends (the creator
+        and people who follow each other with them) or only_me. Only
+        videos for everyone appear in For You, search, sounds and
+        playlists, and only they can be promoted.
+      type: string
+      enum: [everyone, friends, only_me]
+
+    VideoOptionsPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        audience:
+          $ref: "#/components/schemas/VideoAudience"
+        allow_comments:
+          type: boolean
+        allow_duet:
+          type: boolean
+        location:
+          type: string
+          maxLength: 60
 
     Video:
       type: object
@@ -9517,6 +9617,19 @@ components:
           description: The sound the video uses (its own original sound, or one picked in the camera).
           type: string
           format: uuid
+        audience:
+          $ref: "#/components/schemas/VideoAudience"
+        allow_comments:
+          type: boolean
+        allow_duet:
+          type: boolean
+        location:
+          description: Place name shown under the caption; left out when none.
+          type: string
+        publish_at:
+          description: The scheduled publish time; shown to the creator only.
+          type: string
+          format: date-time
 
     Playback:
       description: Where to stream a published video. Present once the media pipeline has transcoded it.

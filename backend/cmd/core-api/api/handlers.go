@@ -91,7 +91,28 @@ func (h *Handlers) videoOut(v content.Video) Video {
 		out.RejectReason = &r
 	}
 	out.SoundId = v.SoundID
+	if o := v.Options; o.Audience != "" {
+		a := VideoAudience(o.Audience)
+		out.Audience, out.AllowComments, out.AllowDuet = &a, &o.AllowComments, &o.AllowDuet
+		if o.Location != "" {
+			out.Location = &o.Location
+		}
+		out.PublishAt = o.PublishAt
+	}
 	return out
+}
+
+func (h *Handlers) UpdateVideoOptions(ctx context.Context, req UpdateVideoOptionsRequestObject) (UpdateVideoOptionsResponseObject, error) {
+	in := content.OptionsPatch{AllowComments: req.Body.AllowComments, AllowDuet: req.Body.AllowDuet, Location: req.Body.Location}
+	if req.Body.Audience != nil {
+		a := string(*req.Body.Audience)
+		in.Audience = &a
+	}
+	v, err := h.S.Content.UpdateOptions(ctx, req.VideoId, in)
+	if err != nil {
+		return nil, err
+	}
+	return UpdateVideoOptions200JSONResponse(h.videoOut(v)), nil
 }
 
 func payoutOut(p payments.Payout) Payout {
@@ -124,6 +145,24 @@ func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadReq
 		in.Look = b
 	}
 	in.SoundID = req.Body.SoundId
+	b := req.Body
+	if b.Audience != nil || b.AllowComments != nil || b.AllowDuet != nil || b.Location != nil || b.CoverMs != nil || b.PublishAt != nil {
+		o := content.DefaultOptions()
+		if b.Audience != nil {
+			o.Audience = string(*b.Audience)
+		}
+		if b.AllowComments != nil {
+			o.AllowComments = *b.AllowComments
+		}
+		if b.AllowDuet != nil {
+			o.AllowDuet = *b.AllowDuet
+		}
+		if b.Location != nil {
+			o.Location = *b.Location
+		}
+		o.CoverMS, o.PublishAt = b.CoverMs, b.PublishAt
+		in.Options = &o
+	}
 	t, err := h.S.Content.StartUpload(ctx, in)
 	if err != nil {
 		return nil, err

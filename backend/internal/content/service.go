@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/content/store"
@@ -54,6 +55,8 @@ type Video struct {
 	// SoundID is the sound the video uses (ADR 0041); nil until its own
 	// original sound exists or when it has no audio.
 	SoundID *uuid.UUID
+	// Options are the post options (ADR 0045).
+	Options Options
 }
 
 // Media locates a transcoded video in the media bucket.
@@ -83,6 +86,9 @@ type StartUpload struct {
 	// SoundID picks a listed sound for the video's audio (ADR 0041); the
 	// media worker swaps it in. Nil keeps the recorded audio.
 	SoundID *uuid.UUID
+	// Options are the post options (ADR 0045); nil means
+	// DefaultOptions.
+	Options *Options
 }
 
 // Service is the content module's public interface.
@@ -113,6 +119,8 @@ type Service interface {
 	// CountByCreator counts a creator's videos, all and published.
 	// Moderators only.
 	CountByCreator(ctx context.Context, creatorID uuid.UUID) (total, published int64, err error)
+	// UpdateOptions changes the post options of the caller's own video.
+	UpdateOptions(ctx context.Context, id uuid.UUID, in OptionsPatch) (Video, error)
 }
 
 // AdminFilter narrows AdminList. Empty fields match everything.
@@ -133,6 +141,9 @@ type Config struct {
 	URLTTL   time.Duration
 	// Filter screens captions (ADR 0024); nil means no screening.
 	Filter rules.Filter
+	// Friends says whether two users follow each other, for videos shared
+	// with friends (ADR 0045); nil shows them to their creator only.
+	Friends FriendsFunc
 }
 
 // New returns the PostgreSQL-backed service.
@@ -152,7 +163,7 @@ type service struct {
 
 func toVideo(v store.ContentVideo) Video {
 	out := Video{ID: v.ID, CreatorID: v.CreatorID, State: State(v.State), Caption: v.Caption,
-		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt}
+		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt, Options: optionsOf(v)}
 	if v.MediaPrefix != nil {
 		out.Media = &Media{Prefix: *v.MediaPrefix, DurationMS: v.DurationMs.Int32, Width: v.Width.Int32, Height: v.Height.Int32}
 	}
@@ -200,6 +211,18 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 		}
 		sound = uuid.NullUUID{UUID: *in.SoundID, Valid: true}
 	}
+	opts := DefaultOptions()
+	if in.Options != nil {
+		opts = *in.Options
+	}
+	opts, err = opts.clean(time.Now())
+	if err != nil {
+		return UploadTicket{}, err
+	}
+	var cover pgtype.Int4
+	if opts.CoverMS != nil {
+		cover = pgtype.Int4{Int32: *opts.CoverMS, Valid: true}
+	}
 	id := uuid.New()
 	key := "videos/" + id.String() + "/original"
 	put, err := s.objects.PresignPut(ctx, s.cfg.Bucket, key, in.ContentType, in.SizeBytes, s.cfg.URLTTL)
@@ -209,6 +232,8 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 	if _, err := s.q.InsertVideo(ctx, store.InsertVideoParams{
 		ID: id, CreatorID: p.UserID, Caption: in.Caption, ContentType: in.ContentType,
 		SizeBytes: in.SizeBytes, ObjectKey: key, Look: in.Look, SoundID: sound,
+		Audience: opts.Audience, AllowComments: opts.AllowComments, AllowDuet: opts.AllowDuet,
+		Location: opts.Location, CoverMs: cover, PublishAt: opts.PublishAt,
 	}); err != nil {
 		return UploadTicket{}, err
 	}
@@ -261,6 +286,9 @@ func (s *service) CompleteUpload(ctx context.Context, id uuid.UUID) (Video, erro
 		if len(v.Look) > 0 {
 			payload["look"] = json.RawMessage(v.Look)
 		}
+		if v.CoverMs.Valid {
+			payload["cover_ms"] = v.CoverMs.Int32 // thumbnail frame
+		}
 		if v.SoundID.Valid {
 			// The worker replaces the recorded audio with this file.
 			snd, err := q.GetSoundByID(ctx, v.SoundID.UUID)
@@ -295,6 +323,15 @@ func (s *service) Get(ctx context.Context, id uuid.UUID) (Video, error) {
 	if v.State != store.ContentVideoStatePublished && v.CreatorID != p.UserID && !held {
 		return Video{}, httpx.NotFound("")
 	}
+	if v.State == store.ContentVideoStatePublished && v.CreatorID != p.UserID && !p.HasRole(authz.RoleModerator) {
+		ok, err := s.mayWatch(ctx, v, p.UserID)
+		if err != nil {
+			return Video{}, err
+		}
+		if !ok {
+			return Video{}, httpx.NotFound("")
+		}
+	}
 	return toVideo(v), nil
 }
 
@@ -324,6 +361,11 @@ func (s *service) ListByCreator(ctx context.Context, creatorID uuid.UUID, after 
 		return httpx.Page[Video]{}, err
 	}
 	arg := store.ListByCreatorParams{CreatorID: creatorID, IncludeOwn: p.UserID == creatorID, RowLimit: httpx.RowLimit(limit)}
+	if !arg.IncludeOwn && s.cfg.Friends != nil {
+		if arg.Friend, err = s.cfg.Friends(ctx, creatorID, p.UserID); err != nil {
+			return httpx.Page[Video]{}, err
+		}
+	}
 	if after != nil {
 		arg.AfterAt = &after.At
 		arg.AfterID = uuid.NullUUID{UUID: after.ID, Valid: true}
@@ -382,7 +424,7 @@ func Publish(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, at time.Time
 }
 
 func publishedEvent(v store.ContentVideo) events.Event {
-	p := map[string]any{"video_id": v.ID, "creator_id": v.CreatorID, "caption": v.Caption}
+	p := map[string]any{"video_id": v.ID, "creator_id": v.CreatorID, "caption": v.Caption, "audience": v.Audience}
 	if v.PublishedAt != nil {
 		p["published_at"] = v.PublishedAt.UTC()
 	}
@@ -456,6 +498,9 @@ func (s *service) Release(ctx context.Context, id uuid.UUID) (Video, error) {
 		var err error
 		if v, err = s.q.WithTx(tx).ReleaseVideo(ctx, id); err != nil {
 			return err
+		}
+		if v.State != store.ContentVideoStatePublished {
+			return nil // scheduled: PublishDue publishes it
 		}
 		_, err = events.Write(ctx, tx, publishedEvent(v))
 		return err

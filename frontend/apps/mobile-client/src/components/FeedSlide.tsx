@@ -89,6 +89,14 @@ export function Slide({ video, height, active, onComments, onShare, onLongPress 
             {long && !more ? <Text style={styles.more}> more</Text> : null}
           </Text>
         ) : null}
+        {video.location ? (
+          <View style={styles.sound}>
+            <Icon name="location-on" size={14} />
+            <Text style={styles.soundText} numberOfLines={1}>
+              {video.location}
+            </Text>
+          </View>
+        ) : null}
         <Pressable
           style={styles.sound}
           disabled={!video.sound_id}

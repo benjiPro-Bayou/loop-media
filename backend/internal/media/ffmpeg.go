@@ -34,6 +34,9 @@ type Probe struct {
 	Height     int32
 	HasAudio   bool
 	FPS        float64 // average frame rate of the video stream; 0 if unknown
+	// CoverMS is the creator's cover frame (ADR 0045), set by the worker
+	// from video.uploaded, not by probing; 0 means the default.
+	CoverMS int32
 }
 
 // Rendition is one HLS variant.
@@ -210,10 +213,14 @@ func (f FFmpeg) Transcode(ctx context.Context, src string, p Probe, dir string) 
 		}
 		out.Renditions = append(out.Renditions, Rendition{Name: r.Name, Short: target, VideoKbps: r.VideoKbps})
 	}
-	// Thumbnail at 1 s (or the middle of a shorter clip), 360 px short side.
+	// Thumbnail at the cover frame, else 1 s (or the middle of a shorter
+	// clip), 360 px short side.
 	at := 1.0
 	if p.DurationMS > 0 && p.DurationMS < 2000 {
 		at = float64(p.DurationMS) / 2000
+	}
+	if p.CoverMS > 0 && (p.DurationMS == 0 || p.CoverMS < p.DurationMS-100) {
+		at = float64(p.CoverMS) / 1000
 	}
 	tw, th := scaled(p.Width, p.Height, min(360, short)&^1)
 	if err := f.run(ctx, []string{"-nostdin", "-hide_banner", "-loglevel", "error",

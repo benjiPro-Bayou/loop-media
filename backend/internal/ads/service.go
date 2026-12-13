@@ -32,12 +32,12 @@ import (
 
 // Values the API accepts.
 var (
-	Categories    = []string{"alcohol", "beauty", "electronics", "entertainment", "financial", "food", "gaming", "health", "retail", "travel", "other"}
+	Categories = []string{"alcohol", "beauty", "electronics", "entertainment", "financial", "food", "gaming", "health", "retail", "travel", "other"}
 	// BannedCategories are never advertised (ADR 0033 row 4); the API
 	// knows them so that the refusal says why.
 	BannedCategories = []string{"gambling", "crypto", "weapons", "adult", "tobacco_vaping"}
-	Formats       = []string{"spark", "in_feed"}
-	RejectReasons = []string{"misleading_claims", "restricted_category", "targets_minors", "landing_page", "brand_safety", "creative_quality", "other"}
+	Formats          = []string{"spark", "in_feed"}
+	RejectReasons    = []string{"misleading_claims", "restricted_category", "targets_minors", "landing_page", "brand_safety", "creative_quality", "other"}
 	// RestrictedCategories need extra review (shown to reviewers):
 	// alcohol only to adults and where legal, financial services with a
 	// licence number, health and pharmacy.
@@ -470,10 +470,11 @@ func (s *service) createCampaign(ctx context.Context, actor uuid.UUID, in NewCam
 	if err != nil && !httpx.IsStatus(err, 404) {
 		return Campaign{}, err
 	}
-	// Only the advertiser's own published videos can be promoted.
-	if err != nil || v.State != content.StatePublished || v.CreatorID != adv.AccountID {
+	// Only the advertiser's own published videos for everyone can be
+	// promoted (ADR 0045).
+	if err != nil || v.State != content.StatePublished || v.CreatorID != adv.AccountID || v.Options.Audience != content.AudienceEveryone {
 		return Campaign{}, httpx.Unprocessable("video-not-promotable", "Video can't be promoted",
-			"the video must be published by the advertiser's own Loop account")
+			"the video must be published for everyone by the advertiser's own Loop account")
 	}
 	var out Campaign
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {

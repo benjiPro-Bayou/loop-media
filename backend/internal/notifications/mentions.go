@@ -78,7 +78,7 @@ func (a Audience) mentioned(ctx context.Context, id uuid.UUID, subject string, p
 	case events.SubjectCommentCreated:
 		text, actor, skip = p.Body, p.AuthorID, p.CreatorID
 	case events.SubjectVideoPublished:
-		if p.PublishedAt == nil || now.Sub(*p.PublishedAt) > mentionFresh {
+		if p.PublishedAt == nil || now.Sub(*p.PublishedAt) > mentionFresh || p.Update || p.Audience == "only_me" {
 			return nil, nil
 		}
 		text, actor = p.Caption, p.CreatorID

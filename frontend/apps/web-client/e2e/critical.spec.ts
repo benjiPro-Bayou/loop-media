@@ -18,12 +18,19 @@ test("creator signs in, uploads, and comments once the video is published", asyn
   await page.getByLabel("Choose a video").setInputFiles(fakeVideo());
   const caption = `end to end ${Date.now()} #loop`;
   await page.getByLabel("Description").fill(caption);
+  // Post options (ADR 0045): a location and the switches go with the upload.
+  await page.getByLabel("Location").fill("Addis Ababa");
+  await expect(page.getByRole("switch", { name: "Allow comments" })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("switch", { name: "Schedule this post" }).click();
+  await expect(page.getByRole("button", { name: "Schedule" })).toBeVisible();
+  await page.getByRole("switch", { name: "Schedule this post" }).click();
   await page.getByRole("button", { name: "Post" }).click();
   await expect(page.getByRole("status")).toContainText("Uploaded.");
 
   // W2 Video page: comments stay closed until the video is published.
   await page.getByRole("link", { name: "View video" }).click();
   await expect(page.getByText("Comments open when the video is published.")).toBeVisible();
+  await expect(page.getByText("Addis Ababa")).toBeVisible();
   const videoId = page.url().split("/v/")[1]!;
   publish(videoId);
   // The player loads the HLS master playlist and thumbnail through the gateway,

@@ -68,9 +68,9 @@ func (q *Queries) DeletePlaylist(ctx context.Context, arg DeletePlaylistParams) 
 }
 
 const getListedSound = `-- name: GetListedSound :one
-SELECT s.id, s.owner_id, s.source_video_id, s.title, s.duration_ms, s.audio_key, s.created_at, (SELECT count(*) FROM content.videos u WHERE u.sound_id = s.id AND u.state = 'published')::bigint AS video_count
+SELECT s.id, s.owner_id, s.source_video_id, s.title, s.duration_ms, s.audio_key, s.created_at, (SELECT count(*) FROM content.videos u WHERE u.sound_id = s.id AND u.state = 'published' AND u.audience = 'everyone')::bigint AS video_count
 FROM content.sounds s JOIN content.videos v ON v.id = s.source_video_id
-WHERE s.id = $1 AND v.state = 'published'
+WHERE s.id = $1 AND v.state = 'published' AND v.audience = 'everyone'
 `
 
 type GetListedSoundRow struct {
@@ -103,7 +103,7 @@ func (q *Queries) GetListedSound(ctx context.Context, id uuid.UUID) (GetListedSo
 
 const getPlaylist = `-- name: GetPlaylist :one
 SELECT p.id, p.owner_id, p.name, p.created_at, (SELECT count(*) FROM content.playlist_videos pv JOIN content.videos v ON v.id = pv.video_id
-             WHERE pv.playlist_id = p.id AND v.state = 'published')::bigint AS video_count
+             WHERE pv.playlist_id = p.id AND v.state = 'published' AND v.audience = 'everyone')::bigint AS video_count
 FROM content.playlists p WHERE p.id = $1
 `
 
@@ -199,8 +199,8 @@ func (q *Queries) InsertSound(ctx context.Context, arg InsertSoundParams) error 
 }
 
 const listBySound = `-- name: ListBySound :many
-SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id FROM content.videos
-WHERE sound_id = $1 AND state = 'published'
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at FROM content.videos
+WHERE sound_id = $1 AND state = 'published' AND audience = 'everyone'
   AND ($2::timestamptz IS NULL
        OR (published_at, id) < ($2::timestamptz, $3::uuid))
 ORDER BY published_at DESC, id DESC
@@ -247,6 +247,12 @@ func (q *Queries) ListBySound(ctx context.Context, arg ListBySoundParams) ([]Con
 			&i.RejectReason,
 			&i.Look,
 			&i.SoundID,
+			&i.Audience,
+			&i.AllowComments,
+			&i.AllowDuet,
+			&i.Location,
+			&i.CoverMs,
+			&i.PublishAt,
 		); err != nil {
 			return nil, err
 		}
@@ -259,9 +265,9 @@ func (q *Queries) ListBySound(ctx context.Context, arg ListBySoundParams) ([]Con
 }
 
 const listPlaylistVideos = `-- name: ListPlaylistVideos :many
-SELECT v.id, v.creator_id, v.state, v.caption, v.content_type, v.size_bytes, v.object_key, v.created_at, v.uploaded_at, v.published_at, v.media_token, v.media_prefix, v.duration_ms, v.width, v.height, v.reject_reason, v.look, v.sound_id, pv.added_at
+SELECT v.id, v.creator_id, v.state, v.caption, v.content_type, v.size_bytes, v.object_key, v.created_at, v.uploaded_at, v.published_at, v.media_token, v.media_prefix, v.duration_ms, v.width, v.height, v.reject_reason, v.look, v.sound_id, v.audience, v.allow_comments, v.allow_duet, v.location, v.cover_ms, v.publish_at, pv.added_at
 FROM content.playlist_videos pv JOIN content.videos v ON v.id = pv.video_id
-WHERE pv.playlist_id = $1 AND v.state = 'published'
+WHERE pv.playlist_id = $1 AND v.state = 'published' AND v.audience = 'everyone'
   AND ($2::timestamptz IS NULL
        OR (pv.added_at, v.id) < ($2::timestamptz, $3::uuid))
 ORDER BY pv.added_at DESC, v.id DESC
@@ -276,25 +282,31 @@ type ListPlaylistVideosParams struct {
 }
 
 type ListPlaylistVideosRow struct {
-	ID           uuid.UUID
-	CreatorID    uuid.UUID
-	State        ContentVideoState
-	Caption      string
-	ContentType  string
-	SizeBytes    int64
-	ObjectKey    string
-	CreatedAt    time.Time
-	UploadedAt   *time.Time
-	PublishedAt  *time.Time
-	MediaToken   string
-	MediaPrefix  *string
-	DurationMs   pgtype.Int4
-	Width        pgtype.Int4
-	Height       pgtype.Int4
-	RejectReason *string
-	Look         []byte
-	SoundID      uuid.NullUUID
-	AddedAt      time.Time
+	ID            uuid.UUID
+	CreatorID     uuid.UUID
+	State         ContentVideoState
+	Caption       string
+	ContentType   string
+	SizeBytes     int64
+	ObjectKey     string
+	CreatedAt     time.Time
+	UploadedAt    *time.Time
+	PublishedAt   *time.Time
+	MediaToken    string
+	MediaPrefix   *string
+	DurationMs    pgtype.Int4
+	Width         pgtype.Int4
+	Height        pgtype.Int4
+	RejectReason  *string
+	Look          []byte
+	SoundID       uuid.NullUUID
+	Audience      string
+	AllowComments bool
+	AllowDuet     bool
+	Location      string
+	CoverMs       pgtype.Int4
+	PublishAt     *time.Time
+	AddedAt       time.Time
 }
 
 // Published videos in a playlist, most recently added first; the cursor
@@ -332,6 +344,12 @@ func (q *Queries) ListPlaylistVideos(ctx context.Context, arg ListPlaylistVideos
 			&i.RejectReason,
 			&i.Look,
 			&i.SoundID,
+			&i.Audience,
+			&i.AllowComments,
+			&i.AllowDuet,
+			&i.Location,
+			&i.CoverMs,
+			&i.PublishAt,
 			&i.AddedAt,
 		); err != nil {
 			return nil, err
@@ -346,7 +364,7 @@ func (q *Queries) ListPlaylistVideos(ctx context.Context, arg ListPlaylistVideos
 
 const listPlaylists = `-- name: ListPlaylists :many
 SELECT p.id, p.owner_id, p.name, p.created_at, (SELECT count(*) FROM content.playlist_videos pv JOIN content.videos v ON v.id = pv.video_id
-             WHERE pv.playlist_id = p.id AND v.state = 'published')::bigint AS video_count
+             WHERE pv.playlist_id = p.id AND v.state = 'published' AND v.audience = 'everyone')::bigint AS video_count
 FROM content.playlists p
 WHERE p.owner_id = $1
   AND ($2::timestamptz IS NULL
@@ -440,9 +458,9 @@ func (q *Queries) RenamePlaylist(ctx context.Context, arg RenamePlaylistParams) 
 }
 
 const searchSounds = `-- name: SearchSounds :many
-SELECT s.id, s.owner_id, s.source_video_id, s.title, s.duration_ms, s.audio_key, s.created_at, (SELECT count(*) FROM content.videos u WHERE u.sound_id = s.id AND u.state = 'published')::bigint AS video_count
+SELECT s.id, s.owner_id, s.source_video_id, s.title, s.duration_ms, s.audio_key, s.created_at, (SELECT count(*) FROM content.videos u WHERE u.sound_id = s.id AND u.state = 'published' AND u.audience = 'everyone')::bigint AS video_count
 FROM content.sounds s
-JOIN content.videos v ON v.id = s.source_video_id AND v.state = 'published'
+JOIN content.videos v ON v.id = s.source_video_id AND v.state = 'published' AND v.audience = 'everyone'
 WHERE s.title ILIKE '%' || $1::text || '%'
   AND ($2::timestamptz IS NULL
        OR (s.created_at, s.id) < ($2::timestamptz, $3::uuid))
@@ -518,8 +536,8 @@ func (q *Queries) SetOwnSound(ctx context.Context, videoID uuid.UUID) error {
 const trendingSounds = `-- name: TrendingSounds :many
 SELECT s.id, s.owner_id, s.source_video_id, s.title, s.duration_ms, s.audio_key, s.created_at, count(u.id)::bigint AS video_count
 FROM content.sounds s
-JOIN content.videos v ON v.id = s.source_video_id AND v.state = 'published'
-JOIN content.videos u ON u.sound_id = s.id AND u.state = 'published' AND u.published_at >= $1::timestamptz
+JOIN content.videos v ON v.id = s.source_video_id AND v.state = 'published' AND v.audience = 'everyone'
+JOIN content.videos u ON u.sound_id = s.id AND u.state = 'published' AND u.audience = 'everyone' AND u.published_at >= $1::timestamptz
 GROUP BY s.id
 ORDER BY count(u.id) DESC, max(u.published_at) DESC, s.id DESC
 LIMIT $2

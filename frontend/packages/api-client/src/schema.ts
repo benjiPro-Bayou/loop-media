@@ -60,7 +60,7 @@ export interface paths {
         };
         /**
          * Get a video
-         * @description Published videos are visible to every signed-in user. Unpublished videos are visible only to their creator.
+         * @description Published videos are visible to every signed-in user their audience allows (everyone; friends = people the creator follows who follow back; only me). Unpublished and scheduled videos are visible only to their creator. Anything else is a 404.
          */
         get: operations["getVideo"];
         put?: never;
@@ -68,7 +68,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a video's post options
+         * @description The creator changes who can watch, whether comments and Duet or Stitch are on, and the location label of their own video (ADR 0045). Fields left out stay as they are. Search drops a video that is no longer for everyone. Someone else's video is a 404. Safe to repeat.
+         */
+        patch: operations["updateVideoOptions"];
         trace?: never;
     };
     "/videos/{video_id}/complete": {
@@ -3954,6 +3958,23 @@ export interface components {
              * @description A sound picked in the camera (ADR 0041). The media pipeline replaces the recorded audio with it, cut to the video's length. An unknown or unlisted sound returns 422 (sound-unavailable).
              */
             sound_id?: string;
+            audience?: components["schemas"]["VideoAudience"];
+            /** @description Comments on (default) or off. */
+            allow_comments?: boolean;
+            /** @description Duet and Stitch on (default) or off. */
+            allow_duet?: boolean;
+            /** @description A place name shown under the caption; empty for none. */
+            location?: string;
+            /**
+             * Format: int32
+             * @description The frame, in milliseconds from the start, used as the cover (thumbnail). Past the end of the video, or left out, the cover is taken at 1 second.
+             */
+            cover_ms?: number;
+            /**
+             * Format: date-time
+             * @description Schedule the post: it is published at this time instead of when processing ends. Must be 15 minutes to 30 days ahead, else 422 (schedule-out-of-range).
+             */
+            publish_at?: string;
         };
         /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing, brightening and face slimming, and one effect. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
         CameraLook: {
@@ -3996,10 +4017,21 @@ export interface components {
             expires_at: string;
         };
         /**
-         * @description in_review is the new-account hold: one of the first 3 videos of an account under 24 hours old waits for a moderator, visible only to its creator and moderators.
+         * @description in_review is the new-account hold: one of the first 3 videos of an account under 24 hours old waits for a moderator, visible only to its creator and moderators. scheduled is a processed video waiting for its publish_at time.
          * @enum {string}
          */
-        VideoState: "awaiting_upload" | "uploaded" | "processing" | "in_review" | "published" | "rejected" | "removed";
+        VideoState: "awaiting_upload" | "uploaded" | "processing" | "in_review" | "scheduled" | "published" | "rejected" | "removed";
+        /**
+         * @description Who can watch (ADR 0045): everyone (default), friends (the creator and people who follow each other with them) or only_me. Only videos for everyone appear in For You, search, sounds and playlists, and only they can be promoted.
+         * @enum {string}
+         */
+        VideoAudience: "everyone" | "friends" | "only_me";
+        VideoOptionsPatch: {
+            audience?: components["schemas"]["VideoAudience"];
+            allow_comments?: boolean;
+            allow_duet?: boolean;
+            location?: string;
+        };
         Video: {
             /** @description Set on sponsored videos the feed places between others (at most 1 in 8, ADR 0019). Clients label them "Sponsored". */
             promotion?: components["schemas"]["Promotion"];
@@ -4024,6 +4056,16 @@ export interface components {
              * @description The sound the video uses (its own original sound, or one picked in the camera).
              */
             sound_id?: string;
+            audience?: components["schemas"]["VideoAudience"];
+            allow_comments?: boolean;
+            allow_duet?: boolean;
+            /** @description Place name shown under the caption; left out when none. */
+            location?: string;
+            /**
+             * Format: date-time
+             * @description The scheduled publish time; shown to the creator only.
+             */
+            publish_at?: string;
         };
         /** @description Where to stream a published video. Present once the media pipeline has transcoded it. */
         Playback: {
@@ -6337,6 +6379,39 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateVideoOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoOptionsPatch"];
+            };
+        };
+        responses: {
+            /** @description The video. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Video"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

@@ -12,6 +12,7 @@ const STATE_LABEL: Record<Video["state"], string> = {
   uploaded: "Uploaded · processing starts soon",
   processing: "Processing",
   in_review: "In review · a moderator checks new accounts' first videos",
+  scheduled: "Scheduled · it goes live at the time you picked",
   published: "Preparing playback",
   rejected: "Not published",
   removed: "Removed",

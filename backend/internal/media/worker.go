@@ -92,6 +92,7 @@ type uploaded struct {
 	ContentType string    `json:"content_type"`
 	MediaToken  string    `json:"media_token"`
 	Look        *Look     `json:"look,omitempty"`
+	CoverMS     int32     `json:"cover_ms,omitempty"` // thumbnail frame (ADR 0045)
 	// Sound is a picked sound whose audio replaces the recording.
 	Sound *struct {
 		AudioKey string `json:"audio_key"`
@@ -204,6 +205,7 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 	}
 	var out Output
 	if err == nil {
+		probe.CoverMS = max(e.CoverMS, 0)
 		out, err = w.Transcoder.Transcode(ctx, src, probe, filepath.Join(dir, "hls"))
 	}
 	if errors.Is(err, ErrUnreadable) {

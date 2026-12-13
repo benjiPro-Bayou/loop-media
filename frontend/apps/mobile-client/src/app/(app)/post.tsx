@@ -5,7 +5,8 @@ import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Group, Row } from "../../components/kit";
+import { CoverPicker } from "../../components/CoverPicker";
+import { Chip, Group, Row } from "../../components/kit";
 import { Button, Icon, Notice, Screen } from "../../components/ui";
 import { useApi } from "../../lib/api";
 import { setCreation, useCreation } from "../../lib/creation";
@@ -16,9 +17,10 @@ import { color, font, radius } from "../../lib/theme";
 // Screen 12 Post composer. The video goes straight to object storage on a
 // presigned URL; the API never sees the bytes. A clip recorded in Create
 // arrives through the creation store; Upload picks one from the gallery.
-// Who can watch, comments and Duet & Stitch are kept on this device as
-// posting defaults until the video settings API (S6) stores them per video.
-// Drafts are kept on this device. The camera look (filters, beauty,
+// Who can watch, comments, Duet & Stitch, location, the cover frame and a
+// scheduled time go with the upload and are stored per video (ADR 0045);
+// the first three are also remembered here as posting defaults. Drafts are
+// kept on this device. The camera look (filters, beauty,
 // effects; ADR 0039) goes with the upload and the server bakes it in;
 // "Filters & effects" opens Edit to change it, for gallery videos too.
 type ContentType = Schemas["StartUploadRequest"]["content_type"];
@@ -47,6 +49,27 @@ function putWithProgress(url: string, body: Blob, headers: Record<string, string
 }
 
 const AUDIENCE = ["Everyone", "Friends", "Only me"] as const;
+const AUDIENCE_VALUE: Record<(typeof AUDIENCE)[number], Schemas["VideoAudience"]> = { Everyone: "everyone", Friends: "friends", "Only me": "only_me" };
+const MAX_LOCATION = 60;
+
+/** Schedule presets: in an hour, this evening, tomorrow morning, in 3 days, in a week. */
+function schedulePresets(now = new Date()): { label: string; at: Date }[] {
+  const at = (days: number, h: number) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() + days);
+    d.setHours(h, 0, 0, 0);
+    return d;
+  };
+  const out = [{ label: "In 1 hour", at: new Date(Math.ceil((now.getTime() + 3_600_000) / 300_000) * 300_000) }];
+  const evening = at(0, 20);
+  if (evening.getTime() - now.getTime() > 30 * 60_000) out.push({ label: "Tonight 8 PM", at: evening });
+  out.push({ label: "Tomorrow 9 AM", at: at(1, 9) }, { label: "In 3 days", at: at(3, 18) }, { label: "In a week", at: at(7, 18) });
+  return out;
+}
+
+function when(d: Date): string {
+  return d.toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
 interface PostDefaults {
   audience: (typeof AUDIENCE)[number];
   comments: boolean;
@@ -69,6 +92,11 @@ export default function Post() {
   const [video, setVideo] = useState<Picked | null>(null);
   const [caption, setCaption] = useState("");
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const [location, setLocation] = useState("");
+  const [coverMs, setCoverMs] = useState(1000);
+  const [coverOpen, setCoverOpen] = useState(false);
+  const [publishAt, setPublishAt] = useState<Date | null>(null);
+  const presets = schedulePresets();
   const typeOk = video ? ACCEPTED.includes(video.type as ContentType) : false;
   const busy = phase.kind === "uploading";
 
@@ -112,6 +140,12 @@ export default function Post() {
             ...(caption.trim() ? { caption: caption.trim() } : {}),
             ...(look ? { look: look as Schemas["CameraLook"] } : {}),
             ...(creation.sound?.id ? { sound_id: creation.sound.id } : {}),
+            audience: AUDIENCE_VALUE[defaults.audience],
+            allow_comments: defaults.comments,
+            allow_duet: defaults.duet,
+            ...(location.trim() ? { location: location.trim() } : {}),
+            ...(coverOpen ? { cover_ms: Math.round(coverMs) } : {}),
+            ...(publishAt ? { publish_at: publishAt.toISOString() } : {}),
           },
         }),
       );
@@ -204,6 +238,24 @@ export default function Post() {
             />
           </Group>
         ) : null}
+        {video && typeOk ? (
+          <Group>
+            <Row icon="image" label="Cover" value={coverOpen ? `${(coverMs / 1000).toFixed(1)} s` : "Auto"} onPress={() => setCoverOpen(!coverOpen)} last />
+          </Group>
+        ) : null}
+        {video && typeOk && coverOpen ? <CoverPicker uri={video.uri} ms={coverMs} onChange={setCoverMs} /> : null}
+        <View style={styles.place}>
+          <Icon name="location-on" size={20} tint={color.text2} />
+          <TextInput
+            style={styles.placeInput}
+            maxLength={MAX_LOCATION}
+            placeholder="Add location"
+            placeholderTextColor={color.muted}
+            value={location}
+            onChangeText={setLocation}
+            accessibilityLabel="Location"
+          />
+        </View>
         <Group>
           <Row
             icon="public"
@@ -212,9 +264,27 @@ export default function Post() {
             onPress={() => setDefaults({ ...defaults, audience: AUDIENCE[(AUDIENCE.indexOf(defaults.audience) + 1) % AUDIENCE.length]! })}
           />
           <Row icon="chat" label="Allow comments" toggle={{ value: defaults.comments, onChange: (v) => setDefaults({ ...defaults, comments: v }) }} />
-          <Row icon="view-agenda" label="Allow Duet & Stitch" toggle={{ value: defaults.duet, onChange: (v) => setDefaults({ ...defaults, duet: v }) }} last />
+          <Row icon="view-agenda" label="Allow Duet & Stitch" toggle={{ value: defaults.duet, onChange: (v) => setDefaults({ ...defaults, duet: v }) }} />
+          <Row
+            icon="schedule"
+            label="Schedule"
+            sub={publishAt ? `Publishes ${when(publishAt)}` : undefined}
+            toggle={{ value: !!publishAt, onChange: (v) => setPublishAt(v ? presets[0]!.at : null) }}
+            last
+          />
         </Group>
-        <Text style={styles.fileMeta}>These choices are saved on this phone as your posting defaults.</Text>
+        {publishAt ? (
+          <View style={styles.chips}>
+            {presets.map((p) => (
+              <Chip key={p.label} label={p.label} selected={p.at.getTime() === publishAt.getTime()} onPress={() => setPublishAt(p.at)} />
+            ))}
+          </View>
+        ) : null}
+        <Text style={styles.fileMeta}>
+          {defaults.audience === "Everyone"
+            ? "Who can watch, comments and Duet & Stitch are also kept on this phone as your posting defaults."
+            : `${defaults.audience === "Friends" ? "Only friends (people who follow each other with you)" : "Only you"} can watch. It stays out of For You and search.`}
+        </Text>
         {draftSaved ? <Notice tone="ok" title="Saved to drafts on this phone." detail={`${drafts.length} draft${drafts.length === 1 ? "" : "s"}`} /> : null}
         {phase.kind === "uploading" ? (
           <View style={styles.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: phase.pct }} accessibilityLabel="Upload progress">
@@ -222,7 +292,13 @@ export default function Post() {
           </View>
         ) : null}
         {phase.kind === "error" ? <Notice title="Upload failed" detail={phase.message} /> : null}
-        {phase.kind === "done" ? <Notice tone="ok" title="Uploaded." detail="Your video is being checked and will appear in the feed once it is published." /> : null}
+        {phase.kind === "done" ? (
+          <Notice
+            tone="ok"
+            title={publishAt ? "Scheduled." : "Uploaded."}
+            detail={publishAt ? `Your video is being checked and will be published ${when(publishAt)}.` : "Your video is being checked and will appear in the feed once it is published."}
+          />
+        ) : null}
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         {phase.kind === "done" ? (
@@ -230,7 +306,7 @@ export default function Post() {
         ) : (
           <>
             <Button label="Drafts" icon="drafts" variant="secondary" onPress={saveDraft} disabled={busy || !caption.trim()} style={{ flex: 1 }} />
-            <Button label={busy ? "Uploading…" : "Post"} icon="arrow-upward" onPress={() => void post()} disabled={!video || !typeOk} busy={busy} style={{ flex: 1.6 }} />
+            <Button label={busy ? "Uploading…" : publishAt ? "Schedule" : "Post"} icon={publishAt ? "schedule" : "arrow-upward"} onPress={() => void post()} disabled={!video || !typeOk} busy={busy} style={{ flex: 1.6 }} />
           </>
         )}
       </View>
@@ -257,5 +333,7 @@ const styles = StyleSheet.create({
   fileMeta: { fontFamily: font.ui, fontSize: 12, color: color.muted },
   progress: { height: 6, borderRadius: 3, backgroundColor: color.surface3, overflow: "hidden" },
   progressFill: { height: 6, backgroundColor: color.accent },
+  place: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: color.surface2, borderRadius: radius.md, paddingHorizontal: 14, minHeight: 48 },
+  placeInput: { flex: 1, fontFamily: font.ui, fontSize: 15, color: color.text, paddingVertical: 12 },
   footer: { flexDirection: "row", gap: 10, paddingHorizontal: 16, paddingTop: 8 },
 });

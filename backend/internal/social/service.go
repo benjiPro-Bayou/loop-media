@@ -137,6 +137,9 @@ func (s *service) CreateComment(ctx context.Context, videoID uuid.UUID, body str
 	if v.State != content.StatePublished {
 		return Comment{}, httpx.Conflict("comments open when the video is published")
 	}
+	if !v.Options.AllowComments && v.CreatorID != p.UserID {
+		return Comment{}, httpx.Unprocessable("comments-off", "Comments are off", "the creator turned comments off for this video")
+	}
 	if err := s.mayComment(ctx, v.CreatorID, p.UserID); err != nil {
 		return Comment{}, err
 	}

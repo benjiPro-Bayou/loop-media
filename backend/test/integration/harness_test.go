@@ -201,11 +201,18 @@ func run(m *testing.M) int {
 	}
 	// TTL 0: tests see rule changes at once.
 	filter := rules.NewEngine(pool, 0)
-	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute, Filter: filter})
+	var soc social.Service // set below; content asks it about friends (ADR 0045)
+	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute, Filter: filter, Friends: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
+		ab, err := soc.Follows(ctx, a, b)
+		if err != nil || !ab {
+			return false, err
+		}
+		return soc.Follows(ctx, b, a)
+	}})
 	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
 	people := users.New(pool, users.WithFilter(filter))
 	settings := users.SettingsReader(pool)
-	soc := social.New(pool, videos, people, filter, social.WithSettings(settings))
+	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
 	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
 		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) { return users.IDsByHandles(ctx, pool, h) }}
 	// Short streams, so contract runs and tests never wait long on one.

@@ -191,11 +191,14 @@ func run() error {
 	go metrics.Watch(ctx, healthChecks(pool)...)
 
 	filter := rules.NewEngine(pool, rules.TTL)
-	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL, Filter: filter})
+	var soc social.Service // set below; content asks it about friends (ADR 0045)
+	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL, Filter: filter, Friends: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
+		return friends(ctx, soc, a, b)
+	}})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
 	people := users.New(pool, users.WithFilter(filter))
 	settings := users.SettingsReader(pool)
-	soc := social.New(pool, videos, people, filter, social.WithSettings(settings))
+	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
 	// Who may be @mentioned and which pushes users want (ADR 0042).
 	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
 		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {
@@ -247,6 +250,7 @@ func run() error {
 	}()
 	adServer := ads.NewServer(pool)
 	go purgeExpired(ctx, pool, stats, filter, adServer)
+	go publishScheduled(ctx, pool)
 	go func() {
 		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, newAccountHold(pool, cfg.NewAccountHold), func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) })); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
@@ -386,6 +390,33 @@ func run() error {
 	defer cancel()
 	_ = metricsSrv.Shutdown(shutdown)
 	return srv.Shutdown(shutdown)
+}
+
+// friends says whether a and b follow each other (ADR 0045).
+func friends(ctx context.Context, soc social.Service, a, b uuid.UUID) (bool, error) {
+	ab, err := soc.Follows(ctx, a, b)
+	if err != nil || !ab {
+		return false, err
+	}
+	return soc.Follows(ctx, b, a)
+}
+
+// publishScheduled publishes scheduled posts once a minute (ADR 0045).
+func publishScheduled(ctx context.Context, pool *pgxpool.Pool) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		if n, err := content.PublishDue(ctx, pool, time.Now()); err != nil {
+			slog.Error("scheduled posts publish failed", "err", err)
+		} else if n > 0 {
+			slog.Info("scheduled posts published", "videos", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // newAccountHold is the new-account hold (ADR 0015); maxAge 0 turns it off.

@@ -122,6 +122,8 @@ type eventPayload struct {
 	CreatorID   uuid.UUID `json:"creator_id"`
 	Caption     string    `json:"caption"`
 	PublishedAt time.Time `json:"published_at"`
+	// Audience of a video (ADR 0045): only videos for everyone are found.
+	Audience string `json:"audience"`
 }
 
 // hashtags returns the lower-cased #tags in a caption, without the '#'.
@@ -151,6 +153,10 @@ func (s *service) Handle(ctx context.Context, _ uuid.UUID, subject string, body 
 		}, nil)
 		return err
 	case events.SubjectVideoPublished:
+		if p.Audience != "" && p.Audience != "everyone" {
+			_, err := s.c.do(ctx, "DELETE", "/"+VideosIndex+"/_doc/"+p.VideoID.String(), nil, nil, 404)
+			return err
+		}
 		at := p.PublishedAt
 		if at.IsZero() {
 			at = time.Now().UTC()

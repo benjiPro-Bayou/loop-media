@@ -122,6 +122,10 @@ type payload struct {
 	Body        string     `json:"body"`
 	Caption     string     `json:"caption"`
 	PublishedAt *time.Time `json:"published_at"`
+	// Audience and Update (video.published, ADR 0045): a video only its
+	// creator sees, or a changed audience, mentions nobody.
+	Audience string `json:"audience"`
+	Update   bool   `json:"update"`
 }
 
 func ref(id uuid.UUID) uuid.NullUUID { return uuid.NullUUID{UUID: id, Valid: id != uuid.Nil} }

@@ -91,6 +91,11 @@ export default function VideoPage() {
                 </div>
               </div>
               {video.caption ? <p>{renderCaption(video.caption)}</p> : null}
+              {video.location ? (
+                <p className="muted small row">
+                  <Icon name="location_on" size={16} /> {video.location}
+                </p>
+              ) : null}
             </div>
             <PinnedProduct target="videos" id={video.id} mine={video.creator_id === me?.id} />
             <div className="copy-link">
@@ -130,23 +135,27 @@ export default function VideoPage() {
                 </li>
               ) : null}
             </ul>
-            <form className="comment-input" onSubmit={post}>
-              {postError ? <ProblemNotice title="Comment not posted" detail={postError.message} /> : null}
-              <div className="row">
-                <input
-                  className="lp-input lp-field"
-                  placeholder="Add comment…"
-                  aria-label="Add comment"
-                  maxLength={2000}
-                  value={draft}
-                  disabled={video.state !== "published"}
-                  onChange={(e) => setDraft(e.target.value)}
-                />
-                <button type="submit" className="link-btn" disabled={posting || !draft.trim() || video.state !== "published"}>
-                  Post
-                </button>
-              </div>
-            </form>
+            {video.allow_comments === false && video.creator_id !== me?.id ? (
+              <p className="muted small comment-input">The creator turned comments off for this video.</p>
+            ) : (
+              <form className="comment-input" onSubmit={post}>
+                {postError ? <ProblemNotice title="Comment not posted" detail={postError.message} /> : null}
+                <div className="row">
+                  <input
+                    className="lp-input lp-field"
+                    placeholder="Add comment…"
+                    aria-label="Add comment"
+                    maxLength={2000}
+                    value={draft}
+                    disabled={video.state !== "published"}
+                    onChange={(e) => setDraft(e.target.value)}
+                  />
+                  <button type="submit" className="link-btn" disabled={posting || !draft.trim() || video.state !== "published"}>
+                    Post
+                  </button>
+                </div>
+              </form>
+            )}
           </>
         ) : null}
         {!video && !error ? <div className="lp-empty">Loading…</div> : null}

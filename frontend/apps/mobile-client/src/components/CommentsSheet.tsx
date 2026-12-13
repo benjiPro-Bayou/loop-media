@@ -109,37 +109,42 @@ export function CommentsSheet({ video, onClose }: { video: Video | null; onClose
             );
           }}
         />
-        <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <Avatar name={meLabel} size={36} />
-          <View style={styles.inputWrap}>
-            <TextInput
-              style={styles.input}
-              placeholder="Add comment…"
-              placeholderTextColor={color.muted}
-              value={draft}
-              onChangeText={setDraft}
-              maxLength={MAX_COMMENT}
-              accessibilityLabel="Add comment"
-              onSubmitEditing={() => void send()}
-              returnKeyType="send"
-            />
-            <Pressable
-              onPress={() => void send()}
-              disabled={!draft.trim() || sending}
-              accessibilityRole="button"
-              accessibilityLabel="Send comment"
-              hitSlop={8}
-            >
-              {sending ? <ActivityIndicator color={color.accent} /> : <Icon name="send" tint={draft.trim() ? color.accent : color.muted2} />}
-            </Pressable>
+        {video?.allow_comments === false && video.creator_id !== me?.id ? (
+          <Text style={[styles.meta, styles.off, { paddingBottom: Math.max(insets.bottom, 16) }]}>The creator turned comments off for this video.</Text>
+        ) : (
+          <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <Avatar name={meLabel} size={36} />
+            <View style={styles.inputWrap}>
+              <TextInput
+                style={styles.input}
+                placeholder="Add comment…"
+                placeholderTextColor={color.muted}
+                value={draft}
+                onChangeText={setDraft}
+                maxLength={MAX_COMMENT}
+                accessibilityLabel="Add comment"
+                onSubmitEditing={() => void send()}
+                returnKeyType="send"
+              />
+              <Pressable
+                onPress={() => void send()}
+                disabled={!draft.trim() || sending}
+                accessibilityRole="button"
+                accessibilityLabel="Send comment"
+                hitSlop={8}
+              >
+                {sending ? <ActivityIndicator color={color.accent} /> : <Icon name="send" tint={draft.trim() ? color.accent : color.muted2} />}
+              </Pressable>
+            </View>
           </View>
-        </View>
+        )}
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  off: { padding: 16, textAlign: "center" },
   scrim: { flex: 3, backgroundColor: "rgba(0,0,0,0.35)" },
   sheet: { flex: 7, backgroundColor: color.surface, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   grabber: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: color.line2, marginTop: 8 },
