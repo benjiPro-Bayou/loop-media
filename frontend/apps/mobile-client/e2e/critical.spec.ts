@@ -90,8 +90,10 @@ test("creator edits their bio and link, and finds Discover, sound and LIVE searc
   await page.getByRole("button", { name: "Discover" }).click();
   await expect(page.getByText(/Trending hashtag|Trending sound|No trends this week/).first()).toBeVisible();
   await page.getByRole("search", { name: "Search" }).click();
-  await page.getByLabel("Search", { exact: true }).fill("original sound");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  // The Discover row (role search) stays mounted under the search screen.
+  const field = page.getByPlaceholder("Search", { exact: true });
+  await field.fill("original sound");
+  await field.press("Enter");
   await page.getByRole("tab", { name: "Sounds" }).click();
   await expect(page.getByText(/original sound|No sounds for/).first()).toBeVisible();
   await page.getByRole("tab", { name: "LIVE" }).click();
