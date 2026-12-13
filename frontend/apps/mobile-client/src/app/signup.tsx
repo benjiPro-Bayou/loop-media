@@ -2,9 +2,11 @@ import { Redirect } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { CountryCodeButton } from "../components/CountryCodePicker";
 import { Header, IconButton, PreviewTag, Tabs, goBack } from "../components/kit";
-import { Button, Icon, Notice, Screen } from "../components/ui";
+import { Button, Notice, Screen } from "../components/ui";
 import { useAuth } from "../lib/auth";
+import { DEFAULT_COUNTRY, country, splitInternational, toE164 } from "../lib/countries";
 import { preview } from "../lib/preview";
 import { color, font, radius } from "../lib/theme";
 
@@ -21,11 +23,21 @@ export default function SignUp() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Email");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
+  const [iso, setIso] = useState(DEFAULT_COUNTRY);
   const [codeStep, setCodeStep] = useState(false);
   if (signedIn) return <Redirect href="/interests" />;
 
   const emailOk = EMAIL.test(email.trim());
-  const phoneOk = phone.replace(/\D/g, "").length >= 7;
+  // E.164 number (+2519...) the SMS step will send once a provider exists.
+  const e164 = toE164(iso, phone);
+  const phoneOk = e164 !== null && phone.replace(/\D/g, "").length >= 6;
+  const typePhone = (t: string) => {
+    const split = splitInternational(t, iso);
+    if (split) {
+      setIso(split.iso);
+      setPhone(split.national);
+    } else setPhone(t.replace(/[^\d ()+-]/g, ""));
+  };
   const next = () => {
     if (tab === "Email" && emailOk) void signIn({ register: true, loginHint: email.trim() });
     if (tab === "Phone" && phoneOk && preview) setCodeStep(true);
@@ -57,15 +69,12 @@ export default function SignUp() {
         ) : (
           <>
             <View style={styles.phoneRow}>
-              <View style={styles.cc}>
-                <Text style={styles.ccText}>US +1</Text>
-                <Icon name="expand-more" size={18} tint={color.muted} />
-              </View>
+              <CountryCodeButton iso={iso} onChange={(next) => { setIso(next); setCodeStep(false); }} />
               <TextInput
                 style={[styles.field, { flex: 1, borderTopLeftRadius: 0, borderBottomLeftRadius: 0 }]}
                 value={phone}
-                onChangeText={(t) => setPhone(t.replace(/[^\d ()+-]/g, ""))}
-                placeholder="(415) 555-0142"
+                onChangeText={typePhone}
+                placeholder={country(iso).example ?? "Phone number"}
                 placeholderTextColor={color.muted}
                 accessibilityLabel="Phone number"
                 keyboardType="phone-pad"
@@ -73,7 +82,7 @@ export default function SignUp() {
                 maxLength={20}
               />
             </View>
-            {preview && codeStep ? <CodeStep /> : null}
+            {preview && codeStep && e164 ? <CodeStep to={e164} /> : null}
             {!preview ? <Notice title="Phone sign-up is not available yet" detail="Text-message codes need an SMS provider, which this server does not have yet. Use email for now." /> : null}
           </>
         )}
@@ -92,7 +101,7 @@ export default function SignUp() {
   );
 }
 
-function CodeStep() {
+function CodeStep({ to }: { to: string }) {
   const [code, setCode] = useState("");
   const [left, setLeft] = useState(42);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -103,7 +112,7 @@ function CodeStep() {
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text style={styles.hint}>We sent a 6-digit code to your number.</Text>
+        <Text style={styles.hint}>We sent a 6-digit code to {to}.</Text>
         <PreviewTag />
       </View>
       <Pressable style={styles.boxes} onPress={() => input.current?.focus()} accessibilityLabel="Verification code">
@@ -147,8 +156,6 @@ const styles = StyleSheet.create({
   h1: { fontFamily: font.display, fontSize: 28, color: color.text, marginTop: 8 },
   field: { minHeight: 52, backgroundColor: color.surface3, borderRadius: radius.md, paddingHorizontal: 14, color: color.text, fontFamily: font.ui, fontSize: 16 },
   phoneRow: { flexDirection: "row", alignItems: "stretch" },
-  cc: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: color.surface3, paddingHorizontal: 14, borderTopLeftRadius: radius.md, borderBottomLeftRadius: radius.md, borderRightWidth: 1, borderRightColor: color.line2 },
-  ccText: { fontFamily: font.uiBold, fontSize: 14, color: color.text },
   hint: { fontFamily: font.ui, fontSize: 12, color: color.muted },
   boxes: { flexDirection: "row", gap: 8 },
   box: { flex: 1, aspectRatio: 0.9, maxWidth: 56, borderRadius: radius.md, backgroundColor: color.surface3, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "transparent" },
