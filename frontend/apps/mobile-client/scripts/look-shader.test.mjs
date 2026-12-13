@@ -21,7 +21,7 @@ for (const f of ["look", "lookShader"]) {
     .replace('from "./look"', 'from "./look.mjs"');
   writeFileSync(join(out, `${f}.mjs`), ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
 }
-const { EFFECTS, FILTERS, lookColour } = await import(pathToFileURL(join(out, "look.mjs")).href);
+const { EFFECTS, FILTERS, lookColour, SLIM_CENTRE, SLIM_GAIN, SLIM_RADIUS } = await import(pathToFileURL(join(out, "look.mjs")).href);
 const { LOOK_SKSL, lookParams, lookUniforms } = await import(pathToFileURL(join(out, "lookShader.mjs")).href);
 const ckDir = dirname(require.resolve("canvaskit-wasm/bin/full/canvaskit.js"));
 const ck = await require("canvaskit-wasm/bin/full/canvaskit.js")({ locateFile: (f) => join(ckDir, f) });
@@ -30,7 +30,7 @@ let compileError = "";
 const effect = ck.RuntimeEffect.Make(LOOK_SKSL, (e) => (compileError = e));
 
 // Renders a W×H image of one flat colour (or a horizontal ramp) with a look.
-function render(look, fill, W = 64, H = 96) {
+function render(look, fill, W = 64, H = 96, faces = []) {
   const base = ck.MakeSurface(W, H);
   const bc = base.getCanvas();
   const paint = new ck.Paint();
@@ -40,7 +40,7 @@ function render(look, fill, W = 64, H = 96) {
   const img = base.makeImageSnapshot();
   const surf = ck.MakeSurface(W, H);
   const p = new ck.Paint();
-  p.setShader(effect.makeShaderWithChildren(lookUniforms(lookParams(look), W, H, 1, 0, 1), [img.makeShaderOptions(ck.TileMode.Clamp, ck.TileMode.Clamp, ck.FilterMode.Linear, ck.MipmapMode.None)]));
+  p.setShader(effect.makeShaderWithChildren(lookUniforms(lookParams(look), W, H, 1, 0, 1, undefined, faces), [img.makeShaderOptions(ck.TileMode.Clamp, ck.TileMode.Clamp, ck.FilterMode.Linear, ck.MipmapMode.None)]));
   surf.getCanvas().drawRect(ck.XYWHRect(0, 0, W, H), p);
   const px = surf.makeImageSnapshot().readPixels(0, 0, { width: W, height: H, colorType: ck.ColorType.RGBA_8888, alphaType: ck.AlphaType.Unpremul, colorSpace: ck.ColorSpace.SRGB });
   return (x, y) => [px[(y * W + x) * 4], px[(y * W + x) * 4 + 1], px[(y * W + x) * 4 + 2]];
@@ -75,4 +75,25 @@ test("effects change the picture", () => {
   const mir = render({ effect: "mirror" }, "ramp");
   assert.ok(Math.abs(mir(5, 10)[0] - mir(58, 10)[0]) <= 3, "mirror reflects the left half");
   for (const e of EFFECTS) assert.ok(lookParams({ effect: e.id }).effect > 0, `${e.id} has a shader branch`);
+});
+
+test("face slimming matches the server's warp", () => {
+  const face = [32, 40, 36, 0, 1];
+  const plain = render({}, "ramp");
+  const slim = render({ slim: 1 }, "ramp", 64, 96, face);
+  // Away from the face nothing changes.
+  assert.deepEqual(slim(2, 90), plain(2, 90));
+  // backend/internal/media/face/slim.go Offset(), for a jaw pixel.
+  const [x, y] = [22, 50];
+  const ax = -face[4], ay = face[3];
+  const across = (x + 0.5 - face[0]) * ax + (y + 0.5 - face[1]) * ay;
+  const u = across / face[2], v = ((x + 0.5 - face[0]) * face[3] + (y + 0.5 - face[1]) * face[4]) / face[2];
+  const e = (u / SLIM_RADIUS) ** 2 + ((v - SLIM_CENTRE) / SLIM_RADIUS) ** 2;
+  const t = Math.min(1, Math.max(0, (v + 0.25) / 0.55));
+  const w = (1 - e) ** 2 * t * t * (3 - 2 * t) * SLIM_GAIN;
+  const sx = x + 0.5 + ax * across * w;
+  assert.ok(e < 1 && sx < x, "test pixel is inside the slimmed jaw");
+  const want = (sx / 64) * 255;
+  assert.ok(Math.abs(slim(x, y)[0] - want) <= 4, `slimmed jaw ${slim(x, y)[0]}, server warp ${want.toFixed(1)}`);
+  assert.ok(slim(x, y)[0] < plain(x, y)[0] - 3, "jaw samples from further out");
 });

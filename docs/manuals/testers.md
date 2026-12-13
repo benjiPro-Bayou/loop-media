@@ -102,6 +102,10 @@ are not available yet.
   preview). Record, check Edit plays the clip with the look, post it, and
   check the published video in the feed carries the same look. A gallery
   upload can get a look from Post → **Filters & effects**.
+- Face slimming: in **Beauty**, move **Slim face** up with your face in
+  view (front and back camera, phone upright and sideways). Check the
+  cheeks and jaw narrow smoothly without wobbling, and that the posted
+  video shows the same slimming.
 - Walk every tab (Home, Discover, Inbox, Me) and the settings pages.
 - Small phones (5 inch), large phones and tablets: the app keeps a
   phone-width column centred on tablets. It runs in portrait only.

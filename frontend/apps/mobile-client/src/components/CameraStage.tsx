@@ -1,11 +1,13 @@
 import { FilterMode, MipmapMode, Skia, TileMode } from "@shopify/react-native-skia";
 import { useCameraPermissions, useMicrophonePermissions, type CameraType } from "expo-camera";
 import { useFocusEffect } from "expo-router";
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
-import { useVideoOutput, type Frame, type Recorder } from "react-native-vision-camera";
+import { useAsyncRunner, useVideoOutput, type Frame, type Recorder } from "react-native-vision-camera";
+import { useFaceDetector, type FaceDetectorOptions } from "react-native-vision-camera-face-detector";
 import { SkiaCamera, type SkiaOnFrameState } from "react-native-vision-camera-skia";
+import { createSynchronizable } from "react-native-worklets";
 import type { Look } from "../lib/look";
 import { LOOK_SKSL, lookParams, lookUniforms } from "../lib/lookShader";
 import { color } from "../lib/theme";
@@ -27,6 +29,9 @@ const effect = Skia.RuntimeEffect.Make(LOOK_SKSL);
 // plain camera video; the upload carries the look and the media worker
 // bakes the same look into the published video. Asks for camera and
 // microphone access first and shows the design's placeholder without it.
+// Face slimming: while it is on, ML Kit finds faces on a background
+// worklet (one frame at a time, never blocking the preview) and the
+// shader slims them; the tracking smooths faces like the server does.
 export const CameraStage = forwardRef<CameraHandle, { facing: CameraType; torch?: boolean; mute?: boolean; look?: Look; label: string; style?: StyleProp<ViewStyle>; children?: ReactNode; onReady?: () => void }>(
   function CameraStage({ facing, torch, mute, look, label, style, children, onReady }, ref) {
     const [cam, askCam] = useCameraPermissions();
@@ -64,6 +69,13 @@ export const CameraStage = forwardRef<CameraHandle, { facing: CameraType; torch?
       },
     }), [video]);
 
+    const detectorOptions = useMemo<FaceDetectorOptions>(() => ({ performanceMode: "fast", runLandmarks: true, minFaceSize: 0.15, cameraFacing: facing === "front" ? "front" : "back" }), [facing]);
+    const detector = useFaceDetector(detectorOptions);
+    const runner = useAsyncRunner();
+    // Tracked faces in ML Kit's upright image: [frameW, frameH, then per
+    // face cx, cy, width, downX, downY, missed].
+    const faces = useMemo(() => createSynchronizable<number[]>([]), []);
+
     const params = useSharedValue(lookParams(look ?? {}));
     useEffect(() => {
       params.value = lookParams(look ?? {});
@@ -81,14 +93,50 @@ export const CameraStage = forwardRef<CameraHandle, { facing: CameraType; torch?
           }
           const w = frameTexture.width();
           const h = frameTexture.height();
+          let toDisplay: number[] | undefined;
+          let list: number[] = [];
+          if (p.slim > 0) {
+            // The canvas maps frame pixels to the upright output; ML Kit
+            // reports faces upright and never mirrored.
+            const m = canvas.getTotalMatrix().get();
+            toDisplay = [m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!];
+            const outW = sideways ? h : w;
+            const outH = sideways ? w : h;
+            const t = faces.getDirty();
+            if (t.length > 2 && t[0]! > 0 && t[1]! > 0) {
+              const sx = outW / t[0]!;
+              const sy = outH / t[1]!;
+              for (let i = 2; i + 6 <= t.length && list.length < 10; i += 6) {
+                let cx = t[i]! * sx;
+                let dx = t[i + 3]!;
+                if (frame.isMirrored) {
+                  cx = outW - cx;
+                  dx = -dx;
+                }
+                list.push(cx, t[i + 1]! * sy, t[i + 2]! * sx, dx, t[i + 4]!);
+              }
+            }
+          }
           const child = frameTexture.makeShaderOptions(TileMode.Clamp, TileMode.Clamp, FilterMode.Linear, MipmapMode.None);
           const paint = Skia.Paint();
-          paint.setShader(effect.makeShaderWithChildren(lookUniforms(p, w, h, sideways ? 0 : 1, sideways ? 1 : 0, Date.now() / 1000), [child]));
+          paint.setShader(effect.makeShaderWithChildren(lookUniforms(p, w, h, sideways ? 0 : 1, sideways ? 1 : 0, Date.now() / 1000, toDisplay, list), [child]));
           canvas.drawRect(Skia.XYWHRect(0, 0, w, h), paint);
         });
+        if (p.slim > 0 && runner.runAsync(() => {
+          "worklet";
+          try {
+            trackFaces(faces, detector.detectFaces(frame));
+          } catch {
+            // A failed detection keeps the last faces.
+          } finally {
+            frame.dispose();
+          }
+        })) {
+          return;
+        }
         frame.dispose();
       },
-      [params],
+      [params, faces, detector, runner],
     );
 
     return (
@@ -101,6 +149,8 @@ export const CameraStage = forwardRef<CameraHandle, { facing: CameraType; torch?
             outputs={[video]}
             torchMode={torch ? "on" : "off"}
             enablePreviewSizedOutputBuffers
+            // ML Kit reads YUV frames; other looks keep the faster GPU format.
+            pixelFormat={look?.slim ? "yuv" : undefined}
             onFrame={onFrame}
             onStarted={onReady}
           />
@@ -123,6 +173,70 @@ export const CameraStage = forwardRef<CameraHandle, { facing: CameraType; torch?
     );
   },
 );
+
+type DetectedFace = ReturnType<ReturnType<typeof useFaceDetector>["detectFaces"]>[number];
+
+/**
+ * Smooths detections into the tracked list, as the server's face.Tracker
+ * does: a new detection moves the nearest track halfway, at most two faces
+ * are kept and a face missed six rounds in a row is dropped.
+ */
+function trackFaces(store: { getDirty(): number[]; setBlocking(v: number[]): void }, found: DetectedFace[]) {
+  "worklet";
+  const prev = store.getDirty();
+  const tracks: number[][] = [];
+  for (let i = 2; i + 6 <= prev.length; i += 6) tracks.push(prev.slice(i, i + 6));
+  const used = tracks.map(() => false);
+  let fw = prev[0] ?? 0;
+  let fh = prev[1] ?? 0;
+  for (const f of found) {
+    fw = f.frameWidth;
+    fh = f.frameHeight;
+    const b = f.bounds;
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    let dx = 0;
+    let dy = 1;
+    const l = f.landmarks;
+    if (l?.LEFT_EYE && l.RIGHT_EYE && l.MOUTH_BOTTOM) {
+      const vx = l.MOUTH_BOTTOM.x - (l.LEFT_EYE.x + l.RIGHT_EYE.x) / 2;
+      const vy = l.MOUTH_BOTTOM.y - (l.LEFT_EYE.y + l.RIGHT_EYE.y) / 2;
+      const n = Math.hypot(vx, vy);
+      if (n > 0) {
+        dx = vx / n;
+        dy = vy / n;
+      }
+    }
+    let best = -1;
+    let bestDist = Infinity;
+    tracks.forEach((t, i) => {
+      const dist = Math.hypot(cx - t[0]!, cy - t[1]!);
+      if (!used[i] && dist < t[2]! && dist < bestDist) {
+        best = i;
+        bestDist = dist;
+      }
+    });
+    if (best < 0) {
+      if (tracks.length < 2) {
+        tracks.push([cx, cy, b.width, dx, dy, 0]);
+        used.push(true);
+      }
+      continue;
+    }
+    const t = tracks[best]!;
+    const ndx = (t[3]! + dx) / 2;
+    const ndy = (t[4]! + dy) / 2;
+    const n = Math.hypot(ndx, ndy) || 1;
+    tracks[best] = [(t[0]! + cx) / 2, (t[1]! + cy) / 2, (t[2]! + b.width) / 2, ndx / n, ndy / n, 0];
+    used[best] = true;
+  }
+  const out = [fw, fh];
+  tracks.forEach((t, i) => {
+    const missed = used[i] ? 0 : t[5]! + 1;
+    if (missed <= 6) out.push(t[0]!, t[1]!, t[2]!, t[3]!, t[4]!, missed);
+  });
+  store.setBlocking(out);
+}
 
 const styles = StyleSheet.create({
   stage: { flex: 1, backgroundColor: color.surface, overflow: "hidden" },

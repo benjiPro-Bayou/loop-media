@@ -16,7 +16,7 @@ platforms.
 ## Decision
 
 - **A look** is one colour filter with a strength, beauty (edge-preserving
-  skin smoothing and brightening) and one effect. The catalogue (12
+  skin smoothing, brightening and face slimming) and one effect. The catalogue (12
   filters, 6 effects) is `looks.json`, kept byte-identical in
   `frontend/apps/mobile-client/src/lib` and `backend/internal/media`; a Go
   test fails when they differ. Filters are colour transforms built from
@@ -47,6 +47,21 @@ platforms.
   filter names; unknown ids are dropped and numbers clamped to 0..1. A look
   that fails to bake never costs the creator the video: the worker logs it
   and publishes the original.
+- **Face slimming** (added after the first version, at Sol's request):
+  on the phone, ML Kit (`react-native-vision-camera-face-detector`) finds
+  faces with landmarks on a background worklet while slimming is on, one
+  frame at a time so the preview never waits; the camera switches to YUV
+  frames for it. Faces are tracked (each detection moves the nearest track
+  halfway, two faces at most, dropped after six missed rounds) and the
+  shader warps every sample: an ellipse 0.75 face widths wide, centred
+  0.15 below the face centre, strongest at the jaw, pulling the cheeks
+  towards the middle line. On the server, the worker decodes frames to raw
+  RGB, finds faces every third frame with an embedded pico cascade
+  (`internal/media/face`, from pigo, MIT), tracks them the same way and
+  applies the same warp in Go before FFmpeg encodes the rest of the look.
+  Gallery uploads therefore get slimming too. Edit previews the clip
+  without slimming because it has no live face data; the panel says the
+  posted video carries it.
 - **Go LIVE**: the preview shows the look, but viewers see what the RTMPS
   encoder sends (phase 1). The panel says so. Phone publishing (phase 2)
   can feed the same Skia frames to its encoder.
@@ -63,9 +78,9 @@ platforms.
 
 ## Open questions
 
-- OQ-CL1: face slimming and other face-shape beauty need face landmarks on
-  every frame on the phone and the same warp on the server. Not built; the
-  recommended path is ML Kit face mesh on the phone plus landmarks
-  uploaded with the clip.
+- OQ-CL1 (answered 2026-12-12: build face slimming): the server's pico
+  detector finds upright faces only, so a strongly tilted head is slimmed
+  on the phone but may not be on the server. A rotated search (pico
+  supports it) is the next step if testers see it.
 - OQ-CL2: animated or AR effects (stickers that follow a face, background
   replacement) need segmentation models; out of scope for now.

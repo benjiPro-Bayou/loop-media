@@ -111,6 +111,7 @@ paths:
                     strength: 0.8
                     smooth: 0.5
                     brighten: 0.3
+                    slim: 0.4
                     effect: vignette
       responses:
         "201":
@@ -7886,8 +7887,8 @@ components:
       additionalProperties: false
       description: >-
         The camera look picked on the phone (ADR 0039): one colour filter
-        with its strength, beauty smoothing and brightening, and one
-        effect. The phone previews it live; the media pipeline bakes the
+        with its strength, beauty smoothing, brightening and face slimming,
+        and one effect. The phone previews it live; the media pipeline bakes the
         same look into every rendition and the thumbnail. Leave a field
         out for none.
       properties:
@@ -7912,6 +7913,14 @@ components:
           minimum: 0
           maximum: 1
           description: Beauty brightening.
+        slim:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          description: >-
+            Beauty face slimming. The phone tracks faces live; the media
+            pipeline finds faces in every frame and applies the same warp.
         effect:
           type: string
           enum: [vignette, grain, chroma, mirror, pixelate, glow]
