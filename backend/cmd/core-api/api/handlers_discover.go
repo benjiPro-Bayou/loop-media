@@ -98,6 +98,9 @@ func (h *Handlers) SearchLive(ctx context.Context, req SearchLiveRequestObject) 
 	if err != nil {
 		return nil, err
 	}
+	if limited, err := h.searchLimited(ctx); err != nil || limited {
+		return SearchLive200JSONResponse{Items: []LiveStream{}}, err
+	}
 	people, err := h.S.Search.Users(ctx, req.Params.Q, nil, liveSearchPeople)
 	if err != nil {
 		return nil, err
@@ -140,6 +143,9 @@ func (h *Handlers) ListUserPlaylists(ctx context.Context, req ListUserPlaylistsR
 	}
 	if _, err := h.S.Users.Get(ctx, req.UserId); err != nil {
 		return nil, err
+	}
+	if hide, err := h.hidden(ctx, req.UserId); err != nil || hide {
+		return ListUserPlaylists200JSONResponse{Items: []Playlist{}}, err
 	}
 	p, err := h.S.Content.Playlists(ctx, req.UserId, after, httpx.PageSize(req.Params.Limit))
 	if err != nil {

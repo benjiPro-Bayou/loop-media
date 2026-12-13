@@ -37,3 +37,6 @@ SET display_name = coalesce(sqlc.narg(display_name), display_name),
     link         = CASE WHEN sqlc.arg(clear_link)::boolean THEN NULL ELSE coalesce(sqlc.narg(link), link) END
 WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- name: UsersByHandles :many
+SELECT id, handle FROM users.users WHERE handle = ANY(sqlc.arg(handles)::text[]);

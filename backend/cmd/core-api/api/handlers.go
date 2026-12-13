@@ -156,12 +156,22 @@ func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFe
 	if err != nil {
 		return nil, err
 	}
-	items := make([]Video, len(page.Items))
-	for i, it := range page.Items {
-		items[i] = h.videoOut(it.Video)
-		if p := it.Promotion; p != nil {
-			items[i].Promotion = &Promotion{CampaignId: p.CampaignID, AdvertiserName: p.AdvertiserName, LandingUrl: p.LandingURL}
+	// The caller's keyword filter (ADR 0042) leaves videos out of this
+	// page; the cursor still moves past them.
+	var keywords []string
+	if a, err := h.S.Users.Settings(ctx); err == nil {
+		keywords = a.Effective.Content.Keywords
+	}
+	items := make([]Video, 0, len(page.Items))
+	for _, it := range page.Items {
+		if it.Promotion == nil && !keep(it.Video.Caption, keywords) {
+			continue
 		}
+		v := h.videoOut(it.Video)
+		if p := it.Promotion; p != nil {
+			v.Promotion = &Promotion{CampaignId: p.CampaignID, AdvertiserName: p.AdvertiserName, LandingUrl: p.LandingURL}
+		}
+		items = append(items, v)
 	}
 	return GetFeed200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }

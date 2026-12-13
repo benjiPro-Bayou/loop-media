@@ -46,6 +46,7 @@ lists the same decisions by D-number; this table links the two.
 | [0039](0039-camera-looks.md) | Live camera filters, beauty and effects | Accepted | OQ-CL1, OQ-CL2 |
 | [0040](0040-phone-publishing.md) | Go LIVE from the phone (LIVE phase 2) | Accepted | OQ-P1, OQ-P2, OQ-P3 |
 | [0041](0041-discover-sounds-profiles.md) | Discover trends, sounds, LIVE search and profile extras | Accepted | OQ-SN1, OQ-SN2 |
+| [0042](0042-settings-family-mentions.md) | Settings on the server, screen time, family pairing and mentions | Accepted | OQ-ST1, OQ-ST2 |
 
 ## How to add one
 

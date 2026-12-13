@@ -11,6 +11,9 @@ func (h *Handlers) SearchUsers(ctx context.Context, req SearchUsersRequestObject
 	if err != nil {
 		return nil, err
 	}
+	if limited, err := h.searchLimited(ctx); err != nil || limited {
+		return SearchUsers200JSONResponse{Items: []User{}}, err
+	}
 	page, err := h.S.Search.Users(ctx, req.Params.Q, after, httpx.PageSize(req.Params.Limit))
 	if err != nil {
 		return nil, err

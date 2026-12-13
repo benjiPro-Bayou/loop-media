@@ -339,7 +339,7 @@ paths:
       operationId: createComment
       tags: [comments]
       summary: Add a comment
-      description: Only published videos accept comments. Emits `comment.created` through the outbox.
+      description: Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -3106,7 +3106,7 @@ paths:
       operationId: openConversation
       tags: [messages]
       summary: Open a conversation with a user
-      description: Returns the existing conversation with that user, or creates it. Refused when either user has blocked the other, or for yourself.
+      description: Returns the existing conversation with that user, or creates it. Refused when either user has blocked the other, or for yourself, and with 422 messages-restricted when the other user's message setting leaves the caller out or the caller's direct messages are off.
       x-loop-idempotency: natural
       requestBody:
         required: true
@@ -3188,7 +3188,7 @@ paths:
       operationId: sendMessage
       tags: [messages]
       summary: Send a message
-      description: Members only. Refused when either user has blocked the other. Emits `message.sent` (without the text) through the outbox.
+      description: Members only. Refused when either user has blocked the other, and with 422 messages-restricted under the same message settings as opening. Emits `message.sent` (without the text) through the outbox.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -8165,6 +8165,338 @@ paths:
           $ref: "#/components/responses/Error"
 
 
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [users]
+      summary: Your settings
+      description: >-
+        The caller's privacy, notification, content and screen-time settings
+        as they chose them, what the server enforces (effective: with a
+        paired parent's controls on top) and the parent, if any. Users who
+        never changed anything get the defaults.
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSettings"
+              examples:
+                defaults:
+                  $ref: "#/components/examples/AccountSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putSettings
+      tags: [users]
+      summary: Save your settings
+      description: >-
+        Replaces the caller's whole settings document. Keywords and
+        interests are trimmed, lower-cased and de-duplicated. Comments,
+        mentions and direct messages are enforced by the server; a parent's
+        controls stay on top. Safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Settings"
+            examples:
+              defaults:
+                $ref: "#/components/examples/Settings"
+      responses:
+        "200":
+          description: The settings now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSettings"
+              examples:
+                saved:
+                  $ref: "#/components/examples/AccountSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /wellbeing/usage:
+    get:
+      operationId: getScreenTime
+      tags: [users]
+      summary: Your screen time
+      description: The caller's time in the app for each of the last 14 UTC days (oldest first), with daily averages for the last 7 days and the 7 before. Kept for 90 days.
+      responses:
+        "200":
+          description: Screen time.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScreenTime"
+              examples:
+                week:
+                  $ref: "#/components/examples/ScreenTime"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /wellbeing/usage/{day}:
+    parameters:
+      - name: day
+        in: path
+        required: true
+        description: The UTC day, yesterday, today or tomorrow (for clocks across midnight); other days return 422.
+        schema:
+          type: string
+          format: date
+    put:
+      operationId: recordScreenTime
+      tags: [users]
+      summary: Report screen time
+      description: The app's running total of seconds in the app for one UTC day. The server keeps the largest total it was sent, so repeats and late reports are safe.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScreenTimeReport"
+            examples:
+              half_hour:
+                value:
+                  seconds: 1800
+      responses:
+        "204":
+          description: Stored.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/invites:
+    post:
+      operationId: createFamilyInvite
+      tags: [users]
+      summary: Make a family pairing code
+      description: >-
+        A one-time code, valid for 15 minutes, that a teen enters on their
+        phone to be paired with the caller as their parent. Making a new
+        code cancels the caller's older one. An account managed by a parent
+        cannot make codes (422 family-teen).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: The code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FamilyInvite"
+              examples:
+                code:
+                  value:
+                    code: K7QM-4XRT
+                    expires_at: "2026-12-13T10:15:00Z"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/links:
+    get:
+      operationId: getFamily
+      tags: [users]
+      summary: Your family pairing
+      description: The teens the caller manages and the caller's own parent, if any.
+      responses:
+        "200":
+          description: The family.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Family"
+              examples:
+                parent:
+                  value:
+                    teens:
+                      - parent_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        teen_id: 7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f
+                        controls:
+                          daily_limit_minutes: 60
+                          restricted_mode: true
+                          direct_messages_off: false
+                          search_limited: false
+                        created_at: "2026-12-13T10:02:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: joinFamily
+      tags: [users]
+      summary: Pair with a parent
+      description: >-
+        Redeems a parent's code: the caller becomes a managed account and
+        the parent can set their controls and see their screen time. Wrong
+        or expired codes return 422 family-code-invalid; an account that is
+        already paired, manages others, or a full family (5 accounts) also
+        return 422.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FamilyJoinRequest"
+            examples:
+              code:
+                value:
+                  code: K7QM-4XRT
+      responses:
+        "201":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FamilyLink"
+              examples:
+                link:
+                  $ref: "#/components/examples/FamilyLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/links/{teen_id}:
+    parameters:
+      - $ref: "#/components/parameters/TeenId"
+    delete:
+      operationId: unpairFamily
+      tags: [users]
+      summary: Unpair
+      description: Removes a family link. The parent or the teen may do it; anyone else gets 404.
+      responses:
+        "204":
+          description: Unpaired.
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/links/{teen_id}/controls:
+    parameters:
+      - $ref: "#/components/parameters/TeenId"
+    put:
+      operationId: setFamilyControls
+      tags: [users]
+      summary: Set a teen's controls
+      description: The parent's controls for a paired teen. They override the teen's own settings. Anyone but the teen's parent gets 404. Safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FamilyControls"
+            examples:
+              strict:
+                value:
+                  daily_limit_minutes: 60
+                  restricted_mode: true
+                  direct_messages_off: true
+                  search_limited: false
+      responses:
+        "200":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FamilyLink"
+              examples:
+                link:
+                  $ref: "#/components/examples/FamilyLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/links/{teen_id}/usage:
+    parameters:
+      - $ref: "#/components/parameters/TeenId"
+    get:
+      operationId: getTeenScreenTime
+      tags: [users]
+      summary: A teen's screen time
+      description: A paired teen's screen time, for their parent. Anyone else gets 404.
+      responses:
+        "200":
+          description: Screen time.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScreenTime"
+              examples:
+                week:
+                  $ref: "#/components/examples/ScreenTime"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -8188,6 +8520,14 @@ components:
         type: integer
 
   parameters:
+    TeenId:
+      name: teen_id
+      in: path
+      required: true
+      description: The paired teen's user ID.
+      schema:
+        type: string
+        format: uuid
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -8351,6 +8691,227 @@ components:
         format: uuid
 
   schemas:
+    Audience:
+      type: string
+      description: Who may do something. friends = you follow each other.
+      enum: [everyone, followers, friends, no_one, only_me]
+    PrivacySettings:
+      type: object
+      additionalProperties: false
+      required: [private_account, suggest_account, comments, mentions, duet, stitch, downloads, direct_messages, liked_videos_public]
+      properties:
+        private_account:
+          type: boolean
+          description: Only followers see the profile's videos and playlists.
+        suggest_account:
+          type: boolean
+        comments:
+          $ref: "#/components/schemas/Audience"
+        mentions:
+          type: string
+          enum: [everyone, friends, no_one]
+        duet:
+          $ref: "#/components/schemas/Audience"
+        stitch:
+          $ref: "#/components/schemas/Audience"
+        downloads:
+          type: boolean
+        direct_messages:
+          type: string
+          enum: [everyone, friends, no_one]
+        liked_videos_public:
+          type: boolean
+    NotificationSettings:
+      type: object
+      additionalProperties: false
+      description: Which pushes the user wants. Activity in the app always lists everything.
+      required: [likes, comments, new_followers, mentions, direct_messages, live, quiet_hours, weekly_summary]
+      properties:
+        likes:
+          type: boolean
+        comments:
+          type: boolean
+        new_followers:
+          type: boolean
+        mentions:
+          type: boolean
+        direct_messages:
+          type: boolean
+        live:
+          type: boolean
+        quiet_hours:
+          type: string
+          enum: ["off", "22-07", "23-08"]
+        weekly_summary:
+          type: boolean
+    ContentSettings:
+      type: object
+      additionalProperties: false
+      required: [restricted_mode, keywords, topics]
+      properties:
+        restricted_mode:
+          type: boolean
+        keywords:
+          type: array
+          description: Videos whose caption contains one of these are left out of the feed.
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 40
+        topics:
+          type: object
+          description: Topic to level, 1 (less), 2 (default) or 3 (more).
+          maxProperties: 30
+          propertyNames:
+            minLength: 1
+            maxLength: 40
+          additionalProperties:
+            type: integer
+            minimum: 1
+            maximum: 3
+    WellbeingSettings:
+      type: object
+      additionalProperties: false
+      required: [daily_limit_minutes, sleep_reminder, break_reminder]
+      properties:
+        daily_limit_minutes:
+          type: integer
+          description: 0 is off.
+          enum: [0, 30, 45, 60, 90, 120]
+        sleep_reminder:
+          type: boolean
+        break_reminder:
+          type: boolean
+    Settings:
+      type: object
+      additionalProperties: false
+      required: [privacy, notifications, content, interests, wellbeing]
+      properties:
+        privacy:
+          $ref: "#/components/schemas/PrivacySettings"
+        notifications:
+          $ref: "#/components/schemas/NotificationSettings"
+        content:
+          $ref: "#/components/schemas/ContentSettings"
+        interests:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            maxLength: 40
+        wellbeing:
+          $ref: "#/components/schemas/WellbeingSettings"
+    FamilyControls:
+      type: object
+      additionalProperties: false
+      required: [daily_limit_minutes, restricted_mode, direct_messages_off, search_limited]
+      properties:
+        daily_limit_minutes:
+          type: integer
+          description: 0 leaves the teen's own limit.
+          enum: [0, 30, 45, 60, 90, 120]
+        restricted_mode:
+          type: boolean
+        direct_messages_off:
+          type: boolean
+        search_limited:
+          type: boolean
+          description: No people or LIVE search.
+    AccountSettings:
+      type: object
+      required: [settings, effective]
+      properties:
+        settings:
+          $ref: "#/components/schemas/Settings"
+        effective:
+          $ref: "#/components/schemas/Settings"
+        managed_by:
+          type: string
+          format: uuid
+          description: The paired parent, if any.
+        controls:
+          $ref: "#/components/schemas/FamilyControls"
+    ScreenTimeDay:
+      type: object
+      required: [day, seconds]
+      properties:
+        day:
+          type: string
+          format: date
+        seconds:
+          type: integer
+          format: int32
+    ScreenTime:
+      type: object
+      required: [days, this_week_average, last_week_average, daily_limit_minutes]
+      properties:
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScreenTimeDay"
+        this_week_average:
+          type: integer
+          format: int32
+          description: Seconds per day over the last 7 days.
+        last_week_average:
+          type: integer
+          format: int32
+        daily_limit_minutes:
+          type: integer
+          description: The limit in force, 0 if none.
+    ScreenTimeReport:
+      type: object
+      additionalProperties: false
+      required: [seconds]
+      properties:
+        seconds:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 86400
+    FamilyInvite:
+      type: object
+      required: [code, expires_at]
+      properties:
+        code:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    FamilyJoinRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 20
+    FamilyLink:
+      type: object
+      required: [parent_id, teen_id, controls, created_at]
+      properties:
+        parent_id:
+          type: string
+          format: uuid
+        teen_id:
+          type: string
+          format: uuid
+        controls:
+          $ref: "#/components/schemas/FamilyControls"
+        created_at:
+          type: string
+          format: date-time
+    Family:
+      type: object
+      required: [teens]
+      properties:
+        teens:
+          type: array
+          items:
+            $ref: "#/components/schemas/FamilyLink"
+        parent:
+          $ref: "#/components/schemas/FamilyLink"
     Problem:
       type: object
       description: RFC 9457 problem details.
@@ -8727,6 +9288,9 @@ components:
           type: string
         link:
           type: [string, "null"]
+        private_account:
+          type: boolean
+          description: Only followers see this account's videos and playlists; for anyone else those lists are empty.
 
     VideoStats:
       type: object
@@ -8820,7 +9384,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided]
+      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention]
 
     Notification:
       type: object
@@ -11742,6 +12306,43 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Appeal" }
   examples:
+    Settings:
+      value:
+        privacy: { private_account: false, suggest_account: true, comments: everyone, mentions: everyone, duet: everyone, stitch: followers, downloads: true, direct_messages: friends, liked_videos_public: false }
+        notifications: { likes: true, comments: true, new_followers: true, mentions: true, direct_messages: true, live: true, quiet_hours: "22-07", weekly_summary: true }
+        content: { restricted_mode: false, keywords: [spoiler], topics: { cooking: 3, gaming: 1 } }
+        interests: [cooking, travel]
+        wellbeing: { daily_limit_minutes: 60, sleep_reminder: true, break_reminder: false }
+    AccountSettings:
+      value:
+        settings:
+          privacy: { private_account: false, suggest_account: true, comments: everyone, mentions: everyone, duet: everyone, stitch: followers, downloads: true, direct_messages: friends, liked_videos_public: false }
+          notifications: { likes: true, comments: true, new_followers: true, mentions: true, direct_messages: true, live: true, quiet_hours: "22-07", weekly_summary: true }
+          content: { restricted_mode: false, keywords: [spoiler], topics: { cooking: 3, gaming: 1 } }
+          interests: [cooking, travel]
+          wellbeing: { daily_limit_minutes: 0, sleep_reminder: true, break_reminder: false }
+        effective:
+          privacy: { private_account: false, suggest_account: true, comments: everyone, mentions: everyone, duet: everyone, stitch: followers, downloads: true, direct_messages: no_one, liked_videos_public: false }
+          notifications: { likes: true, comments: true, new_followers: true, mentions: true, direct_messages: true, live: true, quiet_hours: "22-07", weekly_summary: true }
+          content: { restricted_mode: true, keywords: [spoiler], topics: { cooking: 3, gaming: 1 } }
+          interests: [cooking, travel]
+          wellbeing: { daily_limit_minutes: 60, sleep_reminder: true, break_reminder: false }
+        managed_by: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        controls: { daily_limit_minutes: 60, restricted_mode: true, direct_messages_off: true, search_limited: false }
+    ScreenTime:
+      value:
+        days:
+          - { day: "2026-12-12", seconds: 3120 }
+          - { day: "2026-12-13", seconds: 1800 }
+        this_week_average: 2760
+        last_week_average: 3300
+        daily_limit_minutes: 60
+    FamilyLink:
+      value:
+        parent_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        teen_id: 7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f
+        controls: { daily_limit_minutes: 60, restricted_mode: true, direct_messages_off: false, search_limited: false }
+        created_at: "2026-12-13T10:02:00Z"
     AccessRequest:
       value: { id: 9b2e7c41-0d3a-4f6e-8b15-2a7c9d4e6f80, user_id: 3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b, username: hana, role: finance, reason: Covers payouts while Lea is away, requested_by: 0e4d8a2b-6c1f-4b3a-9d7e-5f2a1c8b4e60, status: approved, decided_by: 7c3a9e1d-2b4f-4a6c-8e0d-1f5b3a7c9e24, decision_note: Confirmed with the CFO, created_at: "2026-12-10T08:15:00Z", decided_at: "2026-12-10T08:40:00Z" }
     Rule:

@@ -194,7 +194,11 @@ func run() error {
 	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL, Filter: filter})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
 	people := users.New(pool, users.WithFilter(filter))
-	soc := social.New(pool, videos, people, filter)
+	settings := users.SettingsReader(pool)
+	soc := social.New(pool, videos, people, filter, social.WithSettings(settings))
+	// Who may be @mentioned and which pushes users want (ADR 0042).
+	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
+		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) { return users.IDsByHandles(ctx, pool, h) }}
 	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
 	streams, liveSecret, err := liveService(pool, cfg, stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
 	if err != nil {
@@ -207,7 +211,7 @@ func run() error {
 		return fmt.Errorf("realtime subscribe: %w", err)
 	}
 	notifier := realtime.NATSNotifier{Conn: nc}
-	notes := notifications.New(pool, notifications.WithNotifier(notifier))
+	notes := notifications.New(pool, notifications.WithNotifier(notifier), notifications.WithAudience(audience))
 	searchCfg := search.ClientConfig{URL: cfg.SearchURL, User: cfg.SearchUser, CAFile: cfg.SearchCAFile}
 	if cfg.SearchUser != "" {
 		if searchCfg.Password, err = secrets.ReadFile(cfg.SearchPassFile); err != nil {
@@ -267,7 +271,7 @@ func run() error {
 	if err := startEmailNotices(ctx, cfg, pool, js, directory); err != nil {
 		return err
 	}
-	if err := startPushNotices(ctx, cfg, pool, js); err != nil {
+	if err := startPushNotices(ctx, cfg, pool, js, audience); err != nil {
 		return err
 	}
 	payProvider, err := paymentProvider(cfg)
@@ -285,7 +289,7 @@ func run() error {
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
-			Messages:      messages.New(pool, people, soc, filter, messages.WithNotifier(notifier)),
+			Messages:      messages.New(pool, people, soc, filter, messages.WithNotifier(notifier), messages.WithSettings(settings)),
 			Events:        hub,
 			Rules:         rules.NewAdmin(filter, stepUp),
 			Logs:          logs,
@@ -381,6 +385,11 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 			slog.Error("rule hits purge failed", "err", err)
 		} else if n > 0 {
 			slog.Info("rule hits purged", "rows", n)
+		}
+		if n, err := users.PurgeScreenTime(ctx, pool, time.Now()); err != nil {
+			slog.Error("screen time purge failed", "err", err)
+		} else if n > 0 {
+			slog.Info("screen time purged", "days", n)
 		}
 		if n, err := notifications.Purge(ctx, pool, time.Now()); err != nil {
 			slog.Error("notifications purge failed", "err", err)
@@ -672,7 +681,7 @@ func (a directoryAddresses) Email(ctx context.Context, id uuid.UUID) (string, er
 
 // startPushNotices runs the "push-notices" consumer when FCM credentials
 // are configured (ADR 0031).
-func startPushNotices(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Pool, js jetstream.JetStream) error {
+func startPushNotices(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Pool, js jetstream.JetStream, audience notifications.Audience) error {
 	if cfg.FCMCredentialsFile == "" {
 		return nil
 	}
@@ -680,7 +689,7 @@ func startPushNotices(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Poo
 	if err != nil {
 		return err
 	}
-	pusher := notifications.NewPusher(pool, sender)
+	pusher := notifications.NewPusher(pool, sender).WithAudience(audience)
 	go func() {
 		if err := events.ConsumeWith(ctx, js, "push-notices", notifications.PushSubjects, pusher.Handle, events.Options{NewOnly: true}); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("push notices consumer stopped", "err", err)
