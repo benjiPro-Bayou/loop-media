@@ -72,6 +72,10 @@ platforms.
 - The app now needs VisionCamera 5 (Nitro modules), Skia, Reanimated 4 and
   Worklets. They are native modules, so looks work only in builds made with
   `expo prebuild` (the CI test APK and release builds), not in Expo Go.
+- Android builds need minSdk 26 (Android 8.0, `plugins/with-min-sdk.js`):
+  VisionCamera only compiles the HardwareBuffer frames Skia draws on when
+  minSdk is 26 or higher; with 24 the camera preview stayed black. The CI
+  emulator run (ADR 0040) found it.
 - Upload processing costs one extra encode when a look is set (veryfast,
   CRF 16), plus the bilateral filter when smoothing is on.
 - The recorded original in object storage stays without the look, so a

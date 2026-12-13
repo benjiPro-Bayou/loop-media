@@ -21,6 +21,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/with-min-sdk.js",
       "expo-router",
       "expo-web-browser",
       "expo-secure-store",
