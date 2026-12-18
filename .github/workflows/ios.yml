@@ -24,6 +24,15 @@ jobs:
       EXPO_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v4
+      # Expo SDK 58 / React Native 0.88 build with the iOS 26 SDK; the
+      # image's default Xcode 16 fails in Expo's precompiled modules.
+      - name: Pick the newest Xcode 26
+        working-directory: .
+        run: |
+          xc=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          test -n "$xc"
+          sudo xcode-select -s "$xc/Contents/Developer"
+          xcodebuild -version
       - uses: actions/setup-node@v4
         with:
           node-version: 22
