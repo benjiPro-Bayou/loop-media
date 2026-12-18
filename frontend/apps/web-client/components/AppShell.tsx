@@ -81,8 +81,9 @@ export function AppShell({ children, studio = false, suffix }: { children: React
               <Icon name="add" size={20} /> Upload
             </Link>
           )}
-          <Link href={me ? `/u/${me.id}` : "/settings"} title={me ? `@${me.handle}` : undefined} aria-label="Your profile">
+          <Link href={me ? `/u/${me.id}` : "/settings"} className="web-me">
             <Avatar name={me?.display_name ?? me?.handle ?? "?"} size={36} />
+            <span className="sr-only">Your profile{me ? `, @${me.handle}` : ""}</span>
           </Link>
         </div>
       </header>

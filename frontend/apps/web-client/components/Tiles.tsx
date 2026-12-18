@@ -13,7 +13,8 @@ export function VideoGrid({ videos, empty }: { videos: Video[]; empty?: string }
     <ul className="tile-grid">
       {videos.map((v) => (
         <li key={v.id}>
-          <Link href={`/v/${v.id}`} className="tile" aria-label={v.caption ? `Video: ${v.caption.slice(0, 60)}` : "Video"}>
+          <Link href={`/v/${v.id}`} className="tile">
+            <span className="sr-only">{v.caption ? `Video: ${v.caption.slice(0, 60)}` : "Video"}</span>
             {v.playback ? <img src={v.playback.thumbnail_url} alt="" loading="lazy" /> : null}
             {v.state !== "published" ? <span className="tile-state">{v.state === "scheduled" ? "Scheduled" : v.state.replace("_", " ")}</span> : null}
             {v.audience && v.audience !== "everyone" ? (

@@ -116,9 +116,13 @@ export default function CoinsPage() {
         <ul className="coin-packs" role="tabpanel" aria-label={currency}>
           {packs?.map((p) => (
             <li key={p.id}>
-              <button type="button" className="coin-pack" disabled={buying !== null} onClick={() => void buy(p)} aria-label={`Buy ${p.coins} coins for ${money(p.price)}`}>
+              <button type="button" className="coin-pack" disabled={buying !== null} onClick={() => void buy(p)}>
                 <Icon name="toll" style={{ color: "var(--lp-accent)" }} />
-                <b>{formatCount(p.coins)}</b>
+                <b>
+                  <span className="sr-only">Buy </span>
+                  {formatCount(p.coins)}
+                  <span className="sr-only"> coins for</span>
+                </b>
                 <span className="muted">{buying === p.id ? "Waiting for payment…" : money(p.price)}</span>
               </button>
             </li>
