@@ -103,18 +103,24 @@ test("creator edits their bio and link, and finds Discover, sound and LIVE searc
 
 test("settings follow the account and family pairing makes a code", async ({ page }) => {
   await signIn(page);
-  await page.goto("/settings/privacy");
+  // In-app navigation: on the web the session lives in memory, so a reload
+  // would sign out.
+  await page.getByRole("button", { name: "Me", exact: true }).click();
+  await page.getByRole("button", { name: "Settings and privacy" }).click();
+  await page.getByRole("button", { name: /^Privacy/ }).click();
   const priv = page.getByRole("switch", { name: "Private account" });
   const was = await priv.isChecked();
+  // Saved on the server: the PUT answers with the stored settings.
+  const saved = page.waitForResponse((r) => r.url().endsWith("/v1/settings") && r.request().method() === "PUT");
   await priv.click();
-  // Saved on the server: a fresh load shows the change.
-  await page.waitForResponse((r) => r.url().endsWith("/v1/settings") && r.request().method() === "PUT");
-  await page.reload();
-  await expect(page.getByRole("switch", { name: "Private account" })).toBeChecked({ checked: !was });
-  await page.getByRole("switch", { name: "Private account" }).click();
-  await page.waitForResponse((r) => r.url().endsWith("/v1/settings") && r.request().method() === "PUT");
+  expect((await (await saved).json()).settings.privacy.private_account).toBe(!was);
+  await expect(priv).toBeChecked({ checked: !was });
+  const restored = page.waitForResponse((r) => r.url().endsWith("/v1/settings") && r.request().method() === "PUT");
+  await priv.click();
+  expect((await (await restored).json()).settings.privacy.private_account).toBe(was);
 
-  await page.goto("/settings/screen-time");
+  await page.goBack();
+  await page.getByRole("button", { name: /^Screen time/ }).click();
   await expect(page.getByText(/Daily average/)).toBeVisible();
   await page.getByRole("button", { name: /Family pairing|Managed by a parent/ }).click();
   await page.getByRole("button", { name: "Get a pairing code" }).click();
