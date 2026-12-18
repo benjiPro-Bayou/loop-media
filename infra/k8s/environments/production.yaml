@@ -1,0 +1,46 @@
+# Production (decision D7, ADR 0055): on-prem RKE2 with Rook Ceph, sized
+# for the launch SLOs at 50,000 daily users (99.5% availability, feed p95
+# under 300 ms, video start under 2 s). Promoted from staging by Argo CD
+# after a manual sync (argocd/loop-production.yaml).
+hosts:
+  app: loop.et
+  api: api.loop.et
+  admin: admin.loop.et
+  finance: finance.loop.et
+  helpdesk: support.loop.et
+  business: ads.loop.et
+  uploads: media.loop.et
+
+ingress:
+  className: nginx
+  tlsSecretName: loop-tls
+
+platform:
+  s3Endpoint: rook-ceph-rgw-loop.rook-ceph.svc:443
+  s3Secure: true
+  liveIngestURL: rtmps://live.loop.et:443/app
+  livePlaybackURL: https://live.loop.et
+  smtpAddr: smtp.loop.et:587
+  sms: { enabled: true, fake: false, identifierID: "", sender: "Loop" }
+  phoneSignupPrefixes: "+251"
+  chapa:
+    enabled: true
+    baseURL: ""
+    callbackURL: https://api.loop.et/webhooks/payments/chapa
+    returnURL: https://loop.et/coins
+  playPackage: et.loop.app
+  push: true
+
+coreApi:
+  replicas: 4
+  pdbMinAvailable: 3
+  resources:
+    requests: { cpu: "1", memory: 512Mi }
+    limits: { memory: 1Gi }
+mediaWorker:
+  replicas: 4
+  hashList: true
+portals:
+  replicas: 2
+webClient:
+  replicas: 3

@@ -24,7 +24,7 @@ export function VideoFrame({ video, children, className }: { video: Video; child
   if (video.playback) {
     return (
       <div className={`video-frame video-playing ${className ?? ""}`} data-state={video.state}>
-        <Player key={video.id} playback={video.playback} label={`Video by ${creatorLabel(video.creator_id)}`} />
+        <Player key={video.id} videoId={video.id} playback={video.playback} label={`Video by ${creatorLabel(video.creator_id)}`} />
         {video.state === "in_review" ? <span className="video-badge">{STATE_LABEL.in_review}</span> : null}
         {children}
       </div>

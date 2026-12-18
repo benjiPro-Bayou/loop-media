@@ -12497,6 +12497,14 @@ components:
           minimum: 0
           maximum: 3600000
           description: How long the viewer watched, in milliseconds.
+        start_ms:
+          type: integer
+          minimum: 0
+          maximum: 60000
+          description: >-
+            Time from the video becoming the one on screen to its first frame
+            playing, in milliseconds, when the app measured it. Feeds the
+            video-start SLO (under 2 s, ADR 0055); not stored per viewer.
 
     AnalyticsMetric:
       type: object

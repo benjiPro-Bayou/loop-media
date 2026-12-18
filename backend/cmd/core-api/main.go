@@ -369,6 +369,7 @@ func run() error {
 		Observe:         func(h http.Handler) http.Handler { return telemetry.TraceMiddleware(metrics.Middleware(h)) },
 		PaymentWebhooks: coins.WebhookHandler(coinSales, payProvider),
 		PhoneSignup:     phoneSignup,
+		VideoStart:      metrics.ObserveVideoStart,
 	})
 	if err != nil {
 		return err

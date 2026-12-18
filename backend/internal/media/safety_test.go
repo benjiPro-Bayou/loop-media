@@ -71,7 +71,7 @@ func TestWorkerBlocksHashListMatches(t *testing.T) {
 		if r.Reason != events.RejectBlocked || r.Match == nil || r.Match.Source != c.source || r.Match.Kind != c.kind {
 			t.Fatalf("%s: rejected %+v %+v", c.name, r, r.Match)
 		}
-		if len(st.put) != 0 || len(st.moved) != 1 || !strings.HasSuffix(st.moved[0], "-> restricted/videos/"+id.String()+"/original") {
+		if len(st.put) != 0 || len(st.moved) != 1 || !strings.HasSuffix(st.moved[0], "-> restricted/evidence/videos/"+id.String()+"/original") {
 			t.Fatalf("%s: put %v moved %v", c.name, st.put, st.moved)
 		}
 	}

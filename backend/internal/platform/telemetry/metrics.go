@@ -23,6 +23,7 @@ type Metrics struct {
 	Registry *prometheus.Registry
 	requests *prometheus.CounterVec
 	duration *prometheus.HistogramVec
+	start    prometheus.Histogram
 }
 
 // New registers the HTTP and Go runtime collectors.
@@ -37,13 +38,22 @@ func New() *Metrics {
 		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name:    "loop_http_request_duration_seconds",
 			Help:    "Time to serve a request, by route pattern and method.",
-			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5},
+			// 0.3 s is the feed latency SLO (ADR 0055).
+			Buckets: []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.3, 0.5, 1, 2.5, 5},
 		}, []string{"route", "method"}),
+		start: prometheus.NewHistogram(prometheus.HistogramOpts{
+			Name:    "loop_video_start_seconds",
+			Help:    "Time from a video coming on screen to its first frame, as the apps report it with views.",
+			Buckets: []float64{0.25, 0.5, 1, 1.5, 2, 3, 5, 10, 30},
+		}),
 	}
-	reg.MustRegister(m.requests, m.duration,
+	reg.MustRegister(m.requests, m.duration, m.start,
 		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m
 }
+
+// ObserveVideoStart records one video start time reported by an app.
+func (m *Metrics) ObserveVideoStart(d time.Duration) { m.start.Observe(d.Seconds()) }
 
 type statusWriter struct {
 	http.ResponseWriter

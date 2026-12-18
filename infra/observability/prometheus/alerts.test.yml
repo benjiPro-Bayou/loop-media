@@ -130,3 +130,72 @@ tests:
             exp_annotations:
               summary: The audit chain has not been verified for 30 minutes
               runbook: docs/runbooks/audit-chain-broken.md
+
+  - name: a 10 percent error rate burns the availability budget fast and pages
+    interval: 1m
+    input_series:
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="200"}'
+        values: '0+90x90'
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="503"}'
+        values: '0+10x90'
+    alert_rule_test:
+      - eval_time: 70m
+        alertname: AvailabilitySLOFastBurn
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: The 99.5% availability budget is burning 14x too fast (2% of the month in an hour)
+              runbook: docs/runbooks/slo.md
+
+  - name: half a percent of errors stays inside the budget
+    interval: 1m
+    input_series:
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="200"}'
+        values: '0+995x400'
+      - series: 'loop_http_requests_total{job="core-api",route="/v1/feed",method="GET",code="500"}'
+        values: '0+5x400'
+    alert_rule_test:
+      - { eval_time: 390m, alertname: AvailabilitySLOFastBurn, exp_alerts: [] }
+      - { eval_time: 390m, alertname: AvailabilitySLOSlowBurn, exp_alerts: [] }
+
+  - name: a slow feed opens a latency ticket
+    interval: 1m
+    input_series:
+      - series: 'loop_http_request_duration_seconds_bucket{job="core-api",route="/v1/feed",method="GET",le="0.25"}'
+        values: '0+10x30'
+      - series: 'loop_http_request_duration_seconds_bucket{job="core-api",route="/v1/feed",method="GET",le="0.3"}'
+        values: '0+20x30'
+      - series: 'loop_http_request_duration_seconds_bucket{job="core-api",route="/v1/feed",method="GET",le="0.5"}'
+        values: '0+100x30'
+      - series: 'loop_http_request_duration_seconds_bucket{job="core-api",route="/v1/feed",method="GET",le="+Inf"}'
+        values: '0+100x30'
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: FeedLatencySLO
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: Feed p95 latency is above the 300 ms SLO
+              runbook: docs/runbooks/slo.md
+
+  - name: slow video starts open a ticket
+    interval: 1m
+    input_series:
+      - series: 'loop_video_start_seconds_bucket{job="core-api",le="1"}'
+        values: '0+10x80'
+      - series: 'loop_video_start_seconds_bucket{job="core-api",le="2"}'
+        values: '0+50x80'
+      - series: 'loop_video_start_seconds_bucket{job="core-api",le="5"}'
+        values: '0+100x80'
+      - series: 'loop_video_start_seconds_bucket{job="core-api",le="+Inf"}'
+        values: '0+100x80'
+      - series: 'loop_video_start_seconds_count{job="core-api"}'
+        values: '0+100x80'
+    alert_rule_test:
+      - eval_time: 75m
+        alertname: VideoStartSLO
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: Video start p95 is above the 2 s SLO
+              runbook: docs/runbooks/slo.md

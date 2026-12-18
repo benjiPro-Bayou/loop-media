@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/admin"
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
@@ -69,6 +70,9 @@ type Handlers struct {
 	// MediaBaseURL is the public URL of the media bucket, without a
 	// trailing slash, e.g. https://loop.example/media.
 	MediaBaseURL string
+	// VideoStart, when set, receives video start times the apps report
+	// with views (the video-start SLO, ADR 0055).
+	VideoStart func(time.Duration)
 }
 
 var _ StrictServerInterface = (*Handlers)(nil)

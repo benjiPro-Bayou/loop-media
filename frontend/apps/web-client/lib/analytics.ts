@@ -2,6 +2,7 @@
 import type { Schemas } from "@loop/api-client";
 import { useEffect, useRef } from "react";
 import { useApi } from "./api";
+import { takeVideoStart } from "./videoStart";
 
 // Creator analytics (ADR 0021). A view is reported when the viewer leaves a
 // video (at least a second on screen, or the tab is hidden); the server
@@ -21,7 +22,7 @@ export function useWatchTime(videoId: string | undefined, source: Source): void 
       const ms = Math.min(Date.now() - since.current, MAX_WATCH_MS);
       since.current = Date.now();
       if (ms < MIN_WATCH_MS) return;
-      void api.POST("/videos/{video_id}/views", { params: { path: { video_id: videoId } }, body: { source, watched_ms: ms } }).catch(() => undefined);
+      void api.POST("/videos/{video_id}/views", { params: { path: { video_id: videoId } }, body: { source, watched_ms: ms, start_ms: takeVideoStart(videoId) } }).catch(() => undefined);
     };
     const onVisibility = () => (document.visibilityState === "hidden" ? report() : (since.current = Date.now()));
     document.addEventListener("visibilitychange", onVisibility);

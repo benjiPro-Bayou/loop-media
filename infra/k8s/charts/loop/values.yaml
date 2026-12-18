@@ -100,7 +100,8 @@ platform:
   # With neither, no real money is taken and coins are not on sale.
   # Phone sign-up by SMS (ADR 0052): AfroMessage token in vault.smsPath;
   # codes go only to numbers starting with one of phoneSignupPrefixes.
-  sms: { enabled: false, identifierID: "", sender: "Loop" }
+  # fake: log codes instead of sending (staging only, never production).
+  sms: { enabled: false, fake: false, identifierID: "", sender: "Loop" }
   phoneSignupPrefixes: "+251"
   chapa: { enabled: false, baseURL: "", callbackURL: "", returnURL: "" }
   playPackage: ""

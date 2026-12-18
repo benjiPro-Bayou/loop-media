@@ -5721,6 +5721,8 @@ export interface components {
             source: "feed" | "profile" | "search" | "link" | "other";
             /** @description How long the viewer watched, in milliseconds. */
             watched_ms: number;
+            /** @description Time from the video becoming the one on screen to its first frame playing, in milliseconds, when the app measured it. Feeds the video-start SLO (under 2 s, ADR 0055); not stored per viewer. */
+            start_ms?: number;
         };
         AnalyticsMetric: {
             /** Format: int64 */

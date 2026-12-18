@@ -1,0 +1,43 @@
+# Staging (decision D7, ADR 0055): the first RKE2 cluster, built before
+# production. Same chart and platform as production, smaller, with sandbox
+# vendors: Chapa test keys, the fake SMS sender, a Play test track.
+# helm upgrade --install loop charts/loop -n loop -f environments/staging.yaml --set images.tag=<sha>
+# (Argo CD does this: argocd/loop-staging.yaml.)
+hosts:
+  app: staging.loop.et
+  api: api.staging.loop.et
+  admin: admin.staging.loop.et
+  finance: finance.staging.loop.et
+  helpdesk: support.staging.loop.et
+  business: ads.staging.loop.et
+  uploads: media.staging.loop.et
+
+ingress:
+  className: nginx # RKE2's bundled ingress-nginx
+  tlsSecretName: loop-staging-tls
+
+platform:
+  # Rook Ceph object store (platform/rook-ceph): RGW service in rook-ceph.
+  s3Endpoint: rook-ceph-rgw-loop.rook-ceph.svc:443
+  s3Secure: true
+  liveIngestURL: rtmps://live.staging.loop.et:443/app
+  livePlaybackURL: https://live.staging.loop.et
+  smtpAddr: smtp.staging.loop.et:587
+  sms: { enabled: false, fake: true, identifierID: "", sender: "Loop" }
+  chapa:
+    enabled: true
+    baseURL: ""          # Chapa test keys (CHASECK_TEST-...) use the same API host
+    callbackURL: https://api.staging.loop.et/webhooks/payments/chapa
+    returnURL: https://staging.loop.et/coins
+  playPackage: ""        # set once the internal test track exists
+
+coreApi:
+  replicas: 2
+  pdbMinAvailable: 1
+mediaWorker:
+  replicas: 1
+  hashList: true         # test list in Vault; production gets the hotline lists
+portals:
+  replicas: 1
+webClient:
+  replicas: 1

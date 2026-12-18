@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -53,6 +54,8 @@ type RouterDeps struct {
 	// and identity.PhoneVerifyPath, outside /v1: the caller has no account
 	// yet (ADR 0052).
 	PhoneSignup http.Handler
+	// VideoStart receives app-reported video start times (ADR 0055).
+	VideoStart func(time.Duration)
 }
 
 // NewRouter builds core-api's HTTP handler.
@@ -97,7 +100,7 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 		r.Handle(identity.PhoneVerifyPath, d.PhoneSignup)
 	}
 
-	strict := NewStrictHandlerWithOptions(&Handlers{S: d.Services, MediaBaseURL: strings.TrimRight(d.MediaBaseURL, "/")}, nil, StrictHTTPServerOptions{
+	strict := NewStrictHandlerWithOptions(&Handlers{S: d.Services, MediaBaseURL: strings.TrimRight(d.MediaBaseURL, "/"), VideoStart: d.VideoStart}, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			httpx.WriteProblem(w, r, httpx.Validation(err.Error()))
 		},

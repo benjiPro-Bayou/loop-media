@@ -369,8 +369,13 @@ func (w *Worker) block(ctx context.Context, e uploaded, m safety.Match) error {
 			Match: &events.SafetyMatch{Source: m.Source, Kind: m.Kind, Distance: m.Distance, FrameMS: m.FrameMS}}); err != nil {
 		return err
 	}
-	return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
+	// Under evidence/, which the 30-day expiry rule (prefix videos/) skips:
+	// the original is kept for the authorities (ADR 0054).
+	return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, EvidencePrefix+e.ObjectKey)
 }
+
+// EvidencePrefix is where blocked originals are kept in restricted storage.
+const EvidencePrefix = "evidence/"
 
 func transcoded(id uuid.UUID, prefix string, p Probe, o Output) events.MediaTranscoded {
 	r := events.MediaTranscoded{VideoID: id, Prefix: prefix, DurationMS: p.DurationMS, Width: o.Width, Height: o.Height}

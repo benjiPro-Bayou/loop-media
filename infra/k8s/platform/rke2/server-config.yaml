@@ -1,0 +1,22 @@
+# /etc/rancher/rke2/config.yaml on each of the three server nodes
+# (ADR 0055). The first server omits `server:`; the others join it.
+# server: https://k8s.staging.loop.et:9345
+token-file: /etc/rancher/rke2/join-token   # from Vault, never in Git
+tls-san:
+  - k8s.staging.loop.et                     # production: k8s.loop.et
+profile: cis                                # CIS hardening (needs the etcd user and sysctls from the RKE2 docs)
+secrets-encryption: true
+write-kubeconfig-mode: "0600"
+cni: canal
+node-taint:
+  - CriticalAddonsOnly=true:NoExecute       # servers run the control plane only
+etcd-snapshot-schedule-cron: "0 */6 * * *"
+etcd-snapshot-retention: 28
+etcd-s3: true
+etcd-s3-endpoint: backup.loop.internal      # off-cluster S3 (not the Ceph it protects)
+etcd-s3-bucket: rke2-etcd-staging
+etcd-s3-secret-file: /etc/rancher/rke2/etcd-s3.env
+kube-apiserver-arg:
+  - audit-log-path=/var/lib/rancher/rke2/server/logs/audit.log
+  - audit-log-maxage=30
+  - audit-policy-file=/etc/rancher/rke2/audit-policy.yaml

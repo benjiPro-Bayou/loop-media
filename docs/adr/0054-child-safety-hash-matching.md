@@ -30,7 +30,8 @@ it can run inside Loop with no outside service.
    the uploaded file right after the malware scan, then PDQ of one frame a
    second (up to 120, long side 512 px) before edits change the picture.
    A match is rejected as `blocked`, the original moves to restricted
-   storage as evidence, and the creator is told only "can't be published
+   storage under `evidence/` (the 30-day expiry rule now covers only
+   `videos/`, so evidence is kept until deleted on legal advice), and the creator is told only "can't be published
    because it breaks Loop's rules".
 4. **Moderation opens a case and suspends the creator.** content writes
    `safety.matched`; the moderation consumer stores a
@@ -50,7 +51,7 @@ it can run inside Loop with no outside service.
   Production must set `mediaWorker.hashList: true`.
 - The list is scanned linearly: fine for hundreds of thousands of hashes;
   a multi-index hash table is needed beyond a few million (OQ-CS3).
-- Restricted storage needs a legal-hold retention policy (OQ-CS2).
+- Evidence is kept indefinitely until OQ-CS2 sets a period.
 
 ## Open questions
 
