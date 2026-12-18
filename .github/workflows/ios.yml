@@ -42,5 +42,9 @@ jobs:
           ws=$(ls -d *.xcworkspace | head -1)
           scheme=$(basename "$ws" .xcworkspace)
           xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -50
-          test "${PIPESTATUS[0]}" -eq 0
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 && ok=1 || ok=0
+          # Logs can't be downloaded from where the PRs are built: print the
+          # compiler errors themselves, not only the failed commands.
+          grep -E "(error|fatal error):" "$RUNNER_TEMP/xcodebuild.log" | sort -u | head -60 || true
+          tail -15 "$RUNNER_TEMP/xcodebuild.log"
+          test "$ok" -eq 1
