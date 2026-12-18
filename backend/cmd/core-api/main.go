@@ -314,7 +314,14 @@ func run() error {
 		return err
 	}
 	market := shop.New(pool, stepUp, storage.Bucket{Store: objects, Name: cfg.MediaBucket}, append(paymentsFor(payProvider), shop.WithPinTargets(pinTargets(videos, streams)))...)
-	coinSales := coinsService(pool, cfg, stepUp, streams, payProvider, market)
+	play, err := playBilling(cfg)
+	if err != nil {
+		return err
+	}
+	coinSales := coinsService(pool, cfg, stepUp, streams, payProvider, market, play)
+	if play != nil {
+		go syncPlayVoided(ctx, coinSales)
+	}
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
@@ -517,10 +524,25 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 }
 
 // paymentProvider is the provider for coin packs and Shop orders
-// (ADR 0034, 0038). The fake provider runs when its webhook secret is
-// configured; with no provider, nothing is on sale. Real providers are
-// added here.
+// (ADR 0034, 0038, 0051). Chapa takes ETB cards and mobile money when its
+// key is configured; otherwise the fake provider runs when its webhook
+// secret is configured; with no provider, nothing is on sale.
 func paymentProvider(cfg config.CoreAPI) (coins.Provider, error) {
+	if cfg.ChapaSecretKeyFile != "" {
+		key, err := secrets.ReadFile(cfg.ChapaSecretKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("chapa secret key: %w", err)
+		}
+		hook, err := secrets.ReadFile(cfg.ChapaWebhookSecretFile)
+		if err != nil {
+			return nil, fmt.Errorf("chapa webhook secret: %w", err)
+		}
+		if cfg.ChapaCallbackURL == "" || cfg.ChapaReturnURL == "" {
+			return nil, errors.New("chapa: LOOP_CHAPA_CALLBACK_URL and LOOP_CHAPA_RETURN_URL are required")
+		}
+		return &coins.ChapaProvider{SecretKey: key, WebhookSecret: []byte(hook), BaseURL: cfg.ChapaBaseURL,
+			CallbackURL: cfg.ChapaCallbackURL, ReturnURL: cfg.ChapaReturnURL}, nil
+	}
 	if cfg.PaymentsFakeSecretFile == "" {
 		return nil, nil
 	}
@@ -530,6 +552,37 @@ func paymentProvider(cfg config.CoreAPI) (coins.Provider, error) {
 	}
 	slog.Warn("payments: the FAKE payment provider is on; no real money is taken")
 	return coins.FakeProvider{Secret: []byte(s), CheckoutURL: cfg.PaymentsFakeCheckoutURL}, nil
+}
+
+// syncPlayVoided reverses refunded and charged back Play purchases hourly.
+func syncPlayVoided(ctx context.Context, svc coins.Service) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := svc.SyncPlayVoided(ctx); err != nil {
+			slog.Error("play voided purchases sync failed", "err", err)
+		} else if n > 0 {
+			slog.Info("play purchases reversed", "purchases", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// playBilling is Google Play Billing for Android coin packs (ADR 0051),
+// on when the app's package and a service account key are configured.
+func playBilling(cfg config.CoreAPI) (coins.PlayAPI, error) {
+	if cfg.PlayPackage == "" {
+		return nil, nil
+	}
+	key, err := secrets.ReadFile(cfg.PlayServiceAccountFile)
+	if err != nil {
+		return nil, fmt.Errorf("play service account: %w", err)
+	}
+	return &coins.PlayClient{Package: cfg.PlayPackage, ServiceAccountJSON: []byte(key)}, nil
 }
 
 // paymentsFor gives the Shop the payment provider, if there is one.
@@ -542,8 +595,8 @@ func paymentsFor(p coins.Provider) []shop.Option {
 
 // coinsService wires the coins module (ADR 0034). Webhooks that are not
 // about coin packs go to the Shop.
-func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy, streams live.Service, provider coins.Provider, market shop.Service) coins.Service {
-	return coins.New(pool, stepUp, provider, coins.WithStreams(streams), coins.WithEarningsHold(cfg.GiftEarningsHold),
+func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy, streams live.Service, provider coins.Provider, market shop.Service, play coins.PlayAPI) coins.Service {
+	return coins.New(pool, stepUp, provider, coins.WithStreams(streams), coins.WithEarningsHold(cfg.GiftEarningsHold), coins.WithPlay(play),
 		coins.WithOtherCheckouts(shop.CoinsWebhooks(market)),
 		coins.WithNewAccountLimit(cfg.CoinsNewAccountAge, cfg.CoinsNewAccountDailyCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
 			return users.CreatedAt(ctx, pool, id)

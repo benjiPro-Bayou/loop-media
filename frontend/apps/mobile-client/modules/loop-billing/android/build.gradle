@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'example.loop'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.loopbilling"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Google Play Billing Library (maven.google.com). The manifest it merges
+  // adds com.android.vending.BILLING.
+  implementation "com.android.billingclient:billing:8.0.0"
+}
