@@ -76,7 +76,8 @@ test("creator edits their bio and link, and finds Discover, sound and LIVE searc
   await page.getByLabel("Bio").fill(bio);
   await page.getByLabel("Link", { exact: true }).fill("loop.example/book");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText(bio)).toBeVisible();
+  // The edit screen keeps its field: look for the profile text, not the textarea.
+  await expect(page.getByText(bio).and(page.locator("div"))).toBeVisible();
   await expect(page.getByRole("link", { name: /loop\.example\/book/ })).toBeVisible();
 
   // A playlist from the profile.
