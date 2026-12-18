@@ -183,8 +183,9 @@ installed from their own charts or operators:
 
 ### Replacing the test credentials
 
-The development stack ships test stand-ins for three outside services, so
-every path is exercised before the real accounts exist (2026-12-11). For a
+The development stack ships test stand-ins for every outside service, so
+every path is exercised before the real accounts exist (2026-12-11, more
+added 2026-12-18). For a
 deployment, swap each one; no code changes:
 
 | Service | Development stand-in | Production |
@@ -192,6 +193,11 @@ deployment, swap each one; no code changes:
 | Email (ADR 0030) | Mailpit with STARTTLS and a random login in `secret/loop/smtp` | Put the company relay's password in `vault.smtpPath` (key `password`); set `platform.smtpAddr`, `smtpUser`, `smtpFrom`, `smtpCIDR`; point `secret/loop/alerting` at the same relay |
 | Push (ADR 0031) | `dev-fcm` with a test service account from the dev PKI | Create the Firebase project, download a service-account key, store the JSON in `vault.fcmPath` (key `service_account`); set `platform.push: true`. Optional: without it, open apps still get activity and messages over the event stream (ADR 0032). The mobile build also needs the project's `google-services.json` |
 | LIVE ingest (ADR 0020) | `live-tls` on 127.0.0.1:1936 with a dev PKI certificate | TLS ends at the TCP load balancer on `live.<domain>:443` with the real certificate; set `platform.liveIngestURL` to `rtmps://live.<domain>:443/app` |
+| SMS sign-up codes (ADR 0052) | Fake sender: codes are logged, and `LOOP_SMS_FAKE_CODE=123456` makes every code `123456` | AfroMessage token in `vault.smsPath`; set `platform.sms.enabled: true` and the sender ID. The fixed code is compose-only and never in the chart |
+| Card and mobile-money payments (ADR 0051) | Fake provider with the `dev-pay` checkout page (**Pay (test)** / **Decline**) | Chapa keys in `vault.chapaPath`; set `platform.chapa` |
+| Google Play coin packs (ADR 0051) | None: without `LOOP_PLAY_PACKAGE` the server offers no Play products and the Android app buys through the checkout page instead | Service account in `vault.playPath`; set `platform.playPackage` |
+| Visual classifier (ADR 0057) | `dev-classifier`: no model, scores marker colours (magenta holds, orange reviews) | Set `mediaWorker.classifierURL` to the on-prem model service |
+| Child-safety hash list (ADR 0054) | One test entry, the MD5 of `infra/compose/testdata/hash-match-test.mp4` | Hotline list in `vault.mediaWorkerHashListPath`; set `mediaWorker.hashList: true` |
 
 Roll core-api after changing Vault values (it reads them at start).
 

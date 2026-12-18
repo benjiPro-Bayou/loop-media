@@ -62,6 +62,17 @@ USER 65532:65532
 EXPOSE 4005
 ENTRYPOINT ["/dev-pay"]
 
+# Development-only stand-in for the visual classifier (ADR 0057).
+FROM build AS build-dev-classifier
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go build -ldflags="-s -w" -o /out/dev-classifier ./cmd/dev-classifier
+
+FROM ${RUNTIME_IMAGE} AS dev-classifier
+COPY --from=build-dev-classifier /out/dev-classifier /dev-classifier
+USER 65532:65532
+EXPOSE 4006
+ENTRYPOINT ["/dev-classifier"]
+
 FROM ${RUNTIME_IMAGE} AS migrate
 COPY --from=build /out/migrate /migrate
 USER 65532:65532

@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -582,6 +583,7 @@ func phoneSignupHandler(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.P
 		return nil, nil
 	}
 	var sms identity.SMSSender
+	fixed := ""
 	switch {
 	case cfg.AfroMessageTokenFile != "":
 		tok, err := secrets.ReadFile(cfg.AfroMessageTokenFile)
@@ -592,10 +594,14 @@ func phoneSignupHandler(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.P
 	case cfg.SMSFake:
 		slog.Warn("sms: the FAKE sender is on; sign-up codes are only logged")
 		sms = &identity.FakeSMS{}
+		if c := cfg.SMSFakeCode; len(c) == 6 && strings.Trim(c, "0123456789") == "" {
+			slog.Warn("sms: every sign-up code is the fixed fake code")
+			fixed = c
+		}
 	default:
 		return nil, nil
 	}
-	svc := identity.NewPhoneSignup(pool, identity.PhoneSignupConfig{SMS: sms, Accounts: accounts, Prefixes: cfg.PhoneSignupPrefixes,
+	svc := identity.NewPhoneSignup(pool, identity.PhoneSignupConfig{SMS: sms, Accounts: accounts, Prefixes: cfg.PhoneSignupPrefixes, FixedCode: fixed,
 		IPLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: 20, Window: time.Hour, Prefix: "rl:signup:"}})
 	go func() {
 		t := time.NewTicker(time.Hour)
