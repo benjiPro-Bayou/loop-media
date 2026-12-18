@@ -55,6 +55,7 @@ lists the same decisions by D-number; this table links the two.
 | [0048](0048-live-reconnect-abr.md) | LIVE reconnect grace and adaptive bitrate | Accepted | |
 | [0049](0049-iphone-live.md) | Go LIVE from the iPhone camera | Accepted | OQ-IL1, OQ-IL2 |
 | [0050](0050-animated-ar-effects.md) | Animated effects and AR masks | Accepted | OQ-AR1, OQ-AR2 |
+| [0051](0051-real-payments.md) | Real payments: Chapa and Google Play | Accepted | OQ-PAY1, OQ-PAY2, OQ-PAY3 |
 
 ## How to add one
 

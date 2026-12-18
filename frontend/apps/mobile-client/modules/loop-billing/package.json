@@ -1,0 +1,6 @@
+{
+  "name": "loop-billing",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Google Play Billing for coin packs (ADR 0051). Android only; Loop's server checks and consumes each purchase."
+}

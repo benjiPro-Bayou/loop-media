@@ -2750,6 +2750,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/coins/play-purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeem a Google Play coin purchase
+         * @description The Android app buys coin packs with Google Play Billing (product id `coins_<coins>`, obfuscated account id from the wallet) and sends the purchase token here. Loop checks the purchase with Google, credits the coins once at the USD price list and consumes the purchase. Retrying with the same token is safe and returns the same purchase. 409 while Google still waits for the payment; 503 when Google does not answer (retry later). 18 or older only (422 `coins-age`).
+         */
+        post: operations["redeemPlayPurchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/coins/purchases/{purchase_id}": {
         parameters: {
             query?: never;
@@ -4454,6 +4474,8 @@ export interface components {
             active: boolean;
             /** Format: date-time */
             created_at: string;
+            /** @description The Google Play product the Android app buys this pack as (ADR 0051). Present only when the server takes Play purchases; redeem them with POST /coins/play-purchases. */
+            play_product_id?: string;
         };
         CoinPackList: {
             items: components["schemas"]["CoinPack"][];
@@ -4495,6 +4517,10 @@ export interface components {
         CoinPurchaseRequest: {
             /** Format: uuid */
             pack_id: string;
+        };
+        PlayPurchaseRequest: {
+            product_id: string;
+            purchase_token: string;
         };
         CoinPurchase: {
             /** Format: uuid */
@@ -11000,6 +11026,38 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    redeemPlayPurchase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayPurchaseRequest"];
+            };
+        };
+        responses: {
+            /** @description The purchase, credited. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoinPurchase"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];

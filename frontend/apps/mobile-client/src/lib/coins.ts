@@ -3,6 +3,7 @@ import * as Crypto from "expo-crypto";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useState } from "react";
 import type { IconName } from "../components/ui";
+import { billing, type PlayPurchase } from "../../modules/loop-billing/src";
 import { useApi } from "./api";
 import { usePoll } from "./inbox";
 
@@ -129,6 +130,94 @@ export function useBuyCoins(): (pack: CoinPack) => Promise<string | null> {
       return "Still waiting for the payment. Your coins will appear once it is confirmed.";
     },
     [api],
+  );
+}
+
+/** Google Play's local price for a pack, when the app sells through Play. */
+export type PlayPack = CoinPack & { playPrice: string };
+
+/** Same as PlayAccountID on the server: sha256("loop-play:" + user id), hex. */
+export function playAccountId(userId: string): Promise<string> {
+  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `loop-play:${userId}`);
+}
+
+/**
+ * Packs sold through Google Play (ADR 0051): on Android, when the server
+ * takes Play purchases and Play knows the products. null means use the
+ * hosted checkout instead.
+ */
+export function usePlayPacks(): PlayPack[] | null {
+  const { api, me } = useApi();
+  const [packs, setPacks] = useState<PlayPack[] | null>(null);
+  useEffect(() => {
+    if (!billing || !me) return;
+    let live = true;
+    (async () => {
+      const list = unwrap(await api.GET("/coins/packs", { params: { query: { currency: "USD" } } })).items.filter((p) => p.play_product_id);
+      if (!list.length) return;
+      const prices = await billing.prices(list.map((p) => p.play_product_id as string));
+      const sold = list.flatMap((p): PlayPack[] => {
+        const local = prices[p.play_product_id as string];
+        return local ? [{ ...p, playPrice: local }] : [];
+      });
+      if (live && sold.length) setPacks(sold);
+    })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api, me]);
+  return packs;
+}
+
+/** Hands a Play purchase to Loop, retrying while Google or Loop is unreachable. */
+function useRedeem(): (p: PlayPurchase) => Promise<string | null> {
+  const { api } = useApi();
+  return useCallback(
+    async (p: PlayPurchase) => {
+      if (p.pending) return "Google Play is waiting for your payment. Your coins arrive when it clears.";
+      if (!p.productId) return "This purchase is not a coin pack.";
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const r = await api.POST("/coins/play-purchases", { body: { product_id: p.productId, purchase_token: p.token } });
+        if (!r.error) return null;
+        if (r.response.status !== 503) return r.error.detail ?? r.error.title;
+        await new Promise((res) => setTimeout(res, 2_000 * (attempt + 1)));
+      }
+      return "Your payment went through but Loop could not add the coins yet. They will be added the next time you open Coins.";
+    },
+    [api],
+  );
+}
+
+/** Redeems Play purchases a crash or a pending payment left behind; resolves to how many were added. */
+export function useRedeemOwned(): () => Promise<number> {
+  const redeem = useRedeem();
+  return useCallback(async () => {
+    if (!billing) return 0;
+    let added = 0;
+    for (const p of await billing.owned().catch(() => [])) {
+      if (!p.pending && (await redeem(p)) === null) added++;
+    }
+    return added;
+  }, [redeem]);
+}
+
+/** Buys a pack through Google Play and redeems it. Resolves to null when the coins arrived, else a message. */
+export function useBuyPlay(): (pack: PlayPack) => Promise<string | null> {
+  const { me } = useApi();
+  const redeem = useRedeem();
+  return useCallback(
+    async (pack: PlayPack) => {
+      if (!billing || !me) return "Google Play is not available.";
+      let p: PlayPurchase | null;
+      try {
+        p = await billing.buy(pack.play_product_id as string, await playAccountId(me.id));
+      } catch (e) {
+        return e instanceof Error && e.message ? e.message : "Google Play could not start the purchase.";
+      }
+      if (!p) return "Purchase cancelled.";
+      return redeem(p);
+    },
+    [me, redeem],
   );
 }
 

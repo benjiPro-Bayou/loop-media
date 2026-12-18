@@ -11,7 +11,11 @@ import (
 // provider's hosted checkout, and the finance view.
 
 func coinPackOut(p coins.Pack) CoinPack {
-	return CoinPack{Id: p.ID, Coins: p.Coins, Price: Money{Currency: p.Currency, MinorUnits: p.PriceMinor}, Active: p.Active, CreatedAt: p.CreatedAt}
+	out := CoinPack{Id: p.ID, Coins: p.Coins, Price: Money{Currency: p.Currency, MinorUnits: p.PriceMinor}, Active: p.Active, CreatedAt: p.CreatedAt}
+	if p.PlayProductID != "" {
+		out.PlayProductId = &p.PlayProductID
+	}
+	return out
 }
 
 func coinPurchaseOut(p coins.Purchase) CoinPurchase {
@@ -174,4 +178,12 @@ func (h *Handlers) GetRequesterCoins(ctx context.Context, req GetRequesterCoinsR
 		out.Purchases[i] = coinPurchaseOut(p)
 	}
 	return out, nil
+}
+
+func (h *Handlers) RedeemPlayPurchase(ctx context.Context, req RedeemPlayPurchaseRequestObject) (RedeemPlayPurchaseResponseObject, error) {
+	p, err := h.S.Coins.RedeemPlayPurchase(ctx, req.Body.ProductId, req.Body.PurchaseToken)
+	if err != nil {
+		return nil, err
+	}
+	return RedeemPlayPurchase200JSONResponse(coinPurchaseOut(p)), nil
 }

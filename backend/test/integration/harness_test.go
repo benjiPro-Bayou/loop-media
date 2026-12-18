@@ -260,7 +260,7 @@ func run(m *testing.M) int {
 			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),
 			Health:        mustHealth(admin.NewHealth(admin.PrometheusConfig{URL: httptest.NewServer(fakeProm()).URL}, healthProbes(searchClient))),
 			Payments:      payments.New(pool, stepUp),
-			Coins: coins.New(pool, stepUp, fakePay, coins.WithStreams(streams), coins.WithEarningsHold(giftHold), coins.WithOtherCheckouts(shop.CoinsWebhooks(market)),
+			Coins: coins.New(pool, stepUp, fakePay, coins.WithPlay(fakePlay), coins.WithStreams(streams), coins.WithEarningsHold(giftHold), coins.WithOtherCheckouts(shop.CoinsWebhooks(market)),
 				coins.WithNewAccountLimit(coins.DefaultNewAccountAge, coins.DefaultNewAccountCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
 					return users.CreatedAt(ctx, pool, id)
 				})),

@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { Empty, Header, Page, SectionLabel, Tabs } from "../../components/kit";
 import { Icon, Screen } from "../../components/ui";
-import { price, useBuyCoins, useCoinHistory, usePacks, useWallet, type CoinPack } from "../../lib/coins";
+import { price, useBuyCoins, useBuyPlay, useCoinHistory, usePacks, usePlayPacks, useRedeemOwned, useWallet, type CoinPack, type PlayPack } from "../../lib/coins";
 import { color, font, radius } from "../../lib/theme";
 
 // Coins (ADR 0034): balance, buying a pack on the payment provider's own
 // checkout page, and the wallet history. Prices in birr first (Sol, 12 Dec
-// 2026), with USD for buyers abroad.
+// 2026), with USD for buyers abroad. On Android builds sold on Google Play,
+// packs are bought through Play at Play's local prices (ADR 0051).
 const CURRENCIES = ["ETB", "USD"] as const;
 const KIND: Record<string, string> = {
   purchase: "Bought",
@@ -27,11 +28,23 @@ export default function Coins() {
   const [message, setMessage] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const history = useCoinHistory(tick);
+  const playPacks = usePlayPacks();
+  const buyPlay = useBuyPlay();
+  const redeemOwned = useRedeemOwned();
 
-  const purchase = async (p: CoinPack) => {
+  useEffect(() => {
+    void redeemOwned().then(async (n) => {
+      if (!n) return;
+      setMessage("Coins from an earlier Google Play purchase were added.");
+      await refresh();
+      setTick((t) => t + 1);
+    });
+  }, [redeemOwned, refresh]);
+
+  const purchase = async (p: CoinPack | PlayPack) => {
     setBusy(p.id);
     setMessage(null);
-    const err = await buy(p);
+    const err = "playPrice" in p ? await buyPlay(p) : await buy(p);
     setBusy(null);
     setMessage(err ?? `${p.coins.toLocaleString("en")} coins added.`);
     await refresh();
@@ -58,26 +71,32 @@ export default function Coins() {
           </Text>
         ) : null}
         <SectionLabel>Get coins</SectionLabel>
-        <Tabs tabs={CURRENCIES} value={currency} onChange={setCurrency} stretch />
-        {loading ? <ActivityIndicator color={color.text} /> : null}
-        {!loading && packs.length === 0 ? <Empty icon="monetization-on" title="Coins aren’t on sale" detail={`No coin packs are priced in ${currency} right now.`} /> : null}
+        {playPacks ? null : <Tabs tabs={CURRENCIES} value={currency} onChange={setCurrency} stretch />}
+        {!playPacks && loading ? <ActivityIndicator color={color.text} /> : null}
+        {!playPacks && !loading && packs.length === 0 ? <Empty icon="monetization-on" title="Coins aren’t on sale" detail={`No coin packs are priced in ${currency} right now.`} /> : null}
         <View style={styles.grid}>
-          {packs.map((p) => (
-            <Pressable
-              key={p.id}
-              style={[styles.pack, busy === p.id && { opacity: 0.6 }]}
-              disabled={!!busy}
-              onPress={() => void purchase(p)}
-              accessibilityRole="button"
-              accessibilityLabel={`Buy ${p.coins} coins for ${price(p.price)}`}
-            >
-              <Icon name="monetization-on" size={22} tint={color.accent} />
-              <Text style={styles.packCoins}>{p.coins.toLocaleString("en")}</Text>
-              <Text style={styles.packPrice}>{busy === p.id ? "Waiting…" : price(p.price)}</Text>
-            </Pressable>
-          ))}
+          {(playPacks ?? packs).map((p: CoinPack | PlayPack) => {
+            const label = "playPrice" in p ? p.playPrice : price(p.price);
+            return (
+              <Pressable
+                key={p.id}
+                style={[styles.pack, busy === p.id && { opacity: 0.6 }]}
+                disabled={!!busy}
+                onPress={() => void purchase(p)}
+                accessibilityRole="button"
+                accessibilityLabel={`Buy ${p.coins} coins for ${label}`}
+              >
+                <Icon name="monetization-on" size={22} tint={color.accent} />
+                <Text style={styles.packCoins}>{p.coins.toLocaleString("en")}</Text>
+                <Text style={styles.packPrice}>{busy === p.id ? "Waiting…" : label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
-        <Text style={styles.muted}>You pay on the payment provider’s page; Loop never sees your card or mobile money details. Coins don’t expire and can’t be cashed out. You must be 18 or older to buy coins.</Text>
+        <Text style={styles.muted}>
+          {playPacks ? "You pay with Google Play." : "You pay on the payment provider’s page; Loop never sees your card or mobile money details."} Coins don’t expire and can’t be cashed
+          out. You must be 18 or older to buy coins.
+        </Text>
         <SectionLabel>History</SectionLabel>
         {history.length === 0 ? <Text style={styles.muted}>No coins bought or spent yet.</Text> : null}
         {history.map((t) => (

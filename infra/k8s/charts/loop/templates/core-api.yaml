@@ -75,6 +75,19 @@ spec:
         vault.hashicorp.com/agent-inject-template-smtp-password: |
           {{`{{- with secret "`}}{{ .Values.vault.smtpPath }}{{`" }}{{ .Data.data.password }}{{ end }}`}}
         {{- end }}
+        {{- if .Values.platform.chapa.enabled }}
+        vault.hashicorp.com/agent-inject-secret-chapa-secret-key: {{ .Values.vault.chapaPath | quote }}
+        vault.hashicorp.com/agent-inject-template-chapa-secret-key: |
+          {{`{{- with secret "`}}{{ .Values.vault.chapaPath }}{{`" }}{{ .Data.data.secret_key }}{{ end }}`}}
+        vault.hashicorp.com/agent-inject-secret-chapa-webhook-secret: {{ .Values.vault.chapaPath | quote }}
+        vault.hashicorp.com/agent-inject-template-chapa-webhook-secret: |
+          {{`{{- with secret "`}}{{ .Values.vault.chapaPath }}{{`" }}{{ .Data.data.webhook_secret }}{{ end }}`}}
+        {{- end }}
+        {{- if .Values.platform.playPackage }}
+        vault.hashicorp.com/agent-inject-secret-google-play.json: {{ .Values.vault.playPath | quote }}
+        vault.hashicorp.com/agent-inject-template-google-play.json: |
+          {{`{{- with secret "`}}{{ .Values.vault.playPath }}{{`" }}{{ .Data.data.service_account }}{{ end }}`}}
+        {{- end }}
         {{- if .Values.platform.push }}
         vault.hashicorp.com/agent-inject-secret-fcm-credentials.json: {{ .Values.vault.fcmPath | quote }}
         vault.hashicorp.com/agent-inject-template-fcm-credentials.json: |
@@ -153,6 +166,17 @@ spec:
             - { name: LOOP_STEPUP_MAX_AGE, value: {{ .Values.coreApi.stepUpMaxAge | quote }} }
             - { name: LOOP_CORS_ORIGINS, value: "https://{{ .Values.hosts.app }},https://{{ .Values.hosts.admin }},https://{{ .Values.hosts.finance }},https://{{ .Values.hosts.helpdesk }},https://{{ .Values.hosts.business }}" }
             - { name: LOOP_METRICS_ADDR, value: ":9090" }
+            {{- if .Values.platform.chapa.enabled }}
+            - { name: LOOP_CHAPA_SECRET_KEY_FILE, value: /vault/secrets/chapa-secret-key }
+            - { name: LOOP_CHAPA_WEBHOOK_SECRET_FILE, value: /vault/secrets/chapa-webhook-secret }
+            - { name: LOOP_CHAPA_BASE_URL, value: {{ .Values.platform.chapa.baseURL | quote }} }
+            - { name: LOOP_CHAPA_CALLBACK_URL, value: {{ required "platform.chapa.callbackURL is required" .Values.platform.chapa.callbackURL | quote }} }
+            - { name: LOOP_CHAPA_RETURN_URL, value: {{ required "platform.chapa.returnURL is required" .Values.platform.chapa.returnURL | quote }} }
+            {{- end }}
+            {{- if .Values.platform.playPackage }}
+            - { name: LOOP_PLAY_PACKAGE, value: {{ .Values.platform.playPackage | quote }} }
+            - { name: LOOP_PLAY_SERVICE_ACCOUNT_FILE, value: /vault/secrets/google-play.json }
+            {{- end }}
             {{- if .Values.platform.liveIngestURL }}
             - { name: LOOP_LIVE_INGEST_URL, value: {{ .Values.platform.liveIngestURL | quote }} }
             - { name: LOOP_LIVE_PLAYBACK_URL, value: {{ .Values.platform.livePlaybackURL | quote }} }
