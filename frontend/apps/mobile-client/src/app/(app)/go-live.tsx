@@ -18,10 +18,12 @@ import { color, font, radius } from "../../lib/theme";
 import { compact } from "../../lib/videos";
 
 // Screen G1 Go LIVE. The phone sets the stream up (ADR 0020). On Android
-// the phone streams itself (phase 2): the LIVE camera runs the look on the
-// GPU and sends that picture over RTMPS, so viewers see what the creator
-// sees. iOS and the web build, and anyone who prefers it, get the RTMPS
-// server and one-time stream key for an encoder such as OBS (phase 1).
+// and iPhone (ADR 0049) the phone streams itself (phase 2): the LIVE camera
+// runs the look on the GPU and sends that picture over RTMPS, so viewers
+// see what the creator sees; a dropped connection reconnects and the
+// bitrate follows the network (ADR 0048). The web build, and anyone who
+// prefers it, get the RTMPS server and one-time stream key for an encoder
+// such as OBS (phase 1).
 // The stream goes LIVE when the encoder connects, and the screen then
 // shows viewers and End LIVE. Going LIVE needs a date of birth showing 18
 // or older, a 30-day-old account and no active strike (OQ-L4 default);

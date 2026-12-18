@@ -83,7 +83,7 @@ processor, so the creator would not see what viewers get.
 
 ## Open questions
 
-- OQ-P1: iOS phone publishing (AVFoundation + Metal or the same GLSL via
+- OQ-P1 (answered by ADR 0049): iOS phone publishing (AVFoundation + Metal or the same GLSL via
   ANGLE, VideoToolbox, the same RTMP publisher ported to Swift).
 - OQ-P2 (answered by ADR 0048): Reconnect grace: let a stream survive a short network drop (keep
   the key valid for, say, 30 seconds after a disconnect) instead of

@@ -1,0 +1,45 @@
+name: ios
+
+# Compiles the iPhone app for the simulator, so the native Go LIVE module
+# (frontend/apps/mobile-client/modules/loop-live/ios, ADR 0049) is checked
+# by Xcode. macOS minutes cost more, so it runs only when the iPhone code
+# or this file changes, and on demand. The Swift RTMP publisher is also
+# streamed against FFmpeg on Linux in the android workflow.
+on:
+  pull_request:
+    paths: ["frontend/apps/mobile-client/modules/loop-live/ios/**", "frontend/apps/mobile-client/app.json", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator-build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      EXPO_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generate the iOS project
+        working-directory: frontend/apps/mobile-client
+        run: npx expo prebuild --platform ios --no-install
+      - name: Install pods
+        working-directory: frontend/apps/mobile-client/ios
+        run: pod install
+      - name: Build for the simulator
+        working-directory: frontend/apps/mobile-client/ios
+        run: |
+          ws=$(ls -d *.xcworkspace | head -1)
+          scheme=$(basename "$ws" .xcworkspace)
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build | tail -50
+          test "${PIPESTATUS[0]}" -eq 0
