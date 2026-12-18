@@ -65,7 +65,13 @@ type ContentPrefs struct {
 	RestrictedMode bool           `json:"restricted_mode"`
 	Keywords       []string       `json:"keywords"`
 	Topics         map[string]int `json:"topics"` // 1 less, 2 default, 3 more
+	// Languages the viewer wants in For You (ADR 0056); empty = defaults
+	// for their country.
+	Languages []string `json:"languages"`
 }
+
+// Languages a viewer can pick for the For You feed.
+var Languages = []string{"am", "en", "om", "ti", "so"}
 
 // Wellbeing holds screen-time limits and reminders.
 type Wellbeing struct {
@@ -114,7 +120,7 @@ func DefaultSettings() Settings {
 			Downloads: true, DirectMessages: Everyone},
 		Notifications: NotificationPrefs{Likes: true, Comments: true, NewFollowers: true, Mentions: true, DirectMessages: true,
 			Live: true, QuietHours: "off", WeeklySummary: true},
-		Content:   ContentPrefs{Keywords: []string{}, Topics: map[string]int{}},
+		Content:   ContentPrefs{Keywords: []string{}, Topics: map[string]int{}, Languages: []string{}},
 		Interests: []string{},
 	}
 }
@@ -170,6 +176,16 @@ func (s Settings) Clean() (Settings, error) {
 	if s.Interests, err = clean("interests", s.Interests, MaxInterests); err != nil {
 		return s, err
 	}
+	langs := []string{}
+	for _, l := range s.Content.Languages {
+		if !slices.Contains(Languages, l) {
+			return s, httpx.Validation("", httpx.FieldError{Field: "content.languages", Message: "must be am, en, om, ti or so"})
+		}
+		if !slices.Contains(langs, l) {
+			langs = append(langs, l)
+		}
+	}
+	s.Content.Languages = langs
 	if s.Content.Topics == nil {
 		s.Content.Topics = map[string]int{}
 	}

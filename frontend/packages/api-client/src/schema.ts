@@ -107,7 +107,7 @@ export interface paths {
         };
         /**
          * Feed of published videos
-         * @description Newest published videos first. Ranking is added by feed-service in a later sprint; the contract does not change. Viewers 18 or older with a known country also get sponsored videos (with `promotion`), at most one after every 8 videos and each campaign at most 3 times a day; never next to a video with open reports or a hashtag the campaign excludes. Sponsored videos do not count toward `limit` or the cursor.
+         * @description The caller's For You feed (ADR 0056): videos from the last 30 days ranked for the viewer (engagement, watch time, age, follows, interests and video languages), then older videos newest first. All pages of one scroll rank the same list; a video published meanwhile shows in the next scroll. Viewers 18 or older with a known country also get sponsored videos (with `promotion`), at most one after every 8 videos and each campaign at most 3 times a day; never next to a video with open reports or a hashtag the campaign excludes. Sponsored videos do not count toward `limit` or the cursor.
          */
         get: operations["getFeed"];
         put?: never;
@@ -1042,6 +1042,48 @@ export interface paths {
          * @description Asks for a second review of one of the caller's videos that a moderator removed (`target_type: video` with `video_id`) or of the restriction, suspension or ban on the caller's account. Appealing the same target again while an appeal is open returns the open one (200). Each removal or account action can be appealed once: 422 when there is nothing to appeal, `video_id` does not match `target_type`, or the decision was already reviewed on appeal. Works for suspended and banned accounts too.
          */
         post: operations["fileAppeal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/safety-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Child-safety cases
+         * @description Uploads that matched a known child-abuse hash list (ADR 0054), newest first. Each was blocked before publishing and its creator suspended. The media is never shown here. Moderator role and step-up MFA required.
+         */
+        get: operations["listSafetyCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/safety-cases/{case_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a hotline report or dismiss a false match
+         * @description `reported` records which hotline the case went to and its report number; `dismissed` closes a false match with a note (reinstating the account is a separate account action). A closed case is 409. Moderator role and step-up MFA required; audited.
+         */
+        post: operations["decideSafetyCase"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2916,6 +2958,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/live/streams/{stream_id}/battles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite another LIVE host to a battle
+         * @description LIVE battles (ADR 0058). The caller's stream (`stream_id`, which must be theirs and LIVE) invites another LIVE stream that everyone can watch. The other host has 30 seconds to accept. 409 when either stream already has a battle or an invite waiting.
+         */
+        post: operations["inviteLiveBattle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/streams/{stream_id}/battle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The battle on a LIVE
+         * @description For viewers and both hosts: a waiting invite, the running battle (with both playlists and live scores), or the result for a minute after it ends. 404 when there is none. Poll every few seconds while watching.
+         */
+        get: operations["getLiveBattle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/battles/{battle_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                battle_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept, decline or cancel a battle invite
+         * @description The invited host accepts or declines; the inviting host can cancel. Accepting starts the battle at once. Repeating the same answer returns the battle again; any other answer to a settled invite is 409.
+         */
+        post: operations["answerLiveBattle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/live/streams/{stream_id}/gifts": {
         parameters: {
             query?: never;
@@ -3779,6 +3889,12 @@ export interface components {
             restricted_mode: boolean;
             /** @description Videos whose caption contains one of these are left out of the feed. */
             keywords: string[];
+            /**
+             * @description Languages the viewer wants in the For You feed (ADR 0056): Amharic,
+             *     English, Afaan Oromo, Tigrinya, Somali. Videos in these languages
+             *     rank higher; empty means the defaults for the viewer's country.
+             */
+            languages?: ("am" | "en" | "om" | "ti" | "so")[];
             /** @description Topic to level, 1 (less), 2 (default) or 3 (more). */
             topics: {
                 [key: string]: number;
@@ -4181,10 +4297,10 @@ export interface components {
             published_at?: string;
             playback?: components["schemas"]["Playback"];
             /**
-             * @description Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes.
+             * @description Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes; blocked means it breaks the rules and cannot be published (ADR 0054, no more detail is given).
              * @enum {string}
              */
-            reject_reason?: "infected" | "unreadable" | "too_long";
+            reject_reason?: "infected" | "unreadable" | "too_long" | "blocked";
             /**
              * Format: uuid
              * @description The sound the video uses (its own original sound, or one picked in the camera).
@@ -4320,7 +4436,7 @@ export interface components {
              * @description The appeal, for appeal_decided.
              */
             appeal_id: string | null;
-            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable or too_long); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty. */
+            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty. */
             status: string;
             read: boolean;
             /** Format: date-time */
@@ -4464,6 +4580,44 @@ export interface components {
         CommentPage: {
             items: components["schemas"]["Comment"][];
             next_cursor: string | null;
+        };
+        SafetyCase: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            video_id: string;
+            /** Format: uuid */
+            creator_id: string;
+            /** @description The hash list that matched (for example ncmec). */
+            source: string;
+            /** @enum {string} */
+            kind: "pdq" | "md5";
+            /** @description PDQ Hamming distance (0 to 31 counts as a match); 0 for MD5. */
+            distance: number;
+            /** @description Where in the video the matching frame was. */
+            frame_ms: number;
+            /** @enum {string} */
+            status: "open" | "reported" | "dismissed";
+            hotline: string;
+            reference: string;
+            note: string;
+            /** Format: uuid */
+            decided_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        SafetyCasePage: {
+            items: components["schemas"]["SafetyCase"][];
+            next_cursor: string | null;
+        };
+        SafetyCaseDecision: {
+            /** @enum {string} */
+            status: "reported" | "dismissed";
+            hotline?: string;
+            reference?: string;
+            note?: string;
         };
         CoinPack: {
             /** Format: uuid */
@@ -5548,6 +5702,58 @@ export interface components {
          * @enum {string}
          */
         LiveStreamStatus: "created" | "live" | "ended" | "stopped";
+        LiveBattleInvite: {
+            /** Format: uuid */
+            opponent_stream_id: string;
+            /**
+             * @description Battle length in seconds.
+             * @default 300
+             * @enum {integer}
+             */
+            duration_s: 60 | 180 | 300;
+        };
+        LiveBattleAnswer: {
+            /** @enum {string} */
+            answer: "accept" | "decline" | "cancel";
+        };
+        LiveBattleSide: {
+            /** Format: uuid */
+            stream_id: string;
+            /** Format: uuid */
+            host_id: string;
+            /**
+             * Format: int64
+             * @description Coins of gifts sent to this side during the battle.
+             */
+            score: number;
+            /**
+             * Format: uri
+             * @description The side's LL-HLS playlist while the battle runs.
+             */
+            hls_url?: string;
+        };
+        LiveBattle: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "invited" | "active" | "ended" | "declined" | "cancelled" | "expired";
+            duration_s: number;
+            inviter: components["schemas"]["LiveBattleSide"];
+            invitee: components["schemas"]["LiveBattleSide"];
+            /**
+             * @description Set once the battle has ended.
+             * @enum {string}
+             */
+            winner?: "inviter" | "invitee" | "draw";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            ends_at?: string;
+            /** Format: date-time */
+            ended_at?: string;
+        };
         LiveStream: {
             /** Format: uuid */
             id: string;
@@ -5641,6 +5847,8 @@ export interface components {
             source: "feed" | "profile" | "search" | "link" | "other";
             /** @description How long the viewer watched, in milliseconds. */
             watched_ms: number;
+            /** @description Time from the video becoming the one on screen to its first frame playing, in milliseconds, when the app measured it. Feeds the video-start SLO (under 2 s, ADR 0055); not stored per viewer. */
+            start_ms?: number;
         };
         AnalyticsMetric: {
             /** Format: int64 */
@@ -8155,6 +8363,78 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSafetyCases: {
+        parameters: {
+            query?: {
+                /** @description Defaults to open. */
+                status?: "open" | "reported" | "dismissed";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of cases. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SafetyCasePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    decideSafetyCase: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SafetyCaseDecision"];
+            };
+        };
+        responses: {
+            /** @description The case after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SafetyCase"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
@@ -11259,6 +11539,110 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    inviteLiveBattle: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveBattleInvite"];
+            };
+        };
+        responses: {
+            /** @description The invite. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveBattle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getLiveBattle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The battle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveBattle"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    answerLiveBattle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                battle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveBattleAnswer"];
+            };
+        };
+        responses: {
+            /** @description The battle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveBattle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

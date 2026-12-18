@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/admin"
 	"github.com/benjipro-bayou/loop-media/backend/internal/ads"
@@ -69,6 +70,9 @@ type Handlers struct {
 	// MediaBaseURL is the public URL of the media bucket, without a
 	// trailing slash, e.g. https://loop.example/media.
 	MediaBaseURL string
+	// VideoStart, when set, receives video start times the apps report
+	// with views (the video-start SLO, ADR 0055).
+	VideoStart func(time.Duration)
 }
 
 var _ StrictServerInterface = (*Handlers)(nil)
@@ -212,11 +216,7 @@ func (h *Handlers) CompleteVideoUpload(ctx context.Context, req CompleteVideoUpl
 }
 
 func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFeedResponseObject, error) {
-	after, err := httpx.DecodeCursor(req.Params.Cursor)
-	if err != nil {
-		return nil, err
-	}
-	page, err := h.S.Feed.Feed(ctx, after, httpx.PageSize(req.Params.Limit))
+	page, err := h.S.Feed.Feed(ctx, req.Params.Cursor, httpx.PageSize(req.Params.Limit))
 	if err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
+	"github.com/benjipro-bayou/loop-media/backend/internal/safety"
 )
 
 // MediaSubjects are the media-worker results core-api consumes.
@@ -42,6 +44,10 @@ const (
 	DefaultHoldFirst = 3
 	// HoldReason is the report reason moderators see in the queue.
 	HoldReason = "New account review"
+	// AutoHoldReason and AutoReviewReason are the queue reasons of the
+	// visual classifier (ADR 0057).
+	AutoHoldReason   = "Automated hold: visual classifier"
+	AutoReviewReason = "Automated review: visual classifier"
 )
 
 // MediaHandler applies media-worker results (ADR 0015): a transcoded video
@@ -104,6 +110,12 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, handle
 		if err != nil {
 			return err
 		}
+		// Visual classifier (ADR 0057): a high score holds the video, a
+		// middling one publishes it with a report for moderators.
+		action, label, score := safety.Verdict(r.Labels)
+		if action == "hold" {
+			held = true
+		}
 		state, publishedAt := store.ContentVideoStatePublished, ptr(time.Now().UTC())
 		switch {
 		case held:
@@ -136,12 +148,22 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, handle
 				return err
 			}
 		}
-		if held {
+		if action != "" {
+			reason := AutoReviewReason
+			if action == "hold" {
+				reason = AutoHoldReason
+			}
+			if _, err := rules.FileReview(ctx, tx, rules.Target{Type: "video", ID: v.ID}, reason, "Possible "+label,
+				fmt.Sprintf("Visual classifier: %s %.2f", label, score)); err != nil {
+				return err
+			}
+		}
+		if held && action != "hold" {
 			_, err = rules.FileReview(ctx, tx, rules.Target{Type: "video", ID: v.ID}, HoldReason, "First videos",
 				"Held before publishing: one of the first videos of an account under a day old.")
 			return err
 		}
-		if state == store.ContentVideoStateScheduled {
+		if held || state == store.ContentVideoStateScheduled {
 			return nil
 		}
 		_, err = events.Write(ctx, tx, publishedEvent(v))
@@ -171,7 +193,7 @@ func (h *Hold) applies(ctx context.Context, q *store.Queries, v store.ContentVid
 }
 
 func applyRejected(ctx context.Context, pool *pgxpool.Pool, r events.MediaRejected) error {
-	if r.Reason != events.RejectInfected && r.Reason != events.RejectUnreadable && r.Reason != events.RejectTooLong {
+	if r.Reason != events.RejectInfected && r.Reason != events.RejectUnreadable && r.Reason != events.RejectTooLong && r.Reason != events.RejectBlocked {
 		return nil
 	}
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
@@ -183,11 +205,27 @@ func applyRejected(ctx context.Context, pool *pgxpool.Pool, r events.MediaReject
 		if err != nil {
 			return err
 		}
-		_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoRejected, Payload: map[string]any{
+		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoRejected, Payload: map[string]any{
 			"video_id": v.ID, "creator_id": v.CreatorID, "reason": reason,
+		}}); err != nil {
+			return err
+		}
+		if r.Reason != events.RejectBlocked || r.Match == nil {
+			return nil
+		}
+		// A hash-list hit goes to moderation for a hotline report (ADR 0054).
+		_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectSafetyMatched, Payload: SafetyMatched{
+			VideoID: v.ID, CreatorID: v.CreatorID, SafetyMatch: *r.Match,
 		}})
 		return err
 	})
+}
+
+// SafetyMatched is the safety.matched payload (ADR 0054).
+type SafetyMatched struct {
+	VideoID   uuid.UUID `json:"video_id"`
+	CreatorID uuid.UUID `json:"creator_id"`
+	events.SafetyMatch
 }
 
 func ptr[T any](v T) *T { return &v }

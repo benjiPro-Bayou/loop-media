@@ -16,6 +16,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -74,10 +75,12 @@ const (
 )
 
 var (
-	pool    *pgxpool.Pool
-	server  *httptest.Server
-	signKey *rsa.PrivateKey
-	objects = &fakeObjects{sizes: map[string]int64{}}
+	// rankingOff switches the For You ranking off (tests that need time order).
+	rankingOff atomic.Bool
+	pool       *pgxpool.Pool
+	server     *httptest.Server
+	signKey    *rsa.PrivateKey
+	objects    = &fakeObjects{sizes: map[string]int64{}}
 	// deps is how server was built; tests that need a differently
 	// configured server (contract_test.go) start from a copy.
 	deps api.RouterDeps
@@ -230,6 +233,12 @@ func run(m *testing.M) int {
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
 	go func() {
+		_ = events.Consume(bg, js, "moderation-safety", moderation.SafetySubjects, moderation.SafetyHandler(pool))
+	}()
+	go func() {
+		_ = events.Consume(bg, js, "moderation-surge", moderation.SurgeSubjects, moderation.SurgeHandler(pool))
+	}()
+	go func() {
 		_ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, testHold, func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) }))
 	}()
 	finder := search.New(searchClient, people, videos, soc)
@@ -242,14 +251,15 @@ func run(m *testing.M) int {
 	}()
 	// TTL 0: tests see standing changes at once.
 	standingCache := moderation.NewStandingCache(pool, 0)
-	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
+	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc, Blocks: soc})
 	market := shop.New(pool, stepUp, shopImages, shop.WithPayments(shop.CoinsProvider{P: fakePay}), shop.WithPinTargets(pinTargets(videos, streams)))
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
-			Users:         people,
-			Content:       videos,
-			Feed:          feed.New(videos, feed.Deps{Ads: ads.NewServer(pool), Reports: standingCache}),
+			Users:   people,
+			Content: videos,
+			Feed: feed.New(videos, feed.Deps{Ads: ads.NewServer(pool), Reports: standingCache,
+				Ranking: &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people), ShareFor: 0, Off: rankingOff.Load}}),
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
@@ -283,6 +293,8 @@ func run(m *testing.M) int {
 		Ready:       pool.Ping,
 	}
 	deps.PaymentWebhooks = coins.WebhookHandler(deps.Services.Coins, fakePay)
+	phoneSignup = identity.NewPhoneSignup(pool, identity.PhoneSignupConfig{SMS: fakeSMS, Accounts: directory})
+	deps.PhoneSignup = phoneSignup.Handler()
 	h, err := api.NewRouter(deps)
 	if err != nil {
 		panic(err)

@@ -105,6 +105,7 @@ type Deps struct {
 	People  users.Service
 	Strikes StrikeCounter
 	Follows FollowChecker
+	Blocks  BlockChecker
 }
 
 // Setup is a new stream with what the encoder needs. The key is shown once.
@@ -238,6 +239,15 @@ type Service interface {
 	// Admit answers the media server's admission webhook. No caller identity:
 	// the webhook is authenticated by its signature (see webhook.go).
 	Admit(ctx context.Context, a Admission) (Verdict, error)
+	// InviteBattle invites opponentStream's host to a battle with the
+	// caller's stream (ADR 0058).
+	InviteBattle(ctx context.Context, streamID, opponentStream uuid.UUID, durationS int) (Battle, error)
+	// AnswerBattle accepts, declines or cancels an invite.
+	AnswerBattle(ctx context.Context, battleID uuid.UUID, answer string) (Battle, error)
+	// StreamBattle is the battle a stream is in, for its viewers.
+	StreamBattle(ctx context.Context, streamID uuid.UUID) (Battle, error)
+	// FinishBattles ends due battles and expires old invites (job).
+	FinishBattles(ctx context.Context, now time.Time) (int, error)
 }
 
 // New returns the PostgreSQL-backed service. ingest may be nil (no media
@@ -711,6 +721,10 @@ func (s *service) AnnounceGift(ctx context.Context, streamID, senderID uuid.UUID
 		GiftID: uuid.NullUUID{UUID: g.ID, Valid: true}, GiftName: &g.Name, GiftIcon: &g.Icon,
 		GiftCoins: pgtype.Int8{Int64: g.Coins, Valid: true}, GiftCount: pgtype.Int4{Int32: int32(g.Count), Valid: true}}) // #nosec G115 -- count is 1 to 99
 	if err != nil {
+		return ChatMessage{}, err
+	}
+	// During a battle the gift's coins count for this stream's side.
+	if err := s.q.AddBattleScore(ctx, store.AddBattleScoreParams{StreamID: streamID, Coins: g.Coins * int64(g.Count)}); err != nil {
 		return ChatMessage{}, err
 	}
 	return toChat(m), nil

@@ -106,3 +106,30 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]S
 	}
 	return items, nil
 }
+
+const recentCommentCounts = `-- name: RecentCommentCounts :one
+SELECT count(*)::bigint AS total,
+       count(*) FILTER (WHERE body = $1)::bigint AS same
+FROM social.comments
+WHERE author_id = $2 AND created_at > $3::timestamptz
+`
+
+type RecentCommentCountsParams struct {
+	Body     string
+	AuthorID uuid.UUID
+	SinceAt  time.Time
+}
+
+type RecentCommentCountsRow struct {
+	Total int64
+	Same  int64
+}
+
+// Spam check (ADR 0057): an author's comments in the window, and how many
+// of them have this exact body.
+func (q *Queries) RecentCommentCounts(ctx context.Context, arg RecentCommentCountsParams) (RecentCommentCountsRow, error) {
+	row := q.db.QueryRow(ctx, recentCommentCounts, arg.Body, arg.AuthorID, arg.SinceAt)
+	var i RecentCommentCountsRow
+	err := row.Scan(&i.Total, &i.Same)
+	return i, err
+}

@@ -29,7 +29,7 @@ const (
 )
 
 // Subjects are the events the indexer consumes.
-var Subjects = []string{events.SubjectUserCreated, events.SubjectVideoPublished, events.SubjectVideoRemoved}
+var Subjects = []string{events.SubjectUserCreated, events.SubjectVideoPublished, events.SubjectVideoRemoved, events.SubjectVideoHeld}
 
 // Service is the search module's public interface.
 type Service interface {
@@ -165,7 +165,8 @@ func (s *service) Handle(ctx context.Context, _ uuid.UUID, subject string, body 
 			"id": p.VideoID, "creator_id": p.CreatorID, "caption": p.Caption, "tags": hashtags(p.Caption), "at": at,
 		}, nil)
 		return err
-	case events.SubjectVideoRemoved:
+	case events.SubjectVideoRemoved, events.SubjectVideoHeld:
+		// A held video (ADR 0057) comes back with video.published on release.
 		_, err := s.c.do(ctx, "DELETE", "/"+VideosIndex+"/_doc/"+p.VideoID.String(), nil, nil, 404)
 		return err
 	}

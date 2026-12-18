@@ -118,3 +118,65 @@ INSERT INTO live.chat_messages (id, stream_id, author_id, body, gift_id, gift_na
 VALUES (sqlc.arg(id), sqlc.arg(stream_id), sqlc.arg(author_id), sqlc.arg(body),
         sqlc.arg(gift_id), sqlc.arg(gift_name), sqlc.arg(gift_icon), sqlc.arg(gift_coins), sqlc.arg(gift_count))
 RETURNING *;
+
+-- name: InsertBattle :one
+INSERT INTO live.battles (id, inviter_stream, invitee_stream, inviter_id, invitee_id, duration_s)
+VALUES (sqlc.arg(id), sqlc.arg(inviter_stream), sqlc.arg(invitee_stream), sqlc.arg(inviter_id), sqlc.arg(invitee_id), sqlc.arg(duration_s))
+RETURNING *;
+
+-- name: OpenBattleForStream :one
+-- The invited or active battle a stream is in, on either side.
+SELECT * FROM live.battles
+WHERE (inviter_stream = sqlc.arg(stream_id) OR invitee_stream = sqlc.arg(stream_id)) AND status IN ('invited', 'active')
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- name: LatestBattleForStream :one
+SELECT * FROM live.battles
+WHERE inviter_stream = sqlc.arg(stream_id) OR invitee_stream = sqlc.arg(stream_id)
+ORDER BY created_at DESC
+LIMIT 1;
+
+-- name: GetBattleForUpdate :one
+SELECT * FROM live.battles WHERE id = sqlc.arg(id) FOR UPDATE;
+
+-- name: SetBattleStatus :one
+UPDATE live.battles SET status = sqlc.arg(status),
+    ended_at = CASE WHEN sqlc.arg(status)::text IN ('declined', 'cancelled', 'expired') THEN now() ELSE ended_at END
+WHERE id = sqlc.arg(id) AND status = 'invited'
+RETURNING *;
+
+-- name: StartBattle :one
+UPDATE live.battles SET status = 'active', started_at = sqlc.arg(now)::timestamptz,
+    ends_at = sqlc.arg(now)::timestamptz + make_interval(secs => duration_s)
+WHERE id = sqlc.arg(id) AND status = 'invited'
+RETURNING *;
+
+-- name: AddBattleScore :exec
+-- Gifts to a stream during its active battle count for its side.
+UPDATE live.battles SET
+    inviter_score = inviter_score + CASE WHEN inviter_stream = sqlc.arg(stream_id) THEN sqlc.arg(coins)::bigint ELSE 0 END,
+    invitee_score = invitee_score + CASE WHEN invitee_stream = sqlc.arg(stream_id) THEN sqlc.arg(coins)::bigint ELSE 0 END
+WHERE status = 'active' AND ends_at > now()
+  AND (inviter_stream = sqlc.arg(stream_id) OR invitee_stream = sqlc.arg(stream_id));
+
+-- name: FinishBattles :many
+-- Ends battles whose time is up or whose streams stopped being LIVE, and
+-- lets unanswered invites expire.
+WITH due AS (
+    SELECT b.id FROM live.battles b
+    JOIN live.streams a ON a.id = b.inviter_stream
+    JOIN live.streams c ON c.id = b.invitee_stream
+    WHERE (b.status = 'active' AND (b.ends_at <= sqlc.arg(now)::timestamptz OR a.status <> 'live' OR c.status <> 'live'))
+       OR (b.status = 'invited' AND (b.created_at <= sqlc.arg(invite_before)::timestamptz OR a.status <> 'live' OR c.status <> 'live'))
+    FOR UPDATE OF b SKIP LOCKED
+)
+UPDATE live.battles b SET
+    status = CASE WHEN b.status = 'active' THEN 'ended' ELSE 'expired' END,
+    winner = CASE WHEN b.status <> 'active' THEN NULL
+                  WHEN b.inviter_score > b.invitee_score THEN 'inviter'
+                  WHEN b.invitee_score > b.inviter_score THEN 'invitee'
+                  ELSE 'draw' END,
+    ended_at = sqlc.arg(now)::timestamptz
+FROM due WHERE b.id = due.id
+RETURNING b.*;

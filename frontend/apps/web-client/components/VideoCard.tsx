@@ -24,7 +24,7 @@ export function VideoFrame({ video, children, className }: { video: Video; child
   if (video.playback) {
     return (
       <div className={`video-frame video-playing ${className ?? ""}`} data-state={video.state}>
-        <Player key={video.id} playback={video.playback} label={`Video by ${creatorLabel(video.creator_id)}`} />
+        <Player key={video.id} videoId={video.id} playback={video.playback} label={`Video by ${creatorLabel(video.creator_id)}`} />
         {video.state === "in_review" ? <span className="video-badge">{STATE_LABEL.in_review}</span> : null}
         {children}
       </div>
@@ -43,6 +43,7 @@ const REJECT_LABEL: Record<NonNullable<Video["reject_reason"]>, string> = {
   infected: "Not published · failed the safety scan",
   unreadable: "Not published · file could not be read",
   too_long: "Not published · longer than 10 minutes",
+  blocked: "Not published · breaks Loop’s rules",
 };
 
 export function CaptionBlock({ video }: { video: Video }) {

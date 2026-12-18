@@ -1,0 +1,41 @@
+# Object storage for Loop (ADR 0033, 0055): Ceph RGW with the S3 API.
+# Metadata replicated 3 ways; video data erasure coded 4+2 (staging with
+# three storage nodes: use 2+1).
+apiVersion: ceph.rook.io/v1
+kind: CephObjectStore
+metadata:
+  name: loop
+  namespace: rook-ceph
+spec:
+  metadataPool:
+    failureDomain: host
+    replicated: { size: 3 }
+  dataPool:
+    failureDomain: host
+    erasureCoded: { dataChunks: 4, codingChunks: 2 }
+  preservePoolsOnDelete: true
+  gateway:
+    instances: 3
+    securePort: 443
+    sslCertificateRef: rgw-loop-tls      # cert-manager certificate for rook-ceph-rgw-loop.rook-ceph.svc and media host
+    resources:
+      requests: { cpu: "1", memory: 2Gi }
+      limits: { memory: 4Gi }
+  healthCheck:
+    bucket: { interval: 60s }
+---
+# Bucket owner; buckets.sh runs as this user.
+apiVersion: ceph.rook.io/v1
+kind: CephObjectStoreUser
+metadata: { name: loop-admin, namespace: rook-ceph }
+spec: { store: loop, displayName: Loop bucket owner }
+---
+apiVersion: ceph.rook.io/v1
+kind: CephObjectStoreUser
+metadata: { name: core-api, namespace: rook-ceph }
+spec: { store: loop, displayName: core-api }
+---
+apiVersion: ceph.rook.io/v1
+kind: CephObjectStoreUser
+metadata: { name: media-worker, namespace: rook-ceph }
+spec: { store: loop, displayName: media-worker }

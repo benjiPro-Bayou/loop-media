@@ -131,17 +131,18 @@ func publish(t *testing.T, id uuid.UUID, at time.Time) {
 func TestFeedCursorPagination(t *testing.T) {
 	creator := newUser(t)
 	viewer := newUser(t)
-	base := time.Now().Add(time.Hour) // newer than other tests' videos
 	want := map[uuid.UUID]bool{}
-	for i := range 7 {
+	for range 7 {
 		tk := startUpload(t, &creator, 100)
-		publish(t, tk.VideoId, base.Add(time.Duration(i)*time.Second))
+		publish(t, tk.VideoId, time.Now())
 		want[tk.VideoId] = true
 	}
+	// The For You order is ranked (ADR 0056), not by time: page through
+	// until every new video has shown, and none twice.
 	seen := map[uuid.UUID]bool{}
+	found := 0
 	cursor := ""
-	var prev *time.Time
-	for pages := 0; pages < 10; pages++ {
+	for pages := 0; pages < 400 && found < len(want); pages++ {
 		path := "/v1/feed?limit=3"
 		if cursor != "" {
 			path += "&cursor=" + cursor
@@ -158,10 +159,9 @@ func TestFeedCursorPagination(t *testing.T) {
 				t.Fatalf("video %s repeated", v.Id)
 			}
 			seen[v.Id] = true
-			if prev != nil && v.PublishedAt.After(*prev) {
-				t.Fatal("feed not newest first")
+			if want[v.Id] {
+				found++
 			}
-			prev = v.PublishedAt
 		}
 		if page.NextCursor == nil {
 			break

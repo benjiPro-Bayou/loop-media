@@ -107,6 +107,23 @@ type ModerationRuleHit struct {
 	CreatedAt  time.Time
 }
 
+type ModerationSafetyCase struct {
+	ID        uuid.UUID
+	VideoID   uuid.UUID
+	CreatorID uuid.UUID
+	Source    string
+	Kind      string
+	Distance  int32
+	FrameMs   int32
+	Status    string
+	Hotline   string
+	Reference string
+	Note      string
+	DecidedBy uuid.NullUUID
+	CreatedAt time.Time
+	DecidedAt *time.Time
+}
+
 type ModerationVideoRemoval struct {
 	VideoID        uuid.UUID
 	CreatorID      uuid.UUID

@@ -8,6 +8,9 @@ import (
 )
 
 func (h *Handlers) RecordVideoView(ctx context.Context, req RecordVideoViewRequestObject) (RecordVideoViewResponseObject, error) {
+	if req.Body.StartMs != nil && h.VideoStart != nil {
+		h.VideoStart(time.Duration(*req.Body.StartMs) * time.Millisecond)
+	}
 	if err := h.S.Analytics.RecordView(ctx, req.VideoId, string(req.Body.Source), time.Duration(req.Body.WatchedMs)*time.Millisecond); err != nil {
 		return nil, err
 	}

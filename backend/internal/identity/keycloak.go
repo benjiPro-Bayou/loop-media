@@ -97,12 +97,12 @@ func (k *Keycloak) bearer(ctx context.Context) (string, error) {
 		return k.token, nil
 	}
 	form := url.Values{"grant_type": {"client_credentials"}, "client_id": {k.cfg.ClientID}, "client_secret": {k.cfg.ClientSecret}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, k.base+"/realms/"+url.PathEscape(k.cfg.Realm)+"/protocol/openid-connect/token", strings.NewReader(form.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, k.base+"/realms/"+url.PathEscape(k.cfg.Realm)+"/protocol/openid-connect/token", strings.NewReader(form.Encode())) // #nosec G704 -- operator-configured Keycloak URL and realm
 	if err != nil {
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	res, err := k.http.Do(req)
+	res, err := k.http.Do(req) // #nosec G704 -- request built above for the configured Keycloak
 	if err != nil {
 		return "", errUnavailable
 	}
@@ -149,7 +149,7 @@ func (k *Keycloak) try(ctx context.Context, method, path string, body, out any) 
 		}
 		rd = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, k.base+"/admin/realms/"+url.PathEscape(k.cfg.Realm)+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, k.base+"/admin/realms/"+url.PathEscape(k.cfg.Realm)+path, rd) // #nosec G704 -- operator-configured host; callers escape every path and query value
 	if err != nil {
 		return 0, err
 	}
@@ -157,7 +157,7 @@ func (k *Keycloak) try(ctx context.Context, method, path string, body, out any) 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, err := k.http.Do(req)
+	res, err := k.http.Do(req) // #nosec G704 -- request built above for the configured Keycloak
 	if err != nil {
 		return 0, errUnavailable
 	}
@@ -316,4 +316,31 @@ func (k *Keycloak) Security(ctx context.Context) (Security, error) {
 		SessionIdle: time.Duration(r.SSOSessionIdle) * time.Second, SessionMax: time.Duration(r.SSOSessionMax) * time.Second,
 		AccessTokenLifespan: time.Duration(r.AccessTokenLifespan) * time.Second, RefreshTokenRotates: r.RevokeRefreshToken,
 		RegistrationAllowed: r.RegistrationAllowed}, nil
+}
+
+// CreatePhoneUser implements PhoneAccounts (ADR 0052): an enabled user
+// whose username is the verified number, with the number in the
+// phone_number attributes and the chosen password.
+func (k *Keycloak) CreatePhoneUser(ctx context.Context, phone, password, firstName, lastName string) (uuid.UUID, error) {
+	body := map[string]any{
+		"username": phone, "enabled": true, "firstName": firstName, "lastName": lastName,
+		"attributes":  map[string][]string{"phone_number": {phone}, "phone_number_verified": {"true"}},
+		"credentials": []map[string]any{{"type": "password", "value": password, "temporary": false}},
+	}
+	status, err := k.call(ctx, http.MethodPost, "/users", body, nil)
+	if status == http.StatusConflict {
+		return uuid.Nil, httpx.Conflict("this number already has a Loop account; sign in instead")
+	}
+	if status == http.StatusBadRequest {
+		// Keycloak refuses passwords that break the realm's policy.
+		return uuid.Nil, httpx.Unprocessable("password-policy", "Password not accepted", "choose a longer password that you do not use anywhere else")
+	}
+	if err != nil {
+		return uuid.Nil, err
+	}
+	u, err := k.UserByUsername(ctx, phone)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return u.ID, nil
 }

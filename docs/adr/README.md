@@ -56,6 +56,13 @@ lists the same decisions by D-number; this table links the two.
 | [0049](0049-iphone-live.md) | Go LIVE from the iPhone camera | Accepted | OQ-IL1, OQ-IL2 |
 | [0050](0050-animated-ar-effects.md) | Animated effects and AR masks | Accepted | OQ-AR1, OQ-AR2 |
 | [0051](0051-real-payments.md) | Real payments: Chapa and Google Play | Accepted | OQ-PAY1, OQ-PAY2, OQ-PAY3 |
+| [0052](0052-phone-signup.md) | Phone sign-up by SMS code | Accepted | OQ-PH1, OQ-PH2 |
+| [0053](0053-google-sign-in.md) | Continue with Google | Accepted | OQ-GO1 |
+| [0054](0054-child-safety-hash-matching.md) | Child-safety hash matching and hotline cases | Accepted | OQ-CS1..OQ-CS4 |
+| [0055](0055-production-platform-and-slos.md) | Production platform, staging first, and launch SLOs | Accepted | OQ-PL1..OQ-PL3 |
+| [0056](0056-for-you-ranking.md) | For You ranking, with Amharic | Accepted | OQ-FY1..OQ-FY3 |
+| [0057](0057-automated-moderation.md) | Automated moderation | Accepted | OQ-AM1..OQ-AM3 |
+| [0058](0058-live-battles.md) | LIVE battles | Accepted | OQ-LB1..OQ-LB3 |
 
 ## How to add one
 

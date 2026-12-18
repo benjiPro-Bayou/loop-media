@@ -3,7 +3,7 @@
     {
       "ID": "expire-30d",
       "Status": "Enabled",
-      "Filter": { "Prefix": "" },
+      "Filter": { "Prefix": "videos/" },
       "Expiration": { "Days": 30 }
     }
   ]
