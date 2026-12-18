@@ -113,21 +113,23 @@ export default function CoinsPage() {
           )
         ) : null}
         {packs && packs.length === 0 ? <p className="muted">No coin packs are priced in {currency} right now.</p> : null}
-        <ul className="coin-packs" role="tabpanel" aria-label={currency}>
-          {packs?.map((p) => (
-            <li key={p.id}>
-              <button type="button" className="coin-pack" disabled={buying !== null} onClick={() => void buy(p)}>
-                <Icon name="toll" style={{ color: "var(--lp-accent)" }} />
-                <b>
-                  <span className="sr-only">Buy </span>
-                  {formatCount(p.coins)}
-                  <span className="sr-only"> coins for</span>
-                </b>
-                <span className="muted">{buying === p.id ? "Waiting for payment…" : money(p.price)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div role="tabpanel" aria-label={currency}>
+          <ul className="coin-packs">
+            {packs?.map((p) => (
+              <li key={p.id}>
+                <button type="button" className="coin-pack" disabled={buying !== null} onClick={() => void buy(p)}>
+                  <Icon name="toll" style={{ color: "var(--lp-accent)" }} />
+                  <b>
+                    <span className="sr-only">Buy </span>
+                    {formatCount(p.coins)}
+                    <span className="sr-only"> coins for</span>
+                  </b>
+                  <span className="muted">{buying === p.id ? "Waiting for payment…" : money(p.price)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
         <h2 className="an-card-h">History</h2>
         {history.length ? (
           <table className="an-table">
