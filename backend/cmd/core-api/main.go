@@ -915,7 +915,9 @@ func feedRanking(cfg config.CoreAPI, soc social.Service, stats analytics.Service
 		slog.Warn("For You ranking is off (LOOP_FEED_RANKING=off): the feed is newest first")
 		return nil
 	}
-	return &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people), ShareFor: 15 * time.Second}
+	// ShareFor stays 0 so a post shows in the next scroll at once; raise it
+	// if the candidate queries become a load problem (ADR 0056).
+	return &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people)}
 }
 
 // finishBattles ends LIVE battles whose time is up and expires unanswered

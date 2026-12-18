@@ -48,8 +48,8 @@ a page of videos and an opaque `next_cursor`.
    (`src/lib/i18n.ts`). The web font stack falls back to Noto Sans
    Ethiopic, Nyala or Ebrima for Ge'ez text.
 5. **Cost.** One scroll costs one candidate query and two counting
-   queries; scrolls starting within 15 seconds of each other on one
-   core-api share them (`ShareFor`). A new index on
+   queries. Scrolls starting close together can share them (`ShareFor`,
+   off at launch so a new post shows in the next scroll at once). A new index on
    `analytics.video_views (viewer_id, viewed_at)` serves the "watched"
    lookup. `LOOP_FEED_RANKING=off` is a kill switch back to newest first.
 

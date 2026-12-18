@@ -100,7 +100,9 @@ func Score(vid content.Video, sig Signals, v Viewer, asOf time.Time) float64 {
 			s *= f
 		}
 	}
-	if v.Seen[vid.ID] {
+	// A creator's own video is not "already watched" for them: their new
+	// post shows near the top of their next scroll.
+	if v.Seen[vid.ID] && vid.CreatorID != v.ID {
 		s *= seenDamp
 	}
 	return s * jitter(v.ID, vid.ID, asOf)
