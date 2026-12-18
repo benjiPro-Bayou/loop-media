@@ -34,15 +34,17 @@ test("creator signs in, posts a video, and comments on it once published", async
   await expect(page.getByText("Uploaded.")).toBeVisible();
   publish(video_id);
 
-  // 04 Feed: the new video is first.
+  // 04 Feed: For You is ranked (ADR 0056); the new video is in it.
   await page.getByRole("button", { name: "Back to feed" }).click();
   await page.reload();
   await expect(page.getByRole("tab", { name: "For You" })).toBeVisible().catch(() => undefined);
   if (await page.getByRole("button", { name: "Log in" }).isVisible()) await signIn(page);
-  await expect(page.getByText(caption.split(" #")[0]!).first()).toBeVisible();
+  await expect(page.getByText(caption.split(" #")[0]!).first()).toBeAttached();
+  const slide = page.getByLabel(/^Video by /).filter({ hasText: caption.split(" #")[0]! }).first();
+  await slide.scrollIntoViewIfNeeded();
 
   // 05 Comments sheet
-  await page.getByRole("button", { name: "Comments" }).first().click();
+  await slide.getByRole("button", { name: "Comments" }).click();
   await expect(page.getByText("No comments yet. Start the conversation.")).toBeVisible();
   const comment = `nice one ${Date.now()}`;
   await page.getByLabel("Add comment").fill(comment);
@@ -52,7 +54,6 @@ test("creator signs in, posts a video, and comments on it once published", async
   await page.getByRole("button", { name: "Close", exact: true }).last().click();
 
   // Like: stored by the server, so the count includes it.
-  const slide = page.getByLabel(/^Video by /).first();
   await slide.getByRole("button", { name: /^Like/ }).click();
   await expect(slide.getByRole("button", { name: "Unlike, 1" })).toBeVisible();
 
