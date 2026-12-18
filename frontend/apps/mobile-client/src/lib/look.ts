@@ -1,7 +1,8 @@
 import catalogue from "./looks.json";
 
 // Camera looks (ADR 0039): one colour filter with a strength, beauty
-// (skin smoothing, brightening, face slimming) and one effect. The phone previews the
+// (skin smoothing, brightening, face slimming), one effect (some of them
+// animated) and one AR mask (ADR 0050). The phone previews the
 // look live with a Skia shader (lookShader.ts); the upload carries it and
 // the media worker bakes the same look into every rendition with FFmpeg.
 // looks.json is shared byte-for-byte with backend/internal/media, and the
@@ -14,6 +15,7 @@ export interface Look {
   brighten?: number;
   slim?: number;
   effect?: string;
+  mask?: string;
 }
 
 type Op = [string, ...number[]];
@@ -26,11 +28,19 @@ export interface FilterDef {
 export interface EffectDef {
   id: string;
   name: string;
+  animated?: boolean;
+}
+export interface MaskDef {
+  id: string;
+  name: string;
 }
 
 export const FILTERS = catalogue.filters as FilterDef[];
 export const EFFECTS = catalogue.effects as EffectDef[];
 export const EFFECT_INDEX: Record<string, number> = Object.fromEntries(EFFECTS.map((e, i) => [e.id, i + 1]));
+// AR masks (ADR 0050) follow the faces the camera finds.
+export const MASKS = catalogue.masks as MaskDef[];
+export const MASK_INDEX: Record<string, number> = Object.fromEntries(MASKS.map((m, i) => [m.id, i + 1]));
 
 const clamp01 = (v: number | undefined) => (v === undefined || Number.isNaN(v) ? 0 : Math.min(1, Math.max(0, v)));
 
@@ -48,12 +58,13 @@ export function cleanLook(l: Look): Look {
   if (brighten) out.brighten = brighten;
   if (slim) out.slim = slim;
   if (l.effect && EFFECT_INDEX[l.effect]) out.effect = l.effect;
+  if (l.mask && MASK_INDEX[l.mask]) out.mask = l.mask;
   return out;
 }
 
 export function isNeutral(l: Look): boolean {
   const c = cleanLook(l);
-  return (!c.filter || c.strength === 0) && !c.smooth && !c.brighten && !c.slim && !c.effect;
+  return (!c.filter || c.strength === 0) && !c.smooth && !c.brighten && !c.slim && !c.effect && !c.mask;
 }
 
 /** The look as the upload API takes it, or undefined for none. */
@@ -68,6 +79,7 @@ export function describeLook(l: Look): string {
   if (c.filter) parts.push(`${FILTERS.find((f) => f.id === c.filter)!.name}${c.strength !== 1 ? ` ${Math.round((c.strength ?? 1) * 100)}%` : ""}`);
   if (c.smooth || c.brighten || c.slim) parts.push("Beauty");
   if (c.effect) parts.push(EFFECTS.find((e) => e.id === c.effect)!.name);
+  if (c.mask) parts.push(MASKS.find((m) => m.id === c.mask)!.name);
   return parts.join(" · ");
 }
 

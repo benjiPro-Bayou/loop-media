@@ -4007,7 +4007,7 @@ export interface components {
             /** @enum {string} */
             kind: "duet" | "stitch";
         };
-        /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing, brightening and face slimming, and one effect. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
+        /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing, brightening and face slimming, one effect and one AR mask. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
         CameraLook: {
             /** @enum {string} */
             filter?: "vivid" | "warm" | "cool" | "golden" | "cinema" | "dusk" | "mint" | "pastel" | "fade" | "mono" | "noir" | "sepia";
@@ -4031,8 +4031,16 @@ export interface components {
              * @description Beauty face slimming. The phone tracks faces live; the media pipeline finds faces in every frame and applies the same warp.
              */
             slim?: number;
-            /** @enum {string} */
-            effect?: "vignette" | "grain" | "chroma" | "mirror" | "pixelate" | "glow";
+            /**
+             * @description snow, hearts and sparkle are animated (ADR 0050): particles at fixed golden-ratio positions moving with the video's time.
+             * @enum {string}
+             */
+            effect?: "vignette" | "grain" | "chroma" | "mirror" | "pixelate" | "glow" | "snow" | "hearts" | "sparkle";
+            /**
+             * @description AR mask (ADR 0050) that follows up to two faces. The phone tracks faces live; the media pipeline finds faces in the frames and draws the same mask.
+             * @enum {string}
+             */
+            mask?: "glasses" | "crown" | "cat" | "blush";
         };
         /** @description What the creator did in the camera and the Edit screen (ADR 0046). The media pipeline applies it before the renditions and the cover: trim, then speed and the voice effect, then the camera look, then text, stickers and captions on top. Times of text and captions are on the edited clip's timeline (after trim and speed). A part the pipeline cannot apply is left out rather than failing the video. */
         VideoEdit: {

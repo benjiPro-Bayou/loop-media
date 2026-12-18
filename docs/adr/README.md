@@ -54,6 +54,7 @@ lists the same decisions by D-number; this table links the two.
 | [0047](0047-duet-stitch.md) | Joining Duet and Stitch videos | Accepted | OQ-RX1, OQ-RX2 |
 | [0048](0048-live-reconnect-abr.md) | LIVE reconnect grace and adaptive bitrate | Accepted | |
 | [0049](0049-iphone-live.md) | Go LIVE from the iPhone camera | Accepted | OQ-IL1, OQ-IL2 |
+| [0050](0050-animated-ar-effects.md) | Animated effects and AR masks | Accepted | OQ-AR1, OQ-AR2 |
 
 ## How to add one
 
