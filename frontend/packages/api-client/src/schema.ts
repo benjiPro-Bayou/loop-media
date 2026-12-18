@@ -107,7 +107,7 @@ export interface paths {
         };
         /**
          * Feed of published videos
-         * @description Newest published videos first. Ranking is added by feed-service in a later sprint; the contract does not change. Viewers 18 or older with a known country also get sponsored videos (with `promotion`), at most one after every 8 videos and each campaign at most 3 times a day; never next to a video with open reports or a hashtag the campaign excludes. Sponsored videos do not count toward `limit` or the cursor.
+         * @description The caller's For You feed (ADR 0056): videos from the last 30 days ranked for the viewer (engagement, watch time, age, follows, interests and video languages), then older videos newest first. All pages of one scroll rank the same list; a video published meanwhile shows in the next scroll. Viewers 18 or older with a known country also get sponsored videos (with `promotion`), at most one after every 8 videos and each campaign at most 3 times a day; never next to a video with open reports or a hashtag the campaign excludes. Sponsored videos do not count toward `limit` or the cursor.
          */
         get: operations["getFeed"];
         put?: never;
@@ -3821,6 +3821,12 @@ export interface components {
             restricted_mode: boolean;
             /** @description Videos whose caption contains one of these are left out of the feed. */
             keywords: string[];
+            /**
+             * @description Languages the viewer wants in the For You feed (ADR 0056): Amharic,
+             *     English, Afaan Oromo, Tigrinya, Somali. Videos in these languages
+             *     rank higher; empty means the defaults for the viewer's country.
+             */
+            languages?: ("am" | "en" | "om" | "ti" | "so")[];
             /** @description Topic to level, 1 (less), 2 (default) or 3 (more). */
             topics: {
                 [key: string]: number;

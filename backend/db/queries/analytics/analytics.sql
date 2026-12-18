@@ -67,3 +67,16 @@ DELETE FROM analytics.profile_views WHERE viewed_at < sqlc.arg(before_at);
 SELECT video_id, count(*) AS views FROM analytics.video_views
 WHERE video_id = ANY(sqlc.arg(video_ids)::uuid[])
 GROUP BY video_id;
+
+-- name: ViewStatsAsOf :many
+-- Views and watch time up to as_of, for the For You feed (ADR 0056).
+SELECT video_id, count(*)::bigint AS views, coalesce(sum(watched_ms), 0)::bigint AS watched_ms
+FROM analytics.video_views
+WHERE video_id = ANY(sqlc.arg(video_ids)::uuid[]) AND viewed_at <= sqlc.arg(as_of)::timestamptz
+GROUP BY video_id;
+
+-- name: SeenBy :many
+-- Videos a viewer watched in (since, as_of].
+SELECT DISTINCT video_id FROM analytics.video_views
+WHERE viewer_id = sqlc.arg(viewer_id)
+  AND viewed_at > sqlc.arg(since_at)::timestamptz AND viewed_at <= sqlc.arg(as_of)::timestamptz;

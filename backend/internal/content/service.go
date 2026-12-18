@@ -117,6 +117,10 @@ type Service interface {
 	// moderators also see held (in_review) videos.
 	Get(ctx context.Context, id uuid.UUID) (Video, error)
 	ListPublished(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
+	// RankPool returns up to max videos published for everyone in
+	// (since, asOf], newest first: the For You feed's candidates
+	// (ADR 0056).
+	RankPool(ctx context.Context, since, asOf time.Time, max int) ([]Video, error)
 	// ListByCreator returns a creator's published videos, newest first;
 	// the creator also sees their own unpublished ones.
 	ListByCreator(ctx context.Context, creatorID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
@@ -400,6 +404,21 @@ func (s *service) ListPublished(ctx context.Context, after *httpx.Cursor, limit 
 		vs[i] = toVideo(r)
 	}
 	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} }), nil
+}
+
+func (s *service) RankPool(ctx context.Context, since, asOf time.Time, max int) ([]Video, error) {
+	if _, err := authz.FromContext(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := s.q.RankPool(ctx, store.RankPoolParams{SinceAt: since, AsOf: asOf, RowLimit: int32(min(max, 5000))}) // #nosec G115 -- capped
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Video, len(rows))
+	for i, r := range rows {
+		out[i] = toVideo(r)
+	}
+	return out, nil
 }
 
 func (s *service) ListByCreator(ctx context.Context, creatorID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error) {

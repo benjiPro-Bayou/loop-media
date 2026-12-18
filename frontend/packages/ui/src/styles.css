@@ -28,7 +28,7 @@
   --lp-warn: oklch(0.85 0.15 85);
   --lp-radius: 14px;
   --lp-radius-lg: 20px;
-  --lp-font-ui: "Instrument Sans", system-ui, sans-serif;
+  --lp-font-ui: "Instrument Sans", system-ui, "Noto Sans Ethiopic", "Nyala", "Ebrima", sans-serif;
   --lp-font-display: "Bricolage Grotesque Variable", "Instrument Sans", sans-serif;
   --lp-font-mono: "JetBrains Mono", ui-monospace, monospace;
   color-scheme: dark;

@@ -13,17 +13,20 @@ import { useWatchTime } from "../../lib/analytics";
 import { useApi } from "../../lib/api";
 import { useEngagement } from "../../lib/engagement";
 import { creatorLabel } from "../../lib/format";
+import { useLanguage } from "../../lib/i18n";
 import { color, font } from "../../lib/theme";
 
 // Screen 04 Feed: full-screen vertical paging with cursor pagination, the
 // LIVE / Following / For You / search top bar, and the action rail. Only the
 // slide on screen plays (HLS from the media pipeline); tap to pause.
 const TOP = ["Following", "For You"] as const;
+const TOP_KEY = { Following: "feed.following", "For You": "feed.forYou" } as const;
 
 export default function Feed() {
   const { api } = useApi();
   const insets = useSafeAreaInsets();
   const eng = useEngagement();
+  const { t: tr } = useLanguage();
   const [tab, setTab] = useState<(typeof TOP)[number]>("For You");
   const [items, setItems] = useState<Video[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(undefined);
@@ -45,7 +48,11 @@ export default function Feed() {
     setLoading(true);
     try {
       const page = unwrap(await api.GET("/feed", { params: { query: { limit: 10, ...(cursor ? { cursor } : {}) } } }));
-      setItems((prev) => [...prev, ...page.items]);
+      // A ranked scroll can repeat a sponsored video; show each once.
+      setItems((prev) => {
+        const have = new Set(prev.map((v) => v.id));
+        return [...prev, ...page.items.filter((v) => !have.has(v.id))];
+      });
       setCursor(page.next_cursor);
     } catch (e) {
       setError((e as Error).message);
@@ -96,8 +103,8 @@ export default function Feed() {
                 ) : error ? (
                   <Notice title="Could not load the feed" detail={error} />
                 ) : tab === "Following" ? (
-                  <Empty icon="group" title="Nothing from people you follow yet" detail="Follow creators from For You and their new videos show up here.">
-                    <Button label="Go to For You" variant="secondary" onPress={() => setTab("For You")} />
+                  <Empty icon="group" title={tr("feed.emptyFollowing")} detail={tr("feed.emptyFollowingDetail")}>
+                    <Button label={tr("feed.goForYou")} variant="secondary" onPress={() => setTab("For You")} />
                   </Empty>
                 ) : (
                   <>
@@ -117,8 +124,8 @@ export default function Feed() {
             {TOP.map((t) => {
               const on = t === tab;
               return (
-                <Pressable key={t} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t} style={styles.tabBtn}>
-                  <Text style={[styles.tab, { color: on ? color.text : color.text2, fontSize: on ? 17 : 16 }]}>{t}</Text>
+                <Pressable key={t} onPress={() => setTab(t)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tr(TOP_KEY[t])} style={styles.tabBtn}>
+                  <Text style={[styles.tab, { color: on ? color.text : color.text2, fontSize: on ? 17 : 16 }]}>{tr(TOP_KEY[t])}</Text>
                   <View style={[styles.tabLine, { opacity: on ? 1 : 0 }]} aria-hidden />
                 </Pressable>
               );

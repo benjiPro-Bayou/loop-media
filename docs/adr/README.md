@@ -60,6 +60,7 @@ lists the same decisions by D-number; this table links the two.
 | [0053](0053-google-sign-in.md) | Continue with Google | Accepted | OQ-GO1 |
 | [0054](0054-child-safety-hash-matching.md) | Child-safety hash matching and hotline cases | Accepted | OQ-CS1..OQ-CS4 |
 | [0055](0055-production-platform-and-slos.md) | Production platform, staging first, and launch SLOs | Accepted | OQ-PL1..OQ-PL3 |
+| [0056](0056-for-you-ranking.md) | For You ranking, with Amharic | Accepted | OQ-FY1..OQ-FY3 |
 
 ## How to add one
 

@@ -123,3 +123,13 @@ RETURNING *;
 UPDATE content.videos SET state = 'published', published_at = publish_at
 WHERE state = 'scheduled' AND publish_at <= sqlc.arg(now)
 RETURNING *;
+
+-- name: RankPool :many
+-- Candidates for the For You feed (ADR 0056): published for everyone in
+-- (since, as_of], newest first.
+SELECT * FROM content.videos
+WHERE state = 'published' AND audience = 'everyone'
+  AND published_at > sqlc.arg(since_at)::timestamptz
+  AND published_at <= sqlc.arg(as_of)::timestamptz
+ORDER BY published_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);

@@ -335,9 +335,10 @@ func run() error {
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
-			Users:         people,
-			Content:       videos,
-			Feed:          feed.New(videos, feed.Deps{Ads: adServer, Reports: standingCache}),
+			Users:   people,
+			Content: videos,
+			Feed: feed.New(videos, feed.Deps{Ads: adServer, Reports: standingCache,
+				Ranking: feedRanking(cfg, soc, stats, people)}),
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
@@ -898,4 +899,14 @@ func pinTargets(videos content.Service, streams live.Service) shop.PinTargets {
 			return s.CreatorID, err
 		},
 	}
+}
+
+// feedRanking is the For You ranking (ADR 0056); LOOP_FEED_RANKING=off
+// serves newest first instead.
+func feedRanking(cfg config.CoreAPI, soc social.Service, stats analytics.Service, people users.Service) *feed.Ranking {
+	if cfg.FeedRankingOff {
+		slog.Warn("For You ranking is off (LOOP_FEED_RANKING=off): the feed is newest first")
+		return nil
+	}
+	return &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people), ShareFor: 15 * time.Second}
 }

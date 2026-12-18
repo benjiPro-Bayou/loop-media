@@ -90,7 +90,10 @@ type CoreAPI struct {
 	AfroMessageIdentifierID string
 	AfroMessageSender       string
 	SMSFake                 bool
-	PhoneSignupPrefixes     []string
+	// FeedRankingOff turns the For You ranking off (ADR 0056): the feed
+	// falls back to newest first. A kill switch for ops.
+	FeedRankingOff      bool
+	PhoneSignupPrefixes []string
 	// Google Play Billing for coin packs on Android (ADR 0051).
 	PlayPackage            string
 	PlayServiceAccountFile string
@@ -178,6 +181,7 @@ func LoadCoreAPI() (CoreAPI, error) {
 		AfroMessageIdentifierID: os.Getenv("LOOP_AFROMESSAGE_IDENTIFIER_ID"),
 		AfroMessageSender:       os.Getenv("LOOP_AFROMESSAGE_SENDER"),
 		SMSFake:                 os.Getenv("LOOP_SMS_FAKE") == "true",
+		FeedRankingOff:          os.Getenv("LOOP_FEED_RANKING") == "off",
 		PhoneSignupPrefixes:     splitList(envOr("LOOP_PHONE_SIGNUP_PREFIXES", "+251")),
 		PlayServiceAccountFile:  os.Getenv("LOOP_PLAY_SERVICE_ACCOUNT_FILE"),
 		LiveAPIURL:              os.Getenv("LOOP_LIVE_API_URL"),

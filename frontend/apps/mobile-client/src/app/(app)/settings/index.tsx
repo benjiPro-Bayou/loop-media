@@ -4,6 +4,7 @@ import { Header, Page } from "../../../components/kit";
 import { SettingsList } from "../../../components/SettingsList";
 import { Screen } from "../../../components/ui";
 import { useAuth } from "../../../lib/auth";
+import { useLanguage } from "../../../lib/i18n";
 import { duration, useTodaySeconds } from "../../../lib/screenTime";
 import { useSettings } from "../../../lib/settings";
 import { color, font } from "../../../lib/theme";
@@ -14,17 +15,18 @@ export default function Settings() {
   const go = (p: string) => () => router.push(p as never);
   const { settings } = useSettings();
   const today = useTodaySeconds();
+  const { lang, t } = useLanguage();
   return (
     <Screen>
-      <Header title="Settings and privacy" />
+      <Header title={t("settings.title")} />
       <Page>
         <SettingsList
           id="settings"
           groups={[
             {
-              h: "Account",
+              h: t("settings.account"),
               rows: [
-                { i: "person", n: "Account", go: go("/settings/account") },
+                { i: "person", n: t("settings.account"), go: go("/settings/account") },
                 { i: "edit", n: "Edit profile", sub: "Name, bio and link", go: go("/settings/profile") },
                 { i: "lock", n: "Privacy", value: settings.privacy.private_account ? "Private" : "Public", go: go("/settings/privacy") },
                 { i: "shield", n: "Security & permissions", go: go("/settings/security") },
@@ -34,16 +36,17 @@ export default function Settings() {
               ],
             },
             {
-              h: "Content & display",
+              h: t("settings.contentDisplay"),
               rows: [
-                { i: "notifications", n: "Notifications", go: go("/settings/notifications") },
-                { i: "tune", n: "Content preferences", go: go("/settings/content") },
+                { i: "translate", n: t("settings.language"), value: lang === "am" ? "አማርኛ" : "English", go: go("/settings/language") },
+                { i: "notifications", n: t("settings.notifications"), go: go("/settings/notifications") },
+                { i: "tune", n: t("settings.contentPrefs"), go: go("/settings/content") },
                 { i: "family-restroom", n: "Family pairing", go: go("/settings/family") },
                 { i: "schedule", n: "Screen time", value: duration(today), go: go("/settings/screen-time") },
               ],
             },
             {
-              h: "Support",
+              h: t("settings.support"),
               rows: [
                 { i: "support-agent", n: "Contact support", go: go("/support") },
                 { i: "flag", n: "My reports", go: go("/reports") },
@@ -56,10 +59,10 @@ export default function Settings() {
         <Pressable
           onPress={() => void signOut().then(() => router.replace("/"))}
           accessibilityRole="button"
-          accessibilityLabel="Log out"
+          accessibilityLabel={t("settings.logout")}
           style={styles.logout}
         >
-          <Text style={styles.logoutText}>Log out</Text>
+          <Text style={styles.logoutText}>{t("settings.logout")}</Text>
         </Pressable>
       </Page>
     </Screen>

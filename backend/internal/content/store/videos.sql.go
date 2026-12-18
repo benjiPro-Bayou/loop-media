@@ -736,6 +736,71 @@ func (q *Queries) PublishVideo(ctx context.Context, arg PublishVideoParams) (Con
 	return i, err
 }
 
+const rankPool = `-- name: RankPool :many
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix FROM content.videos
+WHERE state = 'published' AND audience = 'everyone'
+  AND published_at > $1::timestamptz
+  AND published_at <= $2::timestamptz
+ORDER BY published_at DESC, id DESC
+LIMIT $3
+`
+
+type RankPoolParams struct {
+	SinceAt  time.Time
+	AsOf     time.Time
+	RowLimit int32
+}
+
+// Candidates for the For You feed (ADR 0056): published for everyone in
+// (since, as_of], newest first.
+func (q *Queries) RankPool(ctx context.Context, arg RankPoolParams) ([]ContentVideo, error) {
+	rows, err := q.db.Query(ctx, rankPool, arg.SinceAt, arg.AsOf, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContentVideo
+	for rows.Next() {
+		var i ContentVideo
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatorID,
+			&i.State,
+			&i.Caption,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.ObjectKey,
+			&i.CreatedAt,
+			&i.UploadedAt,
+			&i.PublishedAt,
+			&i.MediaToken,
+			&i.MediaPrefix,
+			&i.DurationMs,
+			&i.Width,
+			&i.Height,
+			&i.RejectReason,
+			&i.Look,
+			&i.SoundID,
+			&i.Audience,
+			&i.AllowComments,
+			&i.AllowDuet,
+			&i.Location,
+			&i.CoverMs,
+			&i.PublishAt,
+			&i.Edit,
+			&i.RemixOf,
+			&i.Remix,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const releaseVideo = `-- name: ReleaseVideo :one
 UPDATE content.videos
 SET state = CASE WHEN publish_at > now() THEN 'scheduled'::content.video_state ELSE 'published'::content.video_state END,

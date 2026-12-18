@@ -19,6 +19,9 @@ func withCountry(c string) userOpt { return func(m jwt.MapClaims) { m["country"]
 // a known country only, never next to a video with open reports or an
 // excluded hashtag.
 func TestAdServing(t *testing.T) {
+	// Slot positions are checked against a known order: newest first.
+	rankingOff.Store(true)
+	defer rankingOff.Store(false)
 	ops := newUser(t, withRoles(authz.RoleAds), withMFA(time.Minute))
 	brand := signedUp(t)
 	adVideo := publishedVideo(t, &brand)

@@ -16,6 +16,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -74,10 +75,12 @@ const (
 )
 
 var (
-	pool    *pgxpool.Pool
-	server  *httptest.Server
-	signKey *rsa.PrivateKey
-	objects = &fakeObjects{sizes: map[string]int64{}}
+	// rankingOff switches the For You ranking off (tests that need time order).
+	rankingOff atomic.Bool
+	pool       *pgxpool.Pool
+	server     *httptest.Server
+	signKey    *rsa.PrivateKey
+	objects    = &fakeObjects{sizes: map[string]int64{}}
 	// deps is how server was built; tests that need a differently
 	// configured server (contract_test.go) start from a copy.
 	deps api.RouterDeps
@@ -250,9 +253,10 @@ func run(m *testing.M) int {
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
-			Users:         people,
-			Content:       videos,
-			Feed:          feed.New(videos, feed.Deps{Ads: ads.NewServer(pool), Reports: standingCache}),
+			Users:   people,
+			Content: videos,
+			Feed: feed.New(videos, feed.Deps{Ads: ads.NewServer(pool), Reports: standingCache,
+				Ranking: &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people), ShareFor: 0, Off: rankingOff.Load}}),
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,

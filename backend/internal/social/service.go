@@ -52,6 +52,18 @@ type Service interface {
 	// Follows reports whether follower follows followee. For other
 	// modules' own checks.
 	Follows(ctx context.Context, follower, followee uuid.UUID) (bool, error)
+	// EngagementAsOf counts each video's likes, comments and saves made up
+	// to asOf (For You feed, ADR 0056).
+	EngagementAsOf(ctx context.Context, ids []uuid.UUID, asOf time.Time) (map[uuid.UUID]Engagement, error)
+	// FollowingAsOf lists whom follower followed up to asOf.
+	FollowingAsOf(ctx context.Context, follower uuid.UUID, asOf time.Time) ([]uuid.UUID, error)
+	// BlockedIDs lists the users user blocked or was blocked by.
+	BlockedIDs(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error)
+}
+
+// Engagement is a video's counts for ranking.
+type Engagement struct {
+	Likes, Comments, Saves int64
 }
 
 // New returns the PostgreSQL-backed service.
