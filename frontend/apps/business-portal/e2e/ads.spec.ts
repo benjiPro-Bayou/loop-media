@@ -96,9 +96,12 @@ test("ads ops registers and verifies an advertiser, then a campaign goes from re
   await expectAccessible(page, "ads-campaigns");
 });
 
-test("users without the ads role are turned away", async ({ page }) => {
+test("users without the ads role get self-service, not ads operations", async ({ page }) => {
+  // Since ADR 0044 any account may advertise; only ads ops see the
+  // operations pages (self-service.spec.ts covers applying).
   resetOtp("finance");
   await page.goto("/");
   await staffSignIn(page, "finance");
-  await expect(page.getByText("This portal needs the ads role.")).toBeVisible();
+  await expect(page.getByRole("form", { name: "Advertise your business on Loop" }).or(page.getByText("Business verification"))).toBeVisible();
+  await expect(page.getByRole("link", { name: "Creative review" })).toHaveCount(0);
 });

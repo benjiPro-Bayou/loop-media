@@ -1,8 +1,9 @@
-import type { Video } from "@loop/api-client";
+import { unwrap, type Video } from "@loop/api-client";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
-import { useSound } from "../lib/discover";
+import { useApi } from "../lib/api";
+import { setWatchList, useSound } from "../lib/discover";
 import { useEngagement } from "../lib/engagement";
 import { creatorLabel, timeAgo } from "../lib/format";
 import { color, font } from "../lib/theme";
@@ -24,6 +25,17 @@ function RailButton({ icon, label, count, tint = color.text, onPress }: { icon: 
 
 export function Slide({ video, height, active, onComments, onShare, onLongPress }: { video: Video; height: number; active: boolean; onComments: () => void; onShare: () => void; onLongPress: () => void }) {
   const eng = useEngagement();
+  const { api } = useApi();
+  // A Duet or Stitch links to the video it answers (ADR 0047).
+  const openOriginal = (id: string) =>
+    api
+      .GET("/videos/{video_id}", { params: { path: { video_id: id } } })
+      .then(unwrap)
+      .then((v) => {
+        setWatchList([v], 0);
+        router.push("/watch");
+      })
+      .catch(() => undefined);
   const [more, setMore] = useState(false);
   const [paused, setPaused] = useState(false);
   useEffect(() => {
@@ -88,6 +100,28 @@ export function Slide({ video, height, active, onComments, onShare, onLongPress 
             <Caption text={video.caption} style={styles.captionText} numberOfLines={more ? undefined : 2} />
             {long && !more ? <Text style={styles.more}> more</Text> : null}
           </Text>
+        ) : null}
+        {video.remix ? (
+          <Pressable
+            style={styles.sound}
+            onPress={() => openOriginal(video.remix!.video_id)}
+            accessibilityRole="link"
+            accessibilityLabel={video.remix.kind === "stitch" ? "Open the stitched video" : "Open the original of this Duet"}
+            hitSlop={6}
+          >
+            <Icon name={video.remix.kind === "stitch" ? "content-cut" : "view-column"} size={14} />
+            <Text style={styles.soundText} numberOfLines={1}>
+              {video.remix.kind === "stitch" ? "Stitched from the original" : "Duet with the original"}
+            </Text>
+          </Pressable>
+        ) : null}
+        {video.location ? (
+          <View style={styles.sound}>
+            <Icon name="location-on" size={14} />
+            <Text style={styles.soundText} numberOfLines={1}>
+              {video.location}
+            </Text>
+          </View>
         ) : null}
         <Pressable
           style={styles.sound}

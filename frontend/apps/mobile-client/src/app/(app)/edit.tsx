@@ -1,21 +1,27 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { EditOverlay } from "../../components/EditOverlay";
+import { EditToolSheet, type EditTool } from "../../components/EditTools";
 import { IconButton, goBack, kit } from "../../components/kit";
 import { LookPanel, type LookTab } from "../../components/LookPanel";
 import { LookVideo } from "../../components/LookVideo";
 import { SoundsSheet } from "../../components/SoundsSheet";
 import { Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
 import { setCreation, useCreation } from "../../lib/creation";
+import { BACKGROUNDS, describeEdit } from "../../lib/edit";
 import { describeLook } from "../../lib/look";
 import { color, font, radius } from "../../lib/theme";
 
-// Screen 10 Edit: plays back the recorded clip with the chosen sound and
-// the editing tools. Filters, Beauty and Effects change the camera look,
-// shown live on the clip and baked into the published video (ADR 0039).
-// Text, stickers, voice, captions and trim are not built yet and say so.
+// Screen 10 Edit: plays back the recorded clip (or shows the photo or text
+// post) with the chosen sound and the editing tools. Filters, Beauty and
+// Effects change the camera look, shown live on the clip and baked into
+// the published video (ADR 0039). Text, Stickers, Voice, Captions and Trim
+// change the edit (ADR 0046): text, stickers and captions show over the
+// clip and can be dragged; the media worker bakes all of it in.
 const LOOK_TOOLS: Record<string, LookTab> = { Effects: "Effects", Filters: "Filters", Beauty: "Beauty" };
+const EDIT_TOOLS: Record<string, EditTool> = { Text: "Text", Stickers: "Stickers", Voice: "Voice", Captions: "Captions", Trim: "Trim" };
 const TOOLS: { n: string; i: IconName }[] = [
   { n: "Filters", i: "filter-vintage" },
   { n: "Beauty", i: "face-retouching-natural" },
@@ -29,7 +35,10 @@ const TOOLS: { n: string; i: IconName }[] = [
 
 export default function Edit() {
   const insets = useSafeAreaInsets();
-  const { uri, sound, look } = useCreation();
+  const { uri, sound, look, edit, kind, text } = useCreation();
+  const [tool, setTool] = useState<EditTool | null>(null);
+  const setEdit = (e: typeof edit) => setCreation({ edit: e });
+  const editText = describeEdit(edit);
   const { from } = useLocalSearchParams<{ from?: string }>();
   const next = () => (from === "post" && router.canGoBack() ? router.back() : router.push("/post"));
   const [sounds, setSounds] = useState(false);
@@ -45,7 +54,18 @@ export default function Edit() {
   return (
     <Screen style={{ backgroundColor: "#000" }}>
       <View style={styles.stage}>
-        {uri ? <LookVideo uri={uri} look={look} /> : <Text style={[kit.overlayLabel, { alignSelf: "center" }]}>RECORDED CLIP PREVIEW</Text>}
+        {kind === "text" ? (
+          <View style={[StyleSheet.absoluteFill, styles.textPost, { backgroundColor: BACKGROUNDS[edit.background ?? "night"].bg }]}>
+            <Text style={[styles.textPostText, { color: BACKGROUNDS[edit.background ?? "night"].fg }]}>{text}</Text>
+          </View>
+        ) : kind === "photo" && uri ? (
+          <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" accessibilityLabel="Your photo" />
+        ) : uri ? (
+          <LookVideo uri={uri} look={look} />
+        ) : (
+          <Text style={[kit.overlayLabel, { alignSelf: "center" }]}>RECORDED CLIP PREVIEW</Text>
+        )}
+        <EditOverlay edit={edit} onChange={setEdit} />
         <View style={[styles.top, { paddingTop: insets.top + 6 }]}>
           <IconButton icon="arrow-back-ios-new" label="Back" size={22} onPress={() => goBack("/camera")} />
           <Pressable style={styles.soundPill} onPress={() => setSounds(true)} accessibilityRole="button" accessibilityLabel={sound ? `Sound: ${sound.t}` : "Add sound"}>
@@ -63,7 +83,11 @@ export default function Edit() {
               onPress={() => {
                 const tab = LOOK_TOOLS[t.n];
                 if (tab) setPanel((p) => (p === tab ? null : tab));
-                else setNote(`${t.n} is coming soon.`);
+                else if (EDIT_TOOLS[t.n]) {
+                  setPanel(null);
+                  if (kind !== "video" && (t.n === "Voice" || t.n === "Trim")) setNote(`${t.n} works on videos.`);
+                  else setTool(EDIT_TOOLS[t.n]!);
+                }
               }}
               accessibilityRole="button"
               accessibilityLabel={t.n}
@@ -74,6 +98,14 @@ export default function Edit() {
             </Pressable>
           ))}
         </View>
+        {editText && !panel ? (
+          <View style={[styles.lookTag, { bottom: lookText ? 46 : 12 }]} accessibilityLabel={`Edit: ${editText}`}>
+            <Icon name="content-cut" size={14} tint={color.accent} />
+            <Text style={styles.lookText} numberOfLines={1}>
+              {editText}
+            </Text>
+          </View>
+        ) : null}
         {lookText && !panel ? (
           <View style={styles.lookTag} accessibilityLabel={`Look: ${lookText}`}>
             <Icon name="auto-awesome" size={14} tint={color.accent} />
@@ -105,6 +137,7 @@ export default function Edit() {
         </View>
       </View>
       <SoundsSheet visible={sounds} onClose={() => setSounds(false)} />
+      <EditToolSheet tool={tool} edit={edit} onChange={setEdit} onClose={() => setTool(null)} />
     </Screen>
   );
 }
@@ -127,5 +160,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 10 },
   story: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: color.surface3, borderRadius: radius.lg, minHeight: 52 },
   storyDot: { width: 20, height: 20, borderRadius: 10, backgroundColor: "#6fd0c9" },
+  textPost: { alignItems: "center", justifyContent: "center", padding: 32 },
+  textPostText: { fontFamily: font.uiBold, fontSize: 30, lineHeight: 38, textAlign: "center" },
   storyText: { fontFamily: font.uiBold, fontSize: 15, color: color.text },
 });

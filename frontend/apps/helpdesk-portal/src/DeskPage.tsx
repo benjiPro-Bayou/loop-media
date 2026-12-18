@@ -4,14 +4,14 @@ import { Icon, onTabListKeyDown } from "@loop/ui";
 import { age, navigate, OpsAvatar, OpsLink, OpsNotice, OpsShell } from "@loop/ui/ops";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useApi } from "./api";
+import { CustomerCoins } from "./CustomerCoins";
 import { CATEGORY_LABEL, day, PRIORITIES, slaLabel, STATUS_LABEL, ticketRef, time, VIEWS, type Ticket, type TicketDetail, type View } from "./format";
 
 // Design O1 Support desk: queue tabs on the left, the conversation with
 // internal notes, macros and reply in the middle, the customer on the
 // right. core-api checks the support role and step-up MFA on every call.
-// The design's coin balance, spend and transactions panel needs the
-// payments ledger per user, which has no agent-facing API yet, so the
-// customer panel shows the profile and previous tickets only.
+// The customer panel shows the profile, the customer's coins (opened on
+// purpose, as each look is audited) and previous tickets.
 type Profile = Schemas["UserProfile"];
 type Macro = Schemas["HelpdeskMacro"];
 type Stats = Schemas["HelpdeskStats"];
@@ -411,6 +411,7 @@ function TicketPane({ id, me, onChange }: { id: string; me: string | undefined; 
             </div>
           </dl>
         ) : null}
+        <CustomerCoins key={t.requester_id} userId={t.requester_id} />
         <h3 className="hd-h3">Previous tickets</h3>
         {history.length ? (
           <ul className="hd-history">

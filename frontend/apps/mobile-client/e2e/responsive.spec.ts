@@ -65,7 +65,7 @@ const screens = [
   "/camera", "/edit", "/post", "/interests", "/live/preview", "/go-live", "/duet", "/analytics",
   "/settings", "/settings/account", "/settings/privacy", "/settings/security", "/settings/notifications", "/settings/content", "/settings/screen-time",
   "/report?reason=Spam%20or%20scams&creator=someone", "/report/done?creator=someone", "/reports",
-  "/settings/profile", "/sound/00000000-0000-0000-0000-000000000000", "/playlist/00000000-0000-0000-0000-000000000000", "/watch",
+  "/settings/profile", "/settings/family", "/sound/00000000-0000-0000-0000-000000000000", "/playlist/00000000-0000-0000-0000-000000000000", "/watch",
 ];
 
 test("every screen fits small phones and tablets and passes accessibility checks", async ({ page }) => {

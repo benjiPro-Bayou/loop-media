@@ -105,8 +105,12 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, handle
 			return err
 		}
 		state, publishedAt := store.ContentVideoStatePublished, ptr(time.Now().UTC())
-		if held {
+		switch {
+		case held:
 			state, publishedAt = store.ContentVideoStateInReview, nil
+		case cur.PublishAt != nil && cur.PublishAt.After(*publishedAt):
+			// Scheduled post (ADR 0045): PublishDue publishes it.
+			state, publishedAt = store.ContentVideoStateScheduled, nil
 		}
 		prefix := r.Prefix
 		v, err := q.MarkTranscoded(ctx, store.MarkTranscodedParams{
@@ -136,6 +140,9 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, handle
 			_, err = rules.FileReview(ctx, tx, rules.Target{Type: "video", ID: v.ID}, HoldReason, "First videos",
 				"Held before publishing: one of the first videos of an account under a day old.")
 			return err
+		}
+		if state == store.ContentVideoStateScheduled {
+			return nil
 		}
 		_, err = events.Write(ctx, tx, publishedEvent(v))
 		return err

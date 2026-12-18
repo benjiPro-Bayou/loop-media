@@ -3,6 +3,9 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Chip, Empty, Header, IconButton, PreviewTag, SectionLabel, SmallButton, Tile } from "../../components/kit";
 import { Avatar, Icon, Screen, type IconName } from "../../components/ui";
+import { unwrap } from "@loop/api-client";
+import { useApi } from "../../lib/api";
+import { setWatchList } from "../../lib/discover";
 import { useEngagement } from "../../lib/engagement";
 import { timeAgo } from "../../lib/format";
 import { useNotifications, type Notification } from "../../lib/inbox";
@@ -12,9 +15,10 @@ import { useProfile } from "../../lib/videos";
 
 // Screen 14 Activity: notifications filtered by kind, from /notifications
 // (opening the screen marks them read). Preview test builds show the
-// design's sample activity instead. Mentions have no event yet.
+// design's sample activity instead. Mentions come from comments and
+// captions (ADR 0042).
 const FILTERS = ["All", "Likes", "Comments", "Mentions", "Followers"] as const;
-const KIND: Record<string, Notification["kind"] | undefined> = { Likes: "like", Comments: "comment", Followers: "follow" };
+const KIND: Record<string, Notification["kind"] | undefined> = { Likes: "like", Comments: "comment", Mentions: "mention", Followers: "follow" };
 
 export default function Activity() {
   const params = useLocalSearchParams<{ f?: string }>();
@@ -62,7 +66,7 @@ export default function Activity() {
         ) : !preview && liveList.length ? (
           liveList.map((n) => <NotificationRow key={n.id} n={n} />)
         ) : !preview && live.loading ? null : (
-          <Empty icon="notifications-none" title="No activity yet" detail={preview ? undefined : "Likes, comments and new followers show up here."} />
+          <Empty icon="notifications-none" title="No activity yet" detail={preview ? undefined : "Likes, comments, mentions and new followers show up here."} />
         )}
       </ScrollView>
     </Screen>
@@ -79,6 +83,7 @@ const LOOK: Record<Notification["kind"], { icon: IconName; bg: string; text: str
   account_action: { icon: "gavel", bg: color.live, text: "" },
   video_removed: { icon: "block", bg: color.live, text: "" },
   appeal_decided: { icon: "gavel", bg: color.accent, text: "" },
+  mention: { icon: "alternate-email", bg: color.accent, text: "" },
 };
 
 const ACCOUNT_TEXT: Record<string, string> = {
@@ -90,6 +95,7 @@ const ACCOUNT_TEXT: Record<string, string> = {
 };
 
 function NotificationRow({ n }: { n: Notification }) {
+  const { api } = useApi();
   const eng = useEngagement();
   const { profile } = useProfile(n.actor_id ?? undefined, { fresh: false });
   const look = LOOK[n.kind];
@@ -117,10 +123,25 @@ function NotificationRow({ n }: { n: Notification }) {
                 ? n.status === "overturned"
                   ? "We reviewed your appeal again and reversed our decision."
                   : "We reviewed your appeal again and kept our decision."
-                : look.text;
+                : n.kind === "mention"
+                  ? n.comment_id
+                    ? "mentioned you in a comment."
+                    : "mentioned you in a video."
+                  : look.text;
   const followed = n.actor_id ? eng.has("follow", n.actor_id) : false;
+  const openVideo = (id: string) =>
+    api
+      .GET("/videos/{video_id}", { params: { path: { video_id: id } } })
+      .then(unwrap)
+      .then((v) => {
+        setWatchList([v], 0);
+        router.push("/watch");
+      })
+      .catch(() => undefined);
   const open = () =>
-    n.kind === "support_reply" && n.ticket_id
+    n.kind === "mention" && n.video_id
+      ? void openVideo(n.video_id)
+      : n.kind === "support_reply" && n.ticket_id
       ? router.push({ pathname: "/support/[id]", params: { id: n.ticket_id } })
       : n.kind === "report_decided"
         ? router.push("/reports")
@@ -146,7 +167,7 @@ function NotificationRow({ n }: { n: Notification }) {
       {n.kind === "follow" && n.actor_id ? (
         <SmallButton label={followed ? "Friends" : "Follow back"} tone={followed ? "surface" : "accent"} onPress={() => void eng.toggle("follow", n.actor_id!)} />
       ) : n.video_id ? (
-        <Tile style={styles.thumb} a11y="Your video" onPress={() => router.push("/me")} />
+        <Tile style={styles.thumb} a11y={n.kind === "mention" ? "The video" : "Your video"} onPress={open} />
       ) : null}
     </View>
   );

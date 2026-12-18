@@ -22,6 +22,7 @@ import android.opengl.EGLSurface;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Log;
@@ -153,6 +154,14 @@ public final class LivePipeline implements SurfaceTexture.OnFrameAvailableListen
   private Surface encoderSurface;
   private AudioLoop audio;
   private volatile boolean muted;
+  // Reconnect and adaptive bitrate (ADR 0048).
+  static final long RECONNECT_WINDOW_MS = 25_000; // the server waits 30 s
+  private String pubUrl;
+  private String pubKey;
+  private boolean wasLive;
+  private long droppedAtMs;
+  private int attempts;
+  private Bitrate abr = new Bitrate(VIDEO_BPS);
 
   public LivePipeline(Context context, Events events) {
     this.context = context.getApplicationContext();
@@ -212,12 +221,25 @@ public final class LivePipeline implements SurfaceTexture.OnFrameAvailableListen
   }
 
   public void publish(String url, String key) {
-    gl.post(() -> startPublishing(url, key));
+    gl.post(() -> {
+      if (pub != null) return;
+      gl.removeCallbacks(retry);
+      pubUrl = url;
+      pubKey = key;
+      wasLive = false;
+      attempts = 0;
+      abr = new Bitrate(VIDEO_BPS);
+      startPublishing(url, key);
+    });
   }
 
   public void stopPublishing() {
     gl.post(() -> {
-      if (pub == null) return;
+      boolean retrying = pubUrl != null && pub == null;
+      pubUrl = null;
+      pubKey = null;
+      gl.removeCallbacks(retry);
+      if (pub == null && !retrying) return;
       endPublishing();
       events.onState("ended", null);
     });
@@ -227,6 +249,8 @@ public final class LivePipeline implements SurfaceTexture.OnFrameAvailableListen
     gl.post(() -> {
       if (released) return;
       released = true;
+      pubUrl = null;
+      gl.removeCallbacks(retry);
       endPublishing();
       closeCamera();
       if (finder != null) finder.close();
@@ -688,6 +712,11 @@ public final class LivePipeline implements SurfaceTexture.OnFrameAvailableListen
       pub = new RtmpPublisher(url, key, new RtmpPublisher.Listener() {
         @Override
         public void onPublishing() {
+          gl.post(() -> {
+            wasLive = true;
+            attempts = 0;
+            droppedAtMs = 0;
+          });
           events.onState("live", null);
         }
 
@@ -696,7 +725,7 @@ public final class LivePipeline implements SurfaceTexture.OnFrameAvailableListen
           gl.post(() -> {
             if (pub == null) return;
             endPublishing();
-            events.onState("failed", reason);
+            reconnectOrFail(reason);
           });
         }
 
@@ -707,10 +736,11 @@ public final class LivePipeline implements SurfaceTexture.OnFrameAvailableListen
       }, HttpsURLConnection.getDefaultHostnameVerifier(), 10_000);
     } catch (IllegalArgumentException e) {
       pub = null;
+      pubUrl = null;
       events.onState("failed", e.getMessage());
       return;
     }
-    pub.setMetadata(OUT_W, OUT_H, FPS, VIDEO_BPS / 1000, AUDIO_BPS / 1000, SAMPLE_RATE, false);
+    pub.setMetadata(OUT_W, OUT_H, FPS, abr.current() / 1000, AUDIO_BPS / 1000, SAMPLE_RATE, false);
     try {
       startVideoEncoder();
     } catch (Exception e) {
@@ -724,14 +754,71 @@ public final class LivePipeline implements SurfaceTexture.OnFrameAvailableListen
     pub.start();
     openCamera();
     gl.postDelayed(heartbeat, 100);
+    gl.postDelayed(adapt, 1000);
   }
+
+  /**
+   * After a drop the stream stays LIVE on the server for 30 seconds: try
+   * again with the same key, sooner at first, for up to 25 seconds. A
+   * stream that never got through fails at once.
+   */
+  private void reconnectOrFail(String reason) {
+    long now = SystemClock.elapsedRealtime();
+    if (pubUrl == null || !wasLive) {
+      events.onState("failed", reason);
+      return;
+    }
+    if (droppedAtMs == 0) droppedAtMs = now;
+    long left = RECONNECT_WINDOW_MS - (now - droppedAtMs);
+    if (left <= 0) {
+      pubUrl = null;
+      events.onState("failed", reason);
+      return;
+    }
+    long wait = Math.min(4000L, 1000L << Math.min(attempts, 2));
+    attempts++;
+    events.onState("reconnecting", String.valueOf(Math.max(1, left / 1000)));
+    gl.postDelayed(retry, Math.min(wait, left));
+  }
+
+  private final Runnable retry = new Runnable() {
+    @Override
+    public void run() {
+      if (released || pub != null || pubUrl == null) return;
+      startPublishing(pubUrl, pubKey);
+    }
+  };
+
+  /** Once a second: adjust the encoder bitrate to what the network carries. */
+  private final Runnable adapt = new Runnable() {
+    @Override
+    public void run() {
+      RtmpPublisher p = pub;
+      MediaCodec v = venc;
+      if (p == null || v == null || released) return;
+      int next = abr.tick(p.framesDropped(), p.queuedBytes());
+      if (next > 0) {
+        try {
+          Bundle b = new Bundle();
+          b.putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, next);
+          v.setParameters(b);
+          events.onState("bitrate", String.valueOf(next / 1000));
+        } catch (IllegalStateException ignored) {
+          // stopping
+        }
+      }
+      gl.postDelayed(this, 1000);
+    }
+  };
 
   private void startVideoEncoder() throws Exception {
     MediaFormat f = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, OUT_W, OUT_H);
     f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-    f.setInteger(MediaFormat.KEY_BIT_RATE, VIDEO_BPS);
+    f.setInteger(MediaFormat.KEY_BIT_RATE, abr.current());
     f.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
     f.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
+    // Variable bitrate, so the adaptive bitrate's changes take effect.
+    f.setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR);
     // Baseline: no B-frames, so FLV composition times stay 0.
     f.setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline);
     f.setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel31);
@@ -742,7 +829,7 @@ public final class LivePipeline implements SurfaceTexture.OnFrameAvailableListen
       venc.reset(); // this encoder takes no profile settings: use its defaults
       MediaFormat plain = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, OUT_W, OUT_H);
       plain.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-      plain.setInteger(MediaFormat.KEY_BIT_RATE, VIDEO_BPS);
+      plain.setInteger(MediaFormat.KEY_BIT_RATE, abr.current());
       plain.setInteger(MediaFormat.KEY_FRAME_RATE, FPS);
       plain.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
       venc.configure(plain, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -827,6 +914,7 @@ public final class LivePipeline implements SurfaceTexture.OnFrameAvailableListen
 
   private void endPublishing() {
     gl.removeCallbacks(heartbeat);
+    gl.removeCallbacks(adapt);
     RtmpPublisher p = pub;
     pub = null;
     if (audio != null) {

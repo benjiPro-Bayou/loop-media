@@ -215,3 +215,32 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (U
 	)
 	return i, err
 }
+
+const usersByHandles = `-- name: UsersByHandles :many
+SELECT id, handle FROM users.users WHERE handle = ANY($1::text[])
+`
+
+type UsersByHandlesRow struct {
+	ID     uuid.UUID
+	Handle string
+}
+
+func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]UsersByHandlesRow, error) {
+	rows, err := q.db.Query(ctx, usersByHandles, handles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsersByHandlesRow
+	for rows.Next() {
+		var i UsersByHandlesRow
+		if err := rows.Scan(&i.ID, &i.Handle); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -34,6 +34,9 @@ type Probe struct {
 	Height     int32
 	HasAudio   bool
 	FPS        float64 // average frame rate of the video stream; 0 if unknown
+	// CoverMS is the creator's cover frame (ADR 0045), set by the worker
+	// from video.uploaded, not by probing; 0 means the default.
+	CoverMS int32
 }
 
 // Rendition is one HLS variant.
@@ -210,10 +213,14 @@ func (f FFmpeg) Transcode(ctx context.Context, src string, p Probe, dir string) 
 		}
 		out.Renditions = append(out.Renditions, Rendition{Name: r.Name, Short: target, VideoKbps: r.VideoKbps})
 	}
-	// Thumbnail at 1 s (or the middle of a shorter clip), 360 px short side.
+	// Thumbnail at the cover frame, else 1 s (or the middle of a shorter
+	// clip), 360 px short side.
 	at := 1.0
 	if p.DurationMS > 0 && p.DurationMS < 2000 {
 		at = float64(p.DurationMS) / 2000
+	}
+	if p.CoverMS > 0 && (p.DurationMS == 0 || p.CoverMS < p.DurationMS-100) {
+		at = float64(p.CoverMS) / 1000
 	}
 	tw, th := scaled(p.Width, p.Height, min(360, short)&^1)
 	if err := f.run(ctx, []string{"-nostdin", "-hide_banner", "-loglevel", "error",
@@ -267,8 +274,12 @@ func (f FFmpeg) Bake(ctx context.Context, src string, p Probe, look Look, dir st
 		return "", Probe{}, fmt.Errorf("media: work dir %q cannot be used in a filter graph", dir)
 	}
 	graph, useCube := look.filterGraph(p.Width, p.Height, cube)
-	if graph == "" && look.Slim == 0 {
+	d := look.decor()
+	if graph == "" && look.Slim == 0 && !d.any() {
 		return src, p, nil
+	}
+	if graph == "" && look.Slim == 0 {
+		return f.decorate(ctx, src, p, d, dir)
 	}
 	if useCube {
 		if err := look.Colour().writeCube(cube); err != nil {
@@ -296,13 +307,61 @@ func (f FFmpeg) Bake(ctx context.Context, src string, p Probe, look Look, dir st
 	if err != nil {
 		return "", Probe{}, err
 	}
+	if d.any() {
+		return f.decorate(ctx, out, bp, d, dir)
+	}
 	return out, bp, nil
+}
+
+// decorate draws animated effects and AR masks (ADR 0050) on every frame
+// in Go, finding faces every third frame when a mask needs them, writing
+// dir/decorated.mkv.
+func (f FFmpeg) decorate(ctx context.Context, src string, p Probe, d decor, dir string) (string, Probe, error) {
+	out := filepath.Join(dir, "decorated.mkv")
+	encode := []string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
+		"-c:a", "copy", "-f", "matroska", out}
+	fps := p.FPS
+	if fps <= 0 {
+		fps = 30
+	}
+	var tracker face.Tracker
+	var faces []face.Face
+	err := f.frameLoop(ctx, src, p, encode, func(n int, in, outFrame []byte) {
+		if d.mask > 0 && n%3 == 0 {
+			faces = tracker.Update(face.Detect(in, int(p.Width), int(p.Height)))
+		}
+		copy(outFrame, in)
+		d.frame(outFrame, int(p.Width), int(p.Height), float64(n)/fps, faces)
+	})
+	if err != nil {
+		return "", Probe{}, err
+	}
+	dp, err := f.Probe(ctx, out)
+	if err != nil {
+		return "", Probe{}, err
+	}
+	return out, dp, nil
 }
 
 // bakeSlim decodes the video to raw RGB frames at a constant rate, finds
 // and tracks faces (every third frame) and slims them in Go, then encodes
 // the frames with the rest of the look and the original audio.
 func (f FFmpeg) bakeSlim(ctx context.Context, src string, p Probe, slim float64, encode []string) error {
+	var tracker face.Tracker
+	var faces []face.Face
+	return f.frameLoop(ctx, src, p, encode, func(n int, in, out []byte) {
+		if n%3 == 0 {
+			faces = tracker.Update(face.Detect(in, int(p.Width), int(p.Height)))
+		}
+		copy(out, in)
+		face.Warp(out, in, int(p.Width), int(p.Height), faces, slim)
+	})
+}
+
+// frameLoop decodes src to raw RGB frames at a constant rate, lets fn
+// turn each frame (in) into the output frame (out), and encodes the
+// result with encode and src's audio.
+func (f FFmpeg) frameLoop(ctx context.Context, src string, p Probe, encode []string, fn func(n int, in, out []byte)) error {
 	w, h := int(p.Width), int(p.Height)
 	if w < 2 || h < 2 || w*h > 4096*4096 {
 		return fmt.Errorf("%w: frame size %dx%d", ErrUnreadable, w, h)
@@ -345,8 +404,6 @@ func (f FFmpeg) bakeSlim(ctx context.Context, src string, p Probe, slim float64,
 	}
 	in := make([]byte, w*h*3)
 	out := make([]byte, w*h*3)
-	var tracker face.Tracker
-	var faces []face.Face
 	var loopErr error
 	for n := 0; ; n++ {
 		if _, err := io.ReadFull(frames, in); err != nil {
@@ -355,11 +412,7 @@ func (f FFmpeg) bakeSlim(ctx context.Context, src string, p Probe, slim float64,
 			}
 			break
 		}
-		if n%3 == 0 {
-			faces = tracker.Update(face.Detect(in, w, h))
-		}
-		copy(out, in)
-		face.Warp(out, in, w, h, faces, slim)
+		fn(n, in, out)
 		if _, err := sink.Write(out); err != nil {
 			loopErr = err
 			break

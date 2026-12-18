@@ -123,15 +123,18 @@ func TestFFmpegBake(t *testing.T) {
 	}
 	// Face slimming runs frames through Go; with and without the rest.
 	looks = append(looks, Look{Slim: 0.8}, Look{Slim: 0.5, Filter: "noir", Effect: "glow"})
+	// Animated effects and masks (ADR 0050) are drawn in Go, alone and
+	// after the rest of the look.
+	looks = append(looks, Look{Mask: "crown"}, Look{Mask: "glasses", Effect: "hearts", Slim: 0.4})
 	for _, l := range looks {
-		name := fmt.Sprintf("%s-%s-slim%.1f", l.Filter, l.Effect, l.Slim)
+		name := fmt.Sprintf("%s-%s-%s-slim%.1f", l.Filter, l.Effect, l.Mask, l.Slim)
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			out, bp, err := f.Bake(ctx, "testdata/clip.mp4", p, l, dir)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.HasSuffix(out, "baked.mkv") || bp.Format != "matroska" || bp.HasAudio != p.HasAudio {
+			if !(strings.HasSuffix(out, "baked.mkv") || strings.HasSuffix(out, "decorated.mkv")) || bp.Format != "matroska" || bp.HasAudio != p.HasAudio {
 				t.Fatalf("baked %s %+v", out, bp)
 			}
 			if bp.DurationMS < p.DurationMS-200 || bp.Width < p.Width-2 || bp.Height != p.Height {

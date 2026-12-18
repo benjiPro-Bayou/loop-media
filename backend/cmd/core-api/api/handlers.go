@@ -51,6 +51,7 @@ type Services struct {
 	Analytics     analytics.Service
 	Rules         rules.Admin
 	Logs          admin.Logs
+	Health        admin.HealthChecker
 	DeadLetters   admin.DeadLetters
 	Roles         identity.Service
 	// Events holds the open event streams (ADR 0032); nil disables them.
@@ -90,7 +91,31 @@ func (h *Handlers) videoOut(v content.Video) Video {
 		out.RejectReason = &r
 	}
 	out.SoundId = v.SoundID
+	if o := v.Options; o.Audience != "" {
+		a := VideoAudience(o.Audience)
+		out.Audience, out.AllowComments, out.AllowDuet = &a, &o.AllowComments, &o.AllowDuet
+		if o.Location != "" {
+			out.Location = &o.Location
+		}
+		out.PublishAt = o.PublishAt
+	}
+	if r := v.Remix; r != nil {
+		out.Remix = &RemixRef{VideoId: r.Of, Kind: RemixRefKind(r.Kind)}
+	}
 	return out
+}
+
+func (h *Handlers) UpdateVideoOptions(ctx context.Context, req UpdateVideoOptionsRequestObject) (UpdateVideoOptionsResponseObject, error) {
+	in := content.OptionsPatch{AllowComments: req.Body.AllowComments, AllowDuet: req.Body.AllowDuet, Location: req.Body.Location}
+	if req.Body.Audience != nil {
+		a := string(*req.Body.Audience)
+		in.Audience = &a
+	}
+	v, err := h.S.Content.UpdateOptions(ctx, req.VideoId, in)
+	if err != nil {
+		return nil, err
+	}
+	return UpdateVideoOptions200JSONResponse(h.videoOut(v)), nil
 }
 
 func payoutOut(p payments.Payout) Payout {
@@ -115,7 +140,7 @@ func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadReq
 	if req.Body.Caption != nil {
 		in.Caption = *req.Body.Caption
 	}
-	if l := req.Body.Look; l != nil && (l.Filter != nil || l.Smooth != nil || l.Brighten != nil || l.Slim != nil || l.Effect != nil) {
+	if l := req.Body.Look; l != nil && (l.Filter != nil || l.Smooth != nil || l.Brighten != nil || l.Slim != nil || l.Effect != nil || l.Mask != nil) {
 		b, err := json.Marshal(l)
 		if err != nil {
 			return nil, err
@@ -123,6 +148,45 @@ func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadReq
 		in.Look = b
 	}
 	in.SoundID = req.Body.SoundId
+	if ed := req.Body.Edit; ed != nil {
+		b, err := json.Marshal(ed)
+		if err != nil {
+			return nil, err
+		}
+		if string(b) != "{}" {
+			in.Edit = b
+		}
+	}
+	if r := req.Body.Remix; r != nil {
+		in.Remix = &content.Remix{Of: r.VideoId, Kind: string(r.Kind)}
+		if r.Layout != nil {
+			in.Remix.Layout = string(*r.Layout)
+		}
+		if r.Swap != nil {
+			in.Remix.Swap = *r.Swap
+		}
+		if r.StitchMs != nil {
+			in.Remix.StitchMS = *r.StitchMs
+		}
+	}
+	b := req.Body
+	if b.Audience != nil || b.AllowComments != nil || b.AllowDuet != nil || b.Location != nil || b.CoverMs != nil || b.PublishAt != nil {
+		o := content.DefaultOptions()
+		if b.Audience != nil {
+			o.Audience = string(*b.Audience)
+		}
+		if b.AllowComments != nil {
+			o.AllowComments = *b.AllowComments
+		}
+		if b.AllowDuet != nil {
+			o.AllowDuet = *b.AllowDuet
+		}
+		if b.Location != nil {
+			o.Location = *b.Location
+		}
+		o.CoverMS, o.PublishAt = b.CoverMs, b.PublishAt
+		in.Options = &o
+	}
 	t, err := h.S.Content.StartUpload(ctx, in)
 	if err != nil {
 		return nil, err
@@ -156,12 +220,22 @@ func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFe
 	if err != nil {
 		return nil, err
 	}
-	items := make([]Video, len(page.Items))
-	for i, it := range page.Items {
-		items[i] = h.videoOut(it.Video)
-		if p := it.Promotion; p != nil {
-			items[i].Promotion = &Promotion{CampaignId: p.CampaignID, AdvertiserName: p.AdvertiserName, LandingUrl: p.LandingURL}
+	// The caller's keyword filter (ADR 0042) leaves videos out of this
+	// page; the cursor still moves past them.
+	var keywords []string
+	if a, err := h.S.Users.Settings(ctx); err == nil {
+		keywords = a.Effective.Content.Keywords
+	}
+	items := make([]Video, 0, len(page.Items))
+	for _, it := range page.Items {
+		if it.Promotion == nil && !keep(it.Video.Caption, keywords) {
+			continue
 		}
+		v := h.videoOut(it.Video)
+		if p := it.Promotion; p != nil {
+			v.Promotion = &Promotion{CampaignId: p.CampaignID, AdvertiserName: p.AdvertiserName, LandingUrl: p.LandingURL}
+		}
+		items = append(items, v)
 	}
 	return GetFeed200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }

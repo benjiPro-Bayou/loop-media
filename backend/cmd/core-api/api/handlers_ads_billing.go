@@ -22,7 +22,11 @@ func (h *Handlers) GetAdvertiserBilling(ctx context.Context, req GetAdvertiserBi
 	if err != nil {
 		return nil, err
 	}
-	out := GetAdvertiserBilling200JSONResponse{AdvertiserId: b.AdvertiserID, Currencies: make([]CurrencyBilling, len(b.Currencies))}
+	return GetAdvertiserBilling200JSONResponse(billingOut(b)), nil
+}
+
+func billingOut(b ads.Billing) AdvertiserBilling {
+	out := AdvertiserBilling{AdvertiserId: b.AdvertiserID, Currencies: make([]CurrencyBilling, len(b.Currencies))}
 	for i, c := range b.Currencies {
 		out.Currencies[i] = CurrencyBilling{Currency: c.Currency, Funds: c.Funds, CreditLimit: c.CreditLimit, Reserved: c.Reserved,
 			Spent: c.Spent, Available: c.Available}
@@ -31,7 +35,7 @@ func (h *Handlers) GetAdvertiserBilling(ctx context.Context, req GetAdvertiserBi
 			out.Currencies[i].PendingCreditLimit = &p
 		}
 	}
-	return out, nil
+	return out
 }
 
 func (h *Handlers) RecordTopUp(ctx context.Context, req RecordTopUpRequestObject) (RecordTopUpResponseObject, error) {

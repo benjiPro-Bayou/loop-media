@@ -76,7 +76,8 @@ test("creator edits their bio and link, and finds Discover, sound and LIVE searc
   await page.getByLabel("Bio").fill(bio);
   await page.getByLabel("Link", { exact: true }).fill("loop.example/book");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText(bio)).toBeVisible();
+  // The edit screen keeps its field: look for the profile text, not the textarea.
+  await expect(page.getByText(bio).and(page.locator("div"))).toBeVisible();
   await expect(page.getByRole("link", { name: /loop\.example\/book/ })).toBeVisible();
 
   // A playlist from the profile.
@@ -99,4 +100,30 @@ test("creator edits their bio and link, and finds Discover, sound and LIVE searc
   await expect(page.getByText(/original sound|No sounds for/).filter({ visible: true }).first()).toBeVisible();
   await page.getByRole("tab", { name: "LIVE" }).click();
   await expect(page.getByText(/No one is LIVE for this search|watching/).filter({ visible: true }).first()).toBeVisible();
+});
+
+test("settings follow the account and family pairing makes a code", async ({ page }) => {
+  await signIn(page);
+  // In-app navigation: on the web the session lives in memory, so a reload
+  // would sign out.
+  await page.getByRole("button", { name: "Me", exact: true }).click();
+  await page.getByRole("button", { name: "Settings and privacy" }).click();
+  await page.getByRole("button", { name: /^Privacy/ }).click();
+  const priv = page.getByRole("switch", { name: "Private account" });
+  const was = await priv.isChecked();
+  // Saved on the server: the PUT answers with the stored settings.
+  const saved = page.waitForResponse((r) => r.url().endsWith("/v1/settings") && r.request().method() === "PUT");
+  await priv.click();
+  expect((await (await saved).json()).settings.privacy.private_account).toBe(!was);
+  await expect(priv).toBeChecked({ checked: !was });
+  const restored = page.waitForResponse((r) => r.url().endsWith("/v1/settings") && r.request().method() === "PUT");
+  await priv.click();
+  expect((await (await restored).json()).settings.privacy.private_account).toBe(was);
+
+  await page.goBack();
+  await page.getByRole("button", { name: /^Screen time/ }).click();
+  await expect(page.getByText(/Daily average/)).toBeVisible();
+  await page.getByRole("button", { name: /Family pairing|Managed by a parent/ }).click();
+  await page.getByRole("button", { name: "Get a pairing code" }).click();
+  await expect(page.getByText(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/)).toBeVisible();
 });

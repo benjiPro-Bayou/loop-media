@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -22,6 +23,13 @@ var PushSubjects = Subjects
 type Pusher struct {
 	q    *store.Queries
 	send push.Sender
+	aud  Audience
+}
+
+// WithAudience turns on @mention pushes and users' push switches.
+func (p *Pusher) WithAudience(a Audience) *Pusher {
+	p.aud = a
+	return p
 }
 
 // NewPusher returns the consumer handler.
@@ -40,9 +48,31 @@ func (p *Pusher) Handle(ctx context.Context, id uuid.UUID, subject string, body 
 	if err := json.Unmarshal(body, &pl); err != nil {
 		return nil
 	}
+	mentions, err := p.aud.mentioned(ctx, id, subject, pl, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	for _, m := range mentions {
+		data := map[string]string{"kind": KindMention, "video_id": m.VideoID.String()}
+		if m.Comment != uuid.Nil {
+			data["comment_id"] = m.Comment.String()
+		}
+		if err := p.deliver(ctx, m.ID, m.UserID, KindMention, "New mention", "Someone mentioned you.", data); err != nil {
+			return err
+		}
+	}
 	user, title, text, data := pushNotice(subject, pl)
 	if user == uuid.Nil {
 		return nil
+	}
+	return p.deliver(ctx, id, user, data["kind"], title, text, data)
+}
+
+// deliver sends one push to every device of user, once per id, if the user
+// has that kind switched on.
+func (p *Pusher) deliver(ctx context.Context, id, user uuid.UUID, kind, title, text string, data map[string]string) error {
+	if on, err := p.aud.wants(ctx, user, kind); err != nil || !on {
+		return err
 	}
 	tokens, err := p.q.ListPushTokens(ctx, user)
 	if err != nil || len(tokens) == 0 {

@@ -69,6 +69,7 @@ type Service interface {
 	// Update changes the caller's display name, bio and link. Text passes
 	// the caption filter (ADR 0024).
 	Update(ctx context.Context, in ProfileUpdate) (User, error)
+	SettingsService
 }
 
 // New returns the PostgreSQL-backed service.

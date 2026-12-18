@@ -2,12 +2,15 @@ import { forwardRef, type ReactNode } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import type { Look } from "../lib/look";
 
-// Go LIVE from the phone (ADR 0020 phase 2). Only the Android app has the
-// native encoder (modules/loop-live, LiveStage.android.tsx); iOS and the
-// web build keep the external-encoder flow, so this stand-in is never shown.
+// Go LIVE from the phone (ADR 0020 phase 2). The Android and iPhone apps
+// have the native encoder (modules/loop-live, LiveStage.android.tsx and
+// LiveStage.ios.tsx); the web build keeps the external-encoder flow, so
+// this stand-in is never shown.
 
 /** previewing, connecting, live, failed, ended, camera-error or look-error (see LivePipeline). */
-export type LiveState = "starting" | "previewing" | "camera" | "connecting" | "live" | "failed" | "ended" | "camera-error" | "look-error";
+// reconnecting (detail: seconds left) and bitrate (detail: kbit/s) come from
+// the reconnect and adaptive bitrate of ADR 0048.
+export type LiveState = "starting" | "previewing" | "camera" | "connecting" | "live" | "reconnecting" | "bitrate" | "failed" | "ended" | "camera-error" | "look-error";
 
 export interface LiveHandle {
   /** Starts streaming what the stage shows to the RTMP(S) ingest. */

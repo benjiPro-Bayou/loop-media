@@ -14,7 +14,7 @@ import { color, font } from "../lib/theme";
 // (LiveStage) instead, and with publish=<rtmp url>&key=<name> it streams
 // it, so CI can check what viewers would get. Release builds show nothing.
 export default function CameraLab() {
-  const q = useLocalSearchParams<{ filter?: string; strength?: string; smooth?: string; brighten?: string; slim?: string; effect?: string; facing?: string; live?: string; publish?: string; key?: string }>();
+  const q = useLocalSearchParams<{ filter?: string; strength?: string; smooth?: string; brighten?: string; slim?: string; effect?: string; mask?: string; facing?: string; live?: string; publish?: string; key?: string }>();
   const stage = useRef<LiveHandle>(null);
   const started = useRef<string | null>(null);
   const [state, setState] = useState("starting");
@@ -27,7 +27,7 @@ export default function CameraLab() {
   }, [ready, q.publish, q.key]);
   if (!config.previewData) return <Screen>{null}</Screen>;
   const num = (v?: string) => (v === undefined ? undefined : Number(v));
-  const look: Look = cleanLook({ filter: q.filter, strength: num(q.strength), smooth: num(q.smooth), brighten: num(q.brighten), slim: num(q.slim), effect: q.effect });
+  const look: Look = cleanLook({ filter: q.filter, strength: num(q.strength), smooth: num(q.smooth), brighten: num(q.brighten), slim: num(q.slim), effect: q.effect, mask: q.mask });
   const facing = q.facing === "front" ? "front" : "back";
   if (q.live === "1") {
     return (

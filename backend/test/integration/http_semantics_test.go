@@ -15,7 +15,7 @@ func TestUndeclaredMethodIs405WithAllow(t *testing.T) {
 	cases := []struct{ method, path, allow string }{
 		{http.MethodDelete, "/v1/users/me", "GET, PATCH"},
 		{http.MethodOptions, "/v1/videos/uploads", "POST"},
-		{"TRACE", "/v1/videos/" + uuid.NewString(), "GET"},
+		{"TRACE", "/v1/videos/" + uuid.NewString(), "GET, PATCH"},
 		{http.MethodPut, "/v1/videos/" + uuid.NewString() + "/comments", "GET, POST"},
 	}
 	for _, c := range cases {

@@ -71,6 +71,7 @@ export const VIDEO_STATE_LABEL: Record<Schemas["VideoState"], string> = {
   uploaded: "Uploaded",
   processing: "Processing",
   in_review: "In review (new account)",
+  scheduled: "Scheduled",
   published: "Published",
   rejected: "Rejected",
   removed: "Removed",

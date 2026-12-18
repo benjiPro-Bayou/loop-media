@@ -1,4 +1,5 @@
 import type { CameraType } from "expo-camera";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -9,13 +10,17 @@ import { LookPanel, type LookTab } from "../../components/LookPanel";
 import { SoundsSheet } from "../../components/SoundsSheet";
 import { Icon, Notice, Screen, type IconName } from "../../components/ui";
 import { setCreation, useCreation } from "../../lib/creation";
+import { SPEEDS } from "../../lib/edit";
 import { cleanLook, isNeutral } from "../../lib/look";
 import { color, font, radius } from "../../lib/theme";
 
 // Screen 09 Create (camera). Records a clip with the phone camera and
 // moves to Edit; Upload picks a video from the gallery instead. Beauty,
 // Filters and Effects open the look panel: the camera shows the look live
-// and the published video carries it (ADR 0039). Speed is not built yet.
+// and the published video carries it (ADR 0039). Speed records normally
+// and the media worker plays the clip at the chosen speed (ADR 0046).
+// Photo takes a picture with the phone's camera app (or picks one) and
+// Text opens the text post composer; both become short videos.
 const LENGTHS = [["10m", 600], ["60s", 60], ["15s", 15], ["Photo", 0], ["Text", 0]] as const;
 type Length = (typeof LENGTHS)[number][0];
 
@@ -23,6 +28,7 @@ export default function Camera() {
   const insets = useSafeAreaInsets();
   const cam = useRef<CameraHandle>(null);
   const { sound, look } = useCreation();
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [panel, setPanel] = useState<LookTab | null>(null);
   const styled = !isNeutral(look);
   const [facing, setFacing] = useState<CameraType>("back");
@@ -40,10 +46,22 @@ export default function Camera() {
     return () => clearTimeout(t);
   }, [note]);
 
-  const soon = (what: string) => setNote(`${what} is coming soon.`);
+  async function photo() {
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.9, allowsEditing: false };
+    let r: ImagePicker.ImagePickerResult;
+    if (Platform.OS === "web") r = await ImagePicker.launchImageLibraryAsync(opts);
+    else {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      r = perm.granted ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    }
+    const a = r.canceled ? undefined : r.assets[0];
+    if (!a) return;
+    setCreation({ uri: a.uri, kind: "photo", look: cleanLook(look), edit: {}, remix: null });
+    router.push("/edit");
+  }
   const tools: { n: string; i: IconName; run: () => void; on?: boolean }[] = [
     { n: "Flip", i: "flip-camera-ios", run: () => setFacing((f) => (f === "back" ? "front" : "back")) },
-    { n: "Speed", i: "speed", run: () => soon("Speed") },
+    { n: speed === 1 ? "Speed" : `${speed}x`, i: "speed", run: () => setSpeed((v) => SPEEDS[(SPEEDS.indexOf(v) + 1) % SPEEDS.length]!), on: speed !== 1 },
     { n: "Beauty", i: "face-retouching-natural", run: () => setPanel((p) => (p === "Beauty" ? null : "Beauty")), on: !!(look.smooth || look.brighten) },
     { n: "Filters", i: "filter-vintage", run: () => setPanel((p) => (p === "Filters" ? null : "Filters")), on: !!look.filter },
     { n: "Timer", i: "timer", run: () => setTimer((t) => !t), on: timer },
@@ -55,7 +73,8 @@ export default function Camera() {
       cam.current?.stop();
       return;
     }
-    if (length === "Photo" || length === "Text") return setNote("Photo and text posts are coming soon. Record a video or upload one.");
+    if (length === "Photo") return void photo().catch((e: Error) => setNote(e.message));
+    if (length === "Text") return router.push("/text-post");
     if (Platform.OS === "web") return setNote("Recording works in the phone app. Use Upload here.");
     if (!cam.current) return setNote("Allow camera access to record.");
     setPanel(null);
@@ -71,7 +90,7 @@ export default function Camera() {
       const max = LENGTHS.find(([n]) => n === length)![1];
       const uri = await cam.current.record({ maxDuration: max });
       if (uri) {
-        setCreation({ uri, look: cleanLook(look) });
+        setCreation({ uri, kind: "video", look: cleanLook(look), edit: speed === 1 ? {} : { speed }, remix: null });
         router.push("/edit");
       }
     } catch (e) {

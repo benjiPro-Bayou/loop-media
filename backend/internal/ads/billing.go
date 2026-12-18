@@ -138,6 +138,10 @@ func (s *service) Billing(ctx context.Context, advertiserID uuid.UUID) (Billing,
 	if _, err := s.authorizeRead(ctx); err != nil {
 		return Billing{}, err
 	}
+	return s.billing(ctx, advertiserID)
+}
+
+func (s *service) billing(ctx context.Context, advertiserID uuid.UUID) (Billing, error) {
 	out := Billing{AdvertiserID: advertiserID, Currencies: []CurrencyBilling{}}
 	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)

@@ -16,8 +16,18 @@ SELECT * FROM live.streams WHERE key_hash = sqlc.arg(key_hash) FOR UPDATE;
 SELECT * FROM live.streams WHERE creator_id = sqlc.arg(creator_id) AND status IN ('created', 'live') FOR UPDATE;
 
 -- name: StartStream :one
-UPDATE live.streams SET status = 'live', started_at = coalesce(started_at, now())
+UPDATE live.streams SET status = 'live', started_at = coalesce(started_at, now()), disconnected_at = NULL
 WHERE id = sqlc.arg(id)
+RETURNING *;
+
+-- name: MarkDisconnected :one
+UPDATE live.streams SET disconnected_at = coalesce(disconnected_at, now())
+WHERE id = sqlc.arg(id) AND status = 'live'
+RETURNING *;
+
+-- name: EndDropped :many
+UPDATE live.streams SET status = 'ended', ended_at = now()
+WHERE status = 'live' AND disconnected_at < sqlc.arg(before)::timestamptz
 RETURNING *;
 
 -- name: EndStream :one

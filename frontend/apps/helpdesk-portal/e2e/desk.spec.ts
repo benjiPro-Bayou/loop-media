@@ -49,6 +49,12 @@ test("an agent answers and solves a customer's ticket, and the customer sees the
   await page.waitForLoadState("networkidle");
   await expectAccessible(page, "helpdesk-ticket");
 
+  // The customer's coins, opened on purpose (audited).
+  const coins = page.getByRole("region", { name: "Coins" });
+  await coins.getByRole("button", { name: "Show coins" }).click();
+  await expect(coins.getByText("Balance")).toBeVisible();
+  await expect(coins.getByText("Wallet history")).toBeVisible();
+
   // Take it, leave a note, then answer with a macro and solve.
   await ticket.getByRole("button", { name: "Assign to me" }).click();
   await expect(ticket.getByRole("button", { name: "Release" })).toBeVisible();

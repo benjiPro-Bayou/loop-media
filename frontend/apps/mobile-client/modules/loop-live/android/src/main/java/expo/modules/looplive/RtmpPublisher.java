@@ -126,6 +126,13 @@ public final class RtmpPublisher {
     return dropped;
   }
 
+  /** Bytes waiting to be sent (adaptive bitrate, ADR 0048). */
+  public long queuedBytes() {
+    synchronized (lock) {
+      return queued;
+    }
+  }
+
   public boolean isPublishing() {
     synchronized (lock) {
       return publishing && !closed;

@@ -60,7 +60,7 @@ export interface paths {
         };
         /**
          * Get a video
-         * @description Published videos are visible to every signed-in user. Unpublished videos are visible only to their creator.
+         * @description Published videos are visible to every signed-in user their audience allows (everyone; friends = people the creator follows who follow back; only me). Unpublished and scheduled videos are visible only to their creator. Anything else is a 404.
          */
         get: operations["getVideo"];
         put?: never;
@@ -68,7 +68,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change a video's post options
+         * @description The creator changes who can watch, whether comments and Duet or Stitch are on, and the location label of their own video (ADR 0045). Fields left out stay as they are. Search drops a video that is no longer for everyone. Someone else's video is a 404. Safe to repeat.
+         */
+        patch: operations["updateVideoOptions"];
         trace?: never;
     };
     "/videos/{video_id}/complete": {
@@ -132,7 +136,7 @@ export interface paths {
         put?: never;
         /**
          * Add a comment
-         * @description Only published videos accept comments. Emits `comment.created` through the outbox.
+         * @description Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions.
          */
         post: operations["createComment"];
         delete?: never;
@@ -555,6 +559,26 @@ export interface paths {
          * @description Newest first, in any status, for a case's report breakdown and history. Moderator role and step-up MFA required.
          */
         get: operations["listTargetReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System health and incidents
+         * @description For the admin Overview (ADR 0043): alerts firing or pending in Prometheus as incidents, Prometheus scrape targets, and core-api's own checks of the database, event bus and relay, dead letters, search and object storage. Checked at most every 10 seconds; monitoring is false when Prometheus did not answer (then only core-api's checks are listed). Admin or moderator role required.
+         */
+        get: operations["getSystemHealth"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1397,7 +1421,7 @@ export interface paths {
         put?: never;
         /**
          * Open a conversation with a user
-         * @description Returns the existing conversation with that user, or creates it. Refused when either user has blocked the other, or for yourself.
+         * @description Returns the existing conversation with that user, or creates it. Refused when either user has blocked the other, or for yourself, and with 422 messages-restricted when the other user's message setting leaves the caller out or the caller's direct messages are off.
          */
         post: operations["openConversation"];
         delete?: never;
@@ -1424,7 +1448,7 @@ export interface paths {
         put?: never;
         /**
          * Send a message
-         * @description Members only. Refused when either user has blocked the other. Emits `message.sent` (without the text) through the outbox.
+         * @description Members only. Refused when either user has blocked the other, and with 422 messages-restricted under the same message settings as opening. Emits `message.sent` (without the text) through the outbox.
          */
         post: operations["sendMessage"];
         delete?: never;
@@ -2055,6 +2079,74 @@ export interface paths {
          * @description Links a business to the Loop account whose videos it may promote. One advertiser per account (409 otherwise). Starts with KYB pending. Recorded in the audit log. Ads role and step-up MFA required.
          */
         post: operations["createAdvertiser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your advertiser account
+         * @description Advertiser self-service (ADR 0044): the business the caller's Loop account advertises as, with its verification (KYB) status. 404 when the account has not applied. Any account, with step-up MFA.
+         */
+        get: operations["getMyAdvertiser"];
+        put?: never;
+        /**
+         * Apply to advertise
+         * @description Makes the caller's account an advertiser, pending verification by ads ops. Adults only, with a birth date on the account (422 advertiser-age); banned categories are 422; an account that already advertises is 409. Any account, with step-up MFA.
+         */
+        post: operations["applyAdvertiser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/me/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your campaigns
+         * @description The caller's campaigns, newest first. 404 when the account is not an advertiser. Step-up MFA required.
+         */
+        get: operations["listMyCampaigns"];
+        put?: never;
+        /**
+         * Submit your campaign for review
+         * @description Promotes one of the caller's own published videos; ads ops review it before it runs, and only once the business is verified. Rejected businesses get 422 advertiser-rejected. Step-up MFA required.
+         */
+        post: operations["createMyCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ads/me/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your ad money
+         * @description Funds, credit, reserved and spent budget per currency for the caller's advertiser. 404 when not an advertiser. Step-up MFA required.
+         */
+        get: operations["getMyBilling"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3420,10 +3512,338 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your settings
+         * @description The caller's privacy, notification, content and screen-time settings as they chose them, what the server enforces (effective: with a paired parent's controls on top) and the parent, if any. Users who never changed anything get the defaults.
+         */
+        get: operations["getSettings"];
+        /**
+         * Save your settings
+         * @description Replaces the caller's whole settings document. Keywords and interests are trimmed, lower-cased and de-duplicated. Comments, mentions and direct messages are enforced by the server; a parent's controls stay on top. Safe to repeat.
+         */
+        put: operations["putSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wellbeing/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your screen time
+         * @description The caller's time in the app for each of the last 14 UTC days (oldest first), with daily averages for the last 7 days and the 7 before. Kept for 90 days.
+         */
+        get: operations["getScreenTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wellbeing/usage/{day}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The UTC day, yesterday, today or tomorrow (for clocks across midnight); other days return 422. */
+                day: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Report screen time
+         * @description The app's running total of seconds in the app for one UTC day. The server keeps the largest total it was sent, so repeats and late reports are safe.
+         */
+        put: operations["recordScreenTime"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a family pairing code
+         * @description A one-time code, valid for 15 minutes, that a teen enters on their phone to be paired with the caller as their parent. Making a new code cancels the caller's older one. An account managed by a parent cannot make codes (422 family-teen).
+         */
+        post: operations["createFamilyInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Your family pairing
+         * @description The teens the caller manages and the caller's own parent, if any.
+         */
+        get: operations["getFamily"];
+        put?: never;
+        /**
+         * Pair with a parent
+         * @description Redeems a parent's code: the caller becomes a managed account and the parent can set their controls and see their screen time. Wrong or expired codes return 422 family-code-invalid; an account that is already paired, manages others, or a full family (5 accounts) also return 422.
+         */
+        post: operations["joinFamily"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/links/{teen_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unpair
+         * @description Removes a family link. The parent or the teen may do it; anyone else gets 404.
+         */
+        delete: operations["unpairFamily"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/links/{teen_id}/controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a teen's controls
+         * @description The parent's controls for a paired teen. They override the teen's own settings. Anyone but the teen's parent gets 404. Safe to repeat.
+         */
+        put: operations["setFamilyControls"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/family/links/{teen_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A teen's screen time
+         * @description A paired teen's screen time, for their parent. Anyone else gets 404.
+         */
+        get: operations["getTeenScreenTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SystemHealth: {
+            /** Format: date-time */
+            checked_at: string;
+            /** @description Whether Prometheus answered. */
+            monitoring: boolean;
+            incidents: components["schemas"]["Incident"][];
+            components: components["schemas"]["HealthComponent"][];
+        };
+        Incident: {
+            name: string;
+            /** @description page (wake someone) or ticket (next working day). */
+            severity: string;
+            /** @enum {string} */
+            state: "firing" | "pending";
+            summary: string;
+            /** @description The runbook to follow, a path in docs/runbooks or a URL. */
+            runbook: string;
+            /** Format: date-time */
+            since: string;
+        };
+        HealthComponent: {
+            name: string;
+            /** @enum {string} */
+            status: "up" | "degraded" | "down";
+            detail: string;
+            /** Format: int64 */
+            latency_ms: number;
+        };
+        /**
+         * @description Who may do something. friends = you follow each other.
+         * @enum {string}
+         */
+        Audience: "everyone" | "followers" | "friends" | "no_one" | "only_me";
+        PrivacySettings: {
+            /** @description Only followers see the profile's videos and playlists. */
+            private_account: boolean;
+            suggest_account: boolean;
+            comments: components["schemas"]["Audience"];
+            /** @enum {string} */
+            mentions: "everyone" | "friends" | "no_one";
+            duet: components["schemas"]["Audience"];
+            stitch: components["schemas"]["Audience"];
+            downloads: boolean;
+            /** @enum {string} */
+            direct_messages: "everyone" | "friends" | "no_one";
+            liked_videos_public: boolean;
+        };
+        /** @description Which pushes the user wants. Activity in the app always lists everything. */
+        NotificationSettings: {
+            likes: boolean;
+            comments: boolean;
+            new_followers: boolean;
+            mentions: boolean;
+            direct_messages: boolean;
+            live: boolean;
+            /** @enum {string} */
+            quiet_hours: "off" | "22-07" | "23-08";
+            weekly_summary: boolean;
+        };
+        ContentSettings: {
+            restricted_mode: boolean;
+            /** @description Videos whose caption contains one of these are left out of the feed. */
+            keywords: string[];
+            /** @description Topic to level, 1 (less), 2 (default) or 3 (more). */
+            topics: {
+                [key: string]: number;
+            };
+        };
+        WellbeingSettings: {
+            /**
+             * @description 0 is off.
+             * @enum {integer}
+             */
+            daily_limit_minutes: 0 | 30 | 45 | 60 | 90 | 120;
+            sleep_reminder: boolean;
+            break_reminder: boolean;
+        };
+        Settings: {
+            privacy: components["schemas"]["PrivacySettings"];
+            notifications: components["schemas"]["NotificationSettings"];
+            content: components["schemas"]["ContentSettings"];
+            interests: string[];
+            wellbeing: components["schemas"]["WellbeingSettings"];
+        };
+        FamilyControls: {
+            /**
+             * @description 0 leaves the teen's own limit.
+             * @enum {integer}
+             */
+            daily_limit_minutes: 0 | 30 | 45 | 60 | 90 | 120;
+            restricted_mode: boolean;
+            direct_messages_off: boolean;
+            /** @description No people or LIVE search. */
+            search_limited: boolean;
+        };
+        AccountSettings: {
+            settings: components["schemas"]["Settings"];
+            effective: components["schemas"]["Settings"];
+            /**
+             * Format: uuid
+             * @description The paired parent, if any.
+             */
+            managed_by?: string;
+            controls?: components["schemas"]["FamilyControls"];
+        };
+        ScreenTimeDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int32 */
+            seconds: number;
+        };
+        ScreenTime: {
+            days: components["schemas"]["ScreenTimeDay"][];
+            /**
+             * Format: int32
+             * @description Seconds per day over the last 7 days.
+             */
+            this_week_average: number;
+            /** Format: int32 */
+            last_week_average: number;
+            /** @description The limit in force, 0 if none. */
+            daily_limit_minutes: number;
+        };
+        ScreenTimeReport: {
+            /** Format: int32 */
+            seconds: number;
+        };
+        FamilyInvite: {
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        FamilyJoinRequest: {
+            code: string;
+        };
+        FamilyLink: {
+            /** Format: uuid */
+            parent_id: string;
+            /** Format: uuid */
+            teen_id: string;
+            controls: components["schemas"]["FamilyControls"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        Family: {
+            teens: components["schemas"]["FamilyLink"][];
+            parent?: components["schemas"]["FamilyLink"];
+        };
         /** @description RFC 9457 problem details. */
         Problem: {
             /**
@@ -3524,22 +3944,70 @@ export interface components {
             name: string;
         };
         StartUploadRequest: {
-            /** @enum {string} */
-            content_type: "video/mp4" | "video/quicktime" | "video/webm";
+            /**
+             * @description A video, a photo post (JPEG or PNG, up to 20 MB and 8192 x 8192 pixels) or a text post (UTF-8 text/plain, up to 4 KB). The media pipeline turns photos and text into a short video (ADR 0046).
+             * @enum {string}
+             */
+            content_type: "video/mp4" | "video/quicktime" | "video/webm" | "image/jpeg" | "image/png" | "text/plain";
             /**
              * Format: int64
-             * @description Exact size of the file. 2 GiB is the platform ceiling; an environment may set a lower limit, and a size above it returns 422 (upload-too-large).
+             * @description Exact size of the file. 2 GiB is the platform ceiling; an environment may set a lower limit, and a size above it returns 422 (upload-too-large), as does a photo over 20 MB or a text post over 4 KB.
              */
             size_bytes: number;
             caption?: string;
             look?: components["schemas"]["CameraLook"];
+            edit?: components["schemas"]["VideoEdit"];
+            remix?: components["schemas"]["RemixRequest"];
             /**
              * Format: uuid
              * @description A sound picked in the camera (ADR 0041). The media pipeline replaces the recorded audio with it, cut to the video's length. An unknown or unlisted sound returns 422 (sound-unavailable).
              */
             sound_id?: string;
+            audience?: components["schemas"]["VideoAudience"];
+            /** @description Comments on (default) or off. */
+            allow_comments?: boolean;
+            /** @description Duet and Stitch on (default) or off. */
+            allow_duet?: boolean;
+            /** @description A place name shown under the caption; empty for none. */
+            location?: string;
+            /**
+             * Format: int32
+             * @description The frame, in milliseconds from the start, used as the cover (thumbnail). Past the end of the video, or left out, the cover is taken at 1 second.
+             */
+            cover_ms?: number;
+            /**
+             * Format: date-time
+             * @description Schedule the post: it is published at this time instead of when processing ends. Must be 15 minutes to 30 days ahead, else 422 (schedule-out-of-range).
+             */
+            publish_at?: string;
         };
-        /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing, brightening and face slimming, and one effect. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
+        /** @description Make the upload a Duet or Stitch of another published video (ADR 0047). The media pipeline joins them: a Duet plays both at once for the upload's length, a Stitch plays the start of the other video and then the upload. The other video must be for everyone, have Duet and Stitch on, and its creator's privacy settings must allow the caller, else 422 (remix-not-allowed); a video that does not exist or is not published returns 422 (remix-unavailable). Only video uploads can be remixes. */
+        RemixRequest: {
+            /** Format: uuid */
+            video_id: string;
+            /** @enum {string} */
+            kind: "duet" | "stitch";
+            /**
+             * @description Duet layout; side by side when left out.
+             * @enum {string}
+             */
+            layout?: "side" | "stack" | "react";
+            /** @description Duet only. Put the other video first (left, top, or full screen with the upload small). */
+            swap?: boolean;
+            /**
+             * Format: int32
+             * @description Stitch only. How much of the other video plays first; 5 seconds when left out.
+             */
+            stitch_ms?: number;
+        };
+        /** @description The video a Duet or Stitch answers. It may since have been removed. */
+        RemixRef: {
+            /** Format: uuid */
+            video_id: string;
+            /** @enum {string} */
+            kind: "duet" | "stitch";
+        };
+        /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing, brightening and face slimming, one effect and one AR mask. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
         CameraLook: {
             /** @enum {string} */
             filter?: "vivid" | "warm" | "cool" | "golden" | "cinema" | "dusk" | "mint" | "pastel" | "fade" | "mono" | "noir" | "sepia";
@@ -3563,8 +4031,91 @@ export interface components {
              * @description Beauty face slimming. The phone tracks faces live; the media pipeline finds faces in every frame and applies the same warp.
              */
             slim?: number;
+            /**
+             * @description snow, hearts and sparkle are animated (ADR 0050): particles at fixed golden-ratio positions moving with the video's time.
+             * @enum {string}
+             */
+            effect?: "vignette" | "grain" | "chroma" | "mirror" | "pixelate" | "glow" | "snow" | "hearts" | "sparkle";
+            /**
+             * @description AR mask (ADR 0050) that follows up to two faces. The phone tracks faces live; the media pipeline finds faces in the frames and draws the same mask.
+             * @enum {string}
+             */
+            mask?: "glasses" | "crown" | "cat" | "blush";
+        };
+        /** @description What the creator did in the camera and the Edit screen (ADR 0046). The media pipeline applies it before the renditions and the cover: trim, then speed and the voice effect, then the camera look, then text, stickers and captions on top. Times of text and captions are on the edited clip's timeline (after trim and speed). A part the pipeline cannot apply is left out rather than failing the video. */
+        VideoEdit: {
+            /**
+             * Format: double
+             * @description Playback speed recorded in the camera (0.25 to 4; 1 when left out).
+             */
+            speed?: number;
+            /** Format: int32 */
+            trim_start_ms?: number;
+            /**
+             * Format: int32
+             * @description End of the kept part; left out keeps the rest of the clip.
+             */
+            trim_end_ms?: number;
+            /**
+             * @description Voice effect on the recorded audio.
+             * @enum {string}
+             */
+            voice?: "chipmunk" | "deep" | "robot" | "echo" | "megaphone";
+            texts?: components["schemas"]["EditText"][];
+            stickers?: components["schemas"]["EditSticker"][];
+            captions?: components["schemas"]["EditCaption"][];
+            /**
+             * Format: int32
+             * @description How long a photo or text post plays (6 s when left out).
+             */
+            duration_ms?: number;
+            /**
+             * @description Background colour of a text post.
+             * @enum {string}
+             */
+            background?: "night" | "lime" | "coral" | "sky" | "sand" | "violet";
+        };
+        EditText: {
+            text: string;
+            /**
+             * Format: double
+             * @description Centre, as a fraction of the frame width.
+             */
+            x: number;
+            /**
+             * Format: double
+             * @description Centre, as a fraction of the frame height.
+             */
+            y: number;
+            /**
+             * Format: double
+             * @description Font height as a fraction of the frame height (0.06 when left out).
+             */
+            size?: number;
+            color?: string;
+            /** @description Draw the text on a dark box. */
+            box?: boolean;
+            /** Format: int32 */
+            start_ms?: number;
+            /** Format: int32 */
+            end_ms?: number;
+        };
+        EditSticker: {
             /** @enum {string} */
-            effect?: "vignette" | "grain" | "chroma" | "mirror" | "pixelate" | "glow";
+            kind: "wow" | "lol" | "omg" | "love" | "yum" | "new" | "hot" | "follow";
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            /** Format: double */
+            scale?: number;
+        };
+        EditCaption: {
+            text: string;
+            /** Format: int32 */
+            start_ms: number;
+            /** Format: int32 */
+            end_ms: number;
         };
         UploadTicket: {
             /** Format: uuid */
@@ -3580,10 +4131,21 @@ export interface components {
             expires_at: string;
         };
         /**
-         * @description in_review is the new-account hold: one of the first 3 videos of an account under 24 hours old waits for a moderator, visible only to its creator and moderators.
+         * @description in_review is the new-account hold: one of the first 3 videos of an account under 24 hours old waits for a moderator, visible only to its creator and moderators. scheduled is a processed video waiting for its publish_at time.
          * @enum {string}
          */
-        VideoState: "awaiting_upload" | "uploaded" | "processing" | "in_review" | "published" | "rejected" | "removed";
+        VideoState: "awaiting_upload" | "uploaded" | "processing" | "in_review" | "scheduled" | "published" | "rejected" | "removed";
+        /**
+         * @description Who can watch (ADR 0045): everyone (default), friends (the creator and people who follow each other with them) or only_me. Only videos for everyone appear in For You, search, sounds and playlists, and only they can be promoted.
+         * @enum {string}
+         */
+        VideoAudience: "everyone" | "friends" | "only_me";
+        VideoOptionsPatch: {
+            audience?: components["schemas"]["VideoAudience"];
+            allow_comments?: boolean;
+            allow_duet?: boolean;
+            location?: string;
+        };
         Video: {
             /** @description Set on sponsored videos the feed places between others (at most 1 in 8, ADR 0019). Clients label them "Sponsored". */
             promotion?: components["schemas"]["Promotion"];
@@ -3608,6 +4170,17 @@ export interface components {
              * @description The sound the video uses (its own original sound, or one picked in the camera).
              */
             sound_id?: string;
+            audience?: components["schemas"]["VideoAudience"];
+            allow_comments?: boolean;
+            allow_duet?: boolean;
+            /** @description Place name shown under the caption; left out when none. */
+            location?: string;
+            /**
+             * Format: date-time
+             * @description The scheduled publish time; shown to the creator only.
+             */
+            publish_at?: string;
+            remix?: components["schemas"]["RemixRef"];
         };
         /** @description Where to stream a published video. Present once the media pipeline has transcoded it. */
         Playback: {
@@ -3649,6 +4222,8 @@ export interface components {
             viewer_blocks: boolean;
             bio?: string;
             link?: string | null;
+            /** @description Only followers see this account's videos and playlists; for anyone else those lists are empty. */
+            private_account?: boolean;
         };
         VideoStats: {
             /** Format: int64 */
@@ -3699,7 +4274,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided";
+        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -4720,6 +5295,42 @@ export interface components {
             /** @description The advertiser's https page ("Learn more"). */
             landing_url: string;
         };
+        MyCampaignRequest: {
+            name: string;
+            format: components["schemas"]["CampaignFormat"];
+            /**
+             * Format: uuid
+             * @description A published video of the advertiser's own account.
+             */
+            video_id: string;
+            /** Format: uri */
+            landing_url: string;
+            /** @description ISO 3166-1 alpha-2 codes. */
+            countries: string[];
+            /**
+             * @description Youngest audience. Ads never target anyone under 18.
+             * @default 18
+             */
+            min_age: number;
+            budget: components["schemas"]["Money"];
+            /** Format: date */
+            starts_on: string;
+            /**
+             * Format: date
+             * @description On or after starts_on.
+             */
+            ends_on: string;
+            /** @description Brand safety. Hashtags (without */
+            excluded_tags?: string[];
+        };
+        AdvertiserApplication: {
+            name: string;
+            category: components["schemas"]["AdvertiserCategory"];
+            /** @description ISO 3166-1 alpha-2 code. */
+            country: string;
+            /** @description The regulator's licence number; required for financial services, checked at KYB. */
+            licence_number?: string;
+        };
         CampaignRequest: {
             /** Format: uuid */
             advertiser_id: string;
@@ -4938,6 +5549,8 @@ export interface components {
             followers_only: boolean;
             /** @description Present while LIVE. For a followers-only stream, only in a single-stream response to someone allowed to watch; the URL then carries a 10-minute playback ticket. */
             playback?: components["schemas"]["LivePlayback"];
+            /** @description The creator's encoder dropped and the stream is waiting for it to come back (up to 30 seconds, ADR 0048). Viewers see a "reconnecting" note; the stream ends if it does not return. */
+            reconnecting?: boolean;
         };
         LivePlayback: {
             /** @description Low-latency HLS playlist. */
@@ -5713,6 +6326,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The paired teen's user ID. */
+        TeenId: string;
         /**
          * @description Client-generated UUID. Same key and same body return the first result.
          * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
@@ -5881,6 +6496,39 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateVideoOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoOptionsPatch"];
+            };
+        };
+        responses: {
+            /** @description The video. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Video"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
@@ -6752,6 +7400,30 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSystemHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemHealth"];
+                };
+            };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
@@ -9225,6 +9897,163 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getMyAdvertiser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The advertiser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Advertiser"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    applyAdvertiser: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdvertiserApplication"];
+            };
+        };
+        responses: {
+            /** @description The advertiser, KYB pending. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Advertiser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listMyCampaigns: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of campaigns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createMyCampaign: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyCampaignRequest"];
+            };
+        };
+        responses: {
+            /** @description The campaign, in review. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getMyBilling: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The billing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvertiserBilling"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
     getAdvertiser: {
         parameters: {
             query?: never;
@@ -11390,6 +12219,288 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSettings"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    putSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Settings"];
+            };
+        };
+        responses: {
+            /** @description The settings now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getScreenTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Screen time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenTime"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    recordScreenTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The UTC day, yesterday, today or tomorrow (for clocks across midnight); other days return 422. */
+                day: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenTimeReport"];
+            };
+        };
+        responses: {
+            /** @description Stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createFamilyInvite: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The code. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyInvite"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The family. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Family"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    joinFamily: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilyJoinRequest"];
+            };
+        };
+        responses: {
+            /** @description The link. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyLink"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unpairFamily: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unpaired. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setFamilyControls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FamilyControls"];
+            };
+        };
+        responses: {
+            /** @description The link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FamilyLink"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getTeenScreenTime: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The paired teen's user ID. */
+                teen_id: components["parameters"]["TeenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Screen time. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenTime"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];

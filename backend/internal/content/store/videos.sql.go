@@ -14,7 +14,7 @@ import (
 )
 
 const adminListVideos = `-- name: AdminListVideos :many
-SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id FROM content.videos
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix FROM content.videos
 WHERE ($1::content.video_state IS NULL OR state = $1::content.video_state)
   AND ($2::text = '' OR id::text = $2::text OR caption ILIKE '%' || $2::text || '%')
   AND ($3::uuid IS NULL OR creator_id = $3::uuid)
@@ -70,6 +70,15 @@ func (q *Queries) AdminListVideos(ctx context.Context, arg AdminListVideosParams
 			&i.RejectReason,
 			&i.Look,
 			&i.SoundID,
+			&i.Audience,
+			&i.AllowComments,
+			&i.AllowDuet,
+			&i.Location,
+			&i.CoverMs,
+			&i.PublishAt,
+			&i.Edit,
+			&i.RemixOf,
+			&i.Remix,
 		); err != nil {
 			return nil, err
 		}
@@ -117,7 +126,7 @@ func (q *Queries) CountTranscodedByCreator(ctx context.Context, arg CountTransco
 }
 
 const getVideo = `-- name: GetVideo :one
-SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id FROM content.videos WHERE id = $1
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix FROM content.videos WHERE id = $1
 `
 
 func (q *Queries) GetVideo(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
@@ -142,12 +151,21 @@ func (q *Queries) GetVideo(ctx context.Context, id uuid.UUID) (ContentVideo, err
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
 }
 
 const getVideoForUpdate = `-- name: GetVideoForUpdate :one
-SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id FROM content.videos WHERE id = $1 FOR UPDATE
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix FROM content.videos WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetVideoForUpdate(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
@@ -172,25 +190,45 @@ func (q *Queries) GetVideoForUpdate(ctx context.Context, id uuid.UUID) (ContentV
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
 }
 
 const insertVideo = `-- name: InsertVideo :one
-INSERT INTO content.videos (id, creator_id, state, caption, content_type, size_bytes, object_key, look, sound_id)
-VALUES ($1, $2, 'awaiting_upload', $3, $4, $5, $6, $7, $8)
-RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id
+INSERT INTO content.videos (id, creator_id, state, caption, content_type, size_bytes, object_key, look, sound_id,
+                            audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix)
+VALUES ($1, $2, 'awaiting_upload', $3, $4, $5, $6, $7, $8,
+        $9, $10, $11, $12, $13, $14, $15, $16, $17)
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
 `
 
 type InsertVideoParams struct {
-	ID          uuid.UUID
-	CreatorID   uuid.UUID
-	Caption     string
-	ContentType string
-	SizeBytes   int64
-	ObjectKey   string
-	Look        []byte
-	SoundID     uuid.NullUUID
+	ID            uuid.UUID
+	CreatorID     uuid.UUID
+	Caption       string
+	ContentType   string
+	SizeBytes     int64
+	ObjectKey     string
+	Look          []byte
+	SoundID       uuid.NullUUID
+	Audience      string
+	AllowComments bool
+	AllowDuet     bool
+	Location      string
+	CoverMs       pgtype.Int4
+	PublishAt     *time.Time
+	Edit          []byte
+	RemixOf       uuid.NullUUID
+	Remix         []byte
 }
 
 func (q *Queries) InsertVideo(ctx context.Context, arg InsertVideoParams) (ContentVideo, error) {
@@ -203,6 +241,15 @@ func (q *Queries) InsertVideo(ctx context.Context, arg InsertVideoParams) (Conte
 		arg.ObjectKey,
 		arg.Look,
 		arg.SoundID,
+		arg.Audience,
+		arg.AllowComments,
+		arg.AllowDuet,
+		arg.Location,
+		arg.CoverMs,
+		arg.PublishAt,
+		arg.Edit,
+		arg.RemixOf,
+		arg.Remix,
 	)
 	var i ContentVideo
 	err := row.Scan(
@@ -224,33 +271,46 @@ func (q *Queries) InsertVideo(ctx context.Context, arg InsertVideoParams) (Conte
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
 }
 
 const listByCreator = `-- name: ListByCreator :many
-SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id FROM content.videos
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix FROM content.videos
 WHERE creator_id = $1
-  AND (state = 'published' OR ($2::boolean AND state <> 'removed'))
-  AND ($3::timestamptz IS NULL
-       OR (created_at, id) < ($3::timestamptz, $4::uuid))
+  AND ((state = 'published' AND (audience = 'everyone' OR (audience = 'friends' AND $2::boolean)))
+       OR ($3::boolean AND state <> 'removed'))
+  AND ($4::timestamptz IS NULL
+       OR (created_at, id) < ($4::timestamptz, $5::uuid))
 ORDER BY created_at DESC, id DESC
-LIMIT $5
+LIMIT $6
 `
 
 type ListByCreatorParams struct {
 	CreatorID  uuid.UUID
+	Friend     bool
 	IncludeOwn bool
 	AfterAt    *time.Time
 	AfterID    uuid.NullUUID
 	RowLimit   int32
 }
 
-// Published videos, plus the creator's own unpublished ones when
-// include_own is set. Removed videos never appear.
+// Published videos the viewer may watch (friend: they follow each
+// other), plus all the creator's own videos when include_own is set.
+// Removed videos never appear.
 func (q *Queries) ListByCreator(ctx context.Context, arg ListByCreatorParams) ([]ContentVideo, error) {
 	rows, err := q.db.Query(ctx, listByCreator,
 		arg.CreatorID,
+		arg.Friend,
 		arg.IncludeOwn,
 		arg.AfterAt,
 		arg.AfterID,
@@ -282,6 +342,15 @@ func (q *Queries) ListByCreator(ctx context.Context, arg ListByCreatorParams) ([
 			&i.RejectReason,
 			&i.Look,
 			&i.SoundID,
+			&i.Audience,
+			&i.AllowComments,
+			&i.AllowDuet,
+			&i.Location,
+			&i.CoverMs,
+			&i.PublishAt,
+			&i.Edit,
+			&i.RemixOf,
+			&i.Remix,
 		); err != nil {
 			return nil, err
 		}
@@ -294,8 +363,8 @@ func (q *Queries) ListByCreator(ctx context.Context, arg ListByCreatorParams) ([
 }
 
 const listPublished = `-- name: ListPublished :many
-SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id FROM content.videos
-WHERE state = 'published'
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix FROM content.videos
+WHERE state = 'published' AND audience = 'everyone'
   AND ($1::timestamptz IS NULL
        OR (published_at, id) < ($1::timestamptz, $2::uuid))
 ORDER BY published_at DESC, id DESC
@@ -336,6 +405,15 @@ func (q *Queries) ListPublished(ctx context.Context, arg ListPublishedParams) ([
 			&i.RejectReason,
 			&i.Look,
 			&i.SoundID,
+			&i.Audience,
+			&i.AllowComments,
+			&i.AllowDuet,
+			&i.Location,
+			&i.CoverMs,
+			&i.PublishAt,
+			&i.Edit,
+			&i.RemixOf,
+			&i.Remix,
 		); err != nil {
 			return nil, err
 		}
@@ -348,7 +426,7 @@ func (q *Queries) ListPublished(ctx context.Context, arg ListPublishedParams) ([
 }
 
 const listPublishedAfter = `-- name: ListPublishedAfter :many
-SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id FROM content.videos WHERE state = 'published' AND id > $1 ORDER BY id LIMIT $2
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix FROM content.videos WHERE state = 'published' AND audience = 'everyone' AND id > $1 ORDER BY id LIMIT $2
 `
 
 type ListPublishedAfterParams struct {
@@ -385,6 +463,15 @@ func (q *Queries) ListPublishedAfter(ctx context.Context, arg ListPublishedAfter
 			&i.RejectReason,
 			&i.Look,
 			&i.SoundID,
+			&i.Audience,
+			&i.AllowComments,
+			&i.AllowDuet,
+			&i.Location,
+			&i.CoverMs,
+			&i.PublishAt,
+			&i.Edit,
+			&i.RemixOf,
+			&i.Remix,
 		); err != nil {
 			return nil, err
 		}
@@ -399,7 +486,7 @@ func (q *Queries) ListPublishedAfter(ctx context.Context, arg ListPublishedAfter
 const markRejected = `-- name: MarkRejected :one
 UPDATE content.videos SET state = 'rejected', reject_reason = $1
 WHERE id = $2 AND state = 'uploaded'
-RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
 `
 
 type MarkRejectedParams struct {
@@ -429,6 +516,15 @@ func (q *Queries) MarkRejected(ctx context.Context, arg MarkRejectedParams) (Con
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
 }
@@ -438,7 +534,7 @@ UPDATE content.videos
 SET state = $1, published_at = $2, media_prefix = $3,
     duration_ms = $4, width = $5, height = $6
 WHERE id = $7 AND state = 'uploaded'
-RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
 `
 
 type MarkTranscodedParams struct {
@@ -484,6 +580,15 @@ func (q *Queries) MarkTranscoded(ctx context.Context, arg MarkTranscodedParams) 
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
 }
@@ -491,7 +596,7 @@ func (q *Queries) MarkTranscoded(ctx context.Context, arg MarkTranscodedParams) 
 const markUploaded = `-- name: MarkUploaded :one
 UPDATE content.videos SET state = 'uploaded', uploaded_at = now()
 WHERE id = $1 AND state = 'awaiting_upload'
-RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
 `
 
 func (q *Queries) MarkUploaded(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
@@ -516,14 +621,78 @@ func (q *Queries) MarkUploaded(ctx context.Context, id uuid.UUID) (ContentVideo,
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
+}
+
+const publishDue = `-- name: PublishDue :many
+UPDATE content.videos SET state = 'published', published_at = publish_at
+WHERE state = 'scheduled' AND publish_at <= $1
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
+`
+
+// Scheduled videos whose time has come.
+func (q *Queries) PublishDue(ctx context.Context, now *time.Time) ([]ContentVideo, error) {
+	rows, err := q.db.Query(ctx, publishDue, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContentVideo
+	for rows.Next() {
+		var i ContentVideo
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatorID,
+			&i.State,
+			&i.Caption,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.ObjectKey,
+			&i.CreatedAt,
+			&i.UploadedAt,
+			&i.PublishedAt,
+			&i.MediaToken,
+			&i.MediaPrefix,
+			&i.DurationMs,
+			&i.Width,
+			&i.Height,
+			&i.RejectReason,
+			&i.Look,
+			&i.SoundID,
+			&i.Audience,
+			&i.AllowComments,
+			&i.AllowDuet,
+			&i.Location,
+			&i.CoverMs,
+			&i.PublishAt,
+			&i.Edit,
+			&i.RemixOf,
+			&i.Remix,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const publishVideo = `-- name: PublishVideo :one
 UPDATE content.videos SET state = 'published', published_at = $1
 WHERE id = $2
-RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
 `
 
 type PublishVideoParams struct {
@@ -554,17 +723,29 @@ func (q *Queries) PublishVideo(ctx context.Context, arg PublishVideoParams) (Con
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
 }
 
 const releaseVideo = `-- name: ReleaseVideo :one
-UPDATE content.videos SET state = 'published', published_at = now()
+UPDATE content.videos
+SET state = CASE WHEN publish_at > now() THEN 'scheduled'::content.video_state ELSE 'published'::content.video_state END,
+    published_at = CASE WHEN publish_at > now() THEN NULL ELSE now() END
 WHERE id = $1 AND state = 'in_review'
-RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
 `
 
-// A moderator cleared a held video (new-account hold).
+// A moderator cleared a held video (new-account hold). A video with a
+// publish time still ahead waits for it.
 func (q *Queries) ReleaseVideo(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
 	row := q.db.QueryRow(ctx, releaseVideo, id)
 	var i ContentVideo
@@ -587,6 +768,15 @@ func (q *Queries) ReleaseVideo(ctx context.Context, id uuid.UUID) (ContentVideo,
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
 }
@@ -594,7 +784,7 @@ func (q *Queries) ReleaseVideo(ctx context.Context, id uuid.UUID) (ContentVideo,
 const removeVideo = `-- name: RemoveVideo :one
 UPDATE content.videos SET state = 'removed'
 WHERE id = $1 AND state <> 'removed'
-RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
 `
 
 func (q *Queries) RemoveVideo(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
@@ -619,6 +809,15 @@ func (q *Queries) RemoveVideo(ctx context.Context, id uuid.UUID) (ContentVideo, 
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
 }
@@ -626,7 +825,7 @@ func (q *Queries) RemoveVideo(ctx context.Context, id uuid.UUID) (ContentVideo, 
 const restoreVideo = `-- name: RestoreVideo :one
 UPDATE content.videos SET state = 'published', published_at = coalesce(published_at, now())
 WHERE id = $1 AND state = 'removed' AND media_prefix IS NOT NULL
-RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
 `
 
 // Puts a removed video back; only one that was transcoded can play.
@@ -652,6 +851,116 @@ func (q *Queries) RestoreVideo(ctx context.Context, id uuid.UUID) (ContentVideo,
 		&i.RejectReason,
 		&i.Look,
 		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
+	)
+	return i, err
+}
+
+const scheduleVideo = `-- name: ScheduleVideo :one
+UPDATE content.videos SET state = 'scheduled'
+WHERE id = $1 AND state IN ('uploaded', 'in_review') AND publish_at > now()
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
+`
+
+// After the media pipeline: publish later instead of now.
+func (q *Queries) ScheduleVideo(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
+	row := q.db.QueryRow(ctx, scheduleVideo, id)
+	var i ContentVideo
+	err := row.Scan(
+		&i.ID,
+		&i.CreatorID,
+		&i.State,
+		&i.Caption,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.ObjectKey,
+		&i.CreatedAt,
+		&i.UploadedAt,
+		&i.PublishedAt,
+		&i.MediaToken,
+		&i.MediaPrefix,
+		&i.DurationMs,
+		&i.Width,
+		&i.Height,
+		&i.RejectReason,
+		&i.Look,
+		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
+	)
+	return i, err
+}
+
+const updatePostOptions = `-- name: UpdatePostOptions :one
+UPDATE content.videos
+SET audience = coalesce($1, audience),
+    allow_comments = coalesce($2, allow_comments),
+    allow_duet = coalesce($3, allow_duet),
+    location = coalesce($4, location)
+WHERE id = $5 AND state <> 'removed'
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
+`
+
+type UpdatePostOptionsParams struct {
+	Audience      *string
+	AllowComments pgtype.Bool
+	AllowDuet     pgtype.Bool
+	Location      *string
+	ID            uuid.UUID
+}
+
+func (q *Queries) UpdatePostOptions(ctx context.Context, arg UpdatePostOptionsParams) (ContentVideo, error) {
+	row := q.db.QueryRow(ctx, updatePostOptions,
+		arg.Audience,
+		arg.AllowComments,
+		arg.AllowDuet,
+		arg.Location,
+		arg.ID,
+	)
+	var i ContentVideo
+	err := row.Scan(
+		&i.ID,
+		&i.CreatorID,
+		&i.State,
+		&i.Caption,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.ObjectKey,
+		&i.CreatedAt,
+		&i.UploadedAt,
+		&i.PublishedAt,
+		&i.MediaToken,
+		&i.MediaPrefix,
+		&i.DurationMs,
+		&i.Width,
+		&i.Height,
+		&i.RejectReason,
+		&i.Look,
+		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
 	)
 	return i, err
 }

@@ -69,6 +69,9 @@ type Stream struct {
 	HLSURL string
 	// FollowersOnly streams can be watched by the creator's followers only.
 	FollowersOnly bool
+	// Reconnecting is set while a LIVE stream's encoder has dropped and
+	// may still come back (ADR 0048).
+	Reconnecting bool
 }
 
 // Eligibility says whether the caller may go LIVE, and if not, why.
@@ -185,6 +188,10 @@ const (
 	DefaultMinAccountAge = 30 * 24 * time.Hour
 )
 
+// ReconnectGrace is how long a LIVE stream waits for its encoder to come
+// back after a drop before it ends (ADR 0048).
+const ReconnectGrace = 30 * time.Second
+
 // TicketTTL is how long a playback ticket opens a stream for.
 const TicketTTL = 10 * time.Minute
 
@@ -269,7 +276,8 @@ func newKey() (string, error) {
 
 func (s *service) out(r store.LiveStream, viewers int64) Stream {
 	st := Stream{ID: r.ID, CreatorID: r.CreatorID, Title: r.Title, Topic: r.Topic, Status: r.Status, CreatedAt: r.CreatedAt,
-		StartedAt: r.StartedAt, EndedAt: r.EndedAt, StopReason: r.StopReason, PeakViewers: int64(r.PeakViewers), FollowersOnly: r.FollowersOnly}
+		StartedAt: r.StartedAt, EndedAt: r.EndedAt, StopReason: r.StopReason, PeakViewers: int64(r.PeakViewers), FollowersOnly: r.FollowersOnly,
+		Reconnecting: r.Status == StatusLive && r.DisconnectedAt != nil}
 	if r.Status == StatusLive {
 		st.Viewers = viewers
 		// A followers-only playlist URL is filled by withTicket for someone
@@ -848,7 +856,9 @@ func (s *service) admitPlayback(ctx context.Context, a Admission) (Verdict, erro
 	return Verdict{Allowed: true}, nil
 }
 
-// closed ends a LIVE stream whose encoder disconnected. The closing URL may
+// closed marks a LIVE stream whose encoder disconnected. It stays LIVE
+// for ReconnectGrace, so the phone can reconnect with the same key after
+// a network drop; EndDropped ends it after that. The closing URL may
 // carry the key or, after renaming, the stream ID.
 func (s *service) closed(ctx context.Context, name string) error {
 	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -866,11 +876,29 @@ func (s *service) closed(ctx context.Context, name string) error {
 		if err != nil || r.Status != StatusLive {
 			return err
 		}
-		if r, err = q.EndStream(ctx, store.EndStreamParams{ID: r.ID, Status: StatusEnded}); err != nil {
+		_, err = q.MarkDisconnected(ctx, r.ID)
+		return err
+	})
+}
+
+// EndDropped ends LIVE streams whose encoder has been gone for longer
+// than grace. core-api runs it every few seconds.
+func EndDropped(ctx context.Context, pool *pgxpool.Pool, now time.Time, grace time.Duration) (int, error) {
+	n := 0
+	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
+		rows, err := store.New(tx).EndDropped(ctx, now.Add(-grace))
+		if err != nil {
 			return err
 		}
-		return ended(ctx, tx, r)
+		for _, r := range rows {
+			if err := ended(ctx, tx, r); err != nil {
+				return err
+			}
+		}
+		n = len(rows)
+		return nil
 	})
+	return n, err
 }
 
 func (s *service) Monitor(ctx context.Context, now time.Time) (Monitor, error) {

@@ -1,0 +1,65 @@
+name: ios
+
+# Compiles the iPhone app for the simulator, so the native Go LIVE module
+# (frontend/apps/mobile-client/modules/loop-live/ios, ADR 0049) is checked
+# by Xcode. macOS minutes cost more, so it runs only when the iPhone code
+# or this file changes, and on demand. The Swift RTMP publisher is also
+# streamed against FFmpeg on Linux in the android workflow.
+on:
+  pull_request:
+    paths: ["frontend/apps/mobile-client/modules/loop-live/ios/**", "frontend/apps/mobile-client/app.json", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator-build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      EXPO_OFFLINE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      # Expo SDK 58 builds ExpoModulesJSI from source during the app build;
+      # Xcode 26.3 and older reject it with Swift 6 data-race errors. Use
+      # the newest Xcode on the image (26.6 on macos-26 in December 2026).
+      - name: Pick the newest Xcode
+        working-directory: .
+        run: |
+          ls -d /Applications/Xcode_*.app
+          xc=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          test -n "$xc"
+          sudo xcode-select -s "$xc/Contents/Developer"
+          xcodebuild -version
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Generate the iOS project
+        working-directory: frontend/apps/mobile-client
+        run: npx expo prebuild --platform ios --no-install
+      - name: Install pods
+        working-directory: frontend/apps/mobile-client/ios
+        run: pod install
+      # x86_64 only: one simulator slice is enough to check the native code,
+      # and ML Kit ships no arm64 simulator slice (the generated project
+      # excludes arm64 for the simulator for that reason).
+      - name: Build for the simulator
+        working-directory: frontend/apps/mobile-client/ios
+        run: |
+          ws=$(ls -d *.xcworkspace | head -1)
+          scheme=$(basename "$ws" .xcworkspace)
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' ARCHS=x86_64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build > "$RUNNER_TEMP/xcodebuild.log" 2>&1 && ok=1 || ok=0
+          # Logs can't be downloaded from where the PRs are built: print the
+          # compiler errors themselves, not only the failed commands.
+          grep -E "(error|fatal error):" "$RUNNER_TEMP/xcodebuild.log" | sort -u | head -60 || true
+          grep -E -A3 "Undefined symbols|ld: (warning: )?(building|could not|library|framework)" "$RUNNER_TEMP/xcodebuild.log" | head -40 || true
+          tail -15 "$RUNNER_TEMP/xcodebuild.log"
+          test "$ok" -eq 1

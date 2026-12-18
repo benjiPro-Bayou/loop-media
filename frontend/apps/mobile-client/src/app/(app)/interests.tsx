@@ -4,21 +4,21 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Chip } from "../../components/kit";
 import { Button, Screen } from "../../components/ui";
-import { usePref } from "../../lib/prefs";
 import { interests } from "../../lib/preview";
+import { useSettings } from "../../lib/settings";
 import { color, font } from "../../lib/theme";
 
-// Screen 03 Interests, shown after sign-up. The picks are kept on this
-// device until the preferences API takes them (they will seed the feed's
-// ranking).
+// Screen 03 Interests, shown after sign-up. The picks are stored with the
+// account's settings (ADR 0042) to seed the feed's ranking.
 export default function Interests() {
   const insets = useSafeAreaInsets();
-  const [saved, save] = usePref<string[]>("interests", []);
+  const { settings, loaded, update } = useSettings();
   const [picked, setPicked] = useState<string[]>([]);
-  useEffect(() => setPicked(saved), [saved]);
+  const lower = settings.interests.join(",");
+  useEffect(() => setPicked(interests.filter((l) => settings.interests.includes(l.toLowerCase()))), [loaded, lower]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (l: string) => setPicked((p) => (p.includes(l) ? p.filter((x) => x !== l) : [...p, l]));
   const done = () => {
-    save(picked);
+    update((s) => void (s.interests = picked.map((l) => l.toLowerCase())));
     router.replace("/feed");
   };
   return (

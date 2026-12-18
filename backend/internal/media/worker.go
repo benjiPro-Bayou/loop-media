@@ -92,6 +92,9 @@ type uploaded struct {
 	ContentType string    `json:"content_type"`
 	MediaToken  string    `json:"media_token"`
 	Look        *Look     `json:"look,omitempty"`
+	CoverMS     int32     `json:"cover_ms,omitempty"` // thumbnail frame (ADR 0045)
+	Edit        *Edit     `json:"edit,omitempty"`     // Edit screen and camera (ADR 0046)
+	Remix       *Remix    `json:"remix,omitempty"`    // Duet or Stitch (ADR 0047)
 	// Sound is a picked sound whose audio replaces the recording.
 	Sound *struct {
 		AudioKey string `json:"audio_key"`
@@ -163,7 +166,35 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 		return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
 	}
 
-	probe, err := w.Transcoder.Probe(ctx, src)
+	var probe Probe
+	editor, _ := w.Transcoder.(Editor)
+	var edit Edit
+	if e.Edit != nil {
+		edit = e.Edit.Clean()
+	} else {
+		edit = Edit{}.Clean()
+	}
+	switch {
+	case PhotoTypes[e.ContentType] && editor != nil:
+		src, probe, err = editor.RenderPhoto(ctx, src, edit, dir)
+	case e.ContentType == TextType && editor != nil:
+		src, probe, err = editor.RenderText(ctx, src, edit, dir)
+	default:
+		probe, err = w.Transcoder.Probe(ctx, src)
+	}
+	if err == nil && editor != nil && edit.Retimes() {
+		// Trim, speed and voice come before a picked sound replaces the
+		// audio. Like a look, an edit that fails costs only the edit.
+		rt, rp, rerr := editor.Retime(ctx, src, probe, edit, dir)
+		switch {
+		case rerr == nil:
+			src, probe = rt, rp
+		case ctx.Err() != nil:
+			return ctx.Err()
+		default:
+			log.Warn("could not apply trim, speed or voice; publishing without them", "err", rerr)
+		}
+	}
 	maxDur := w.MaxDuration
 	if maxDur <= 0 {
 		maxDur = DefaultMaxDuration
@@ -202,8 +233,35 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 			log.Warn("could not apply the camera look; publishing without it", "err", berr)
 		}
 	}
+	if joiner, ok := w.Transcoder.(Joiner); err == nil && ok && e.Remix != nil {
+		// The other video joins after the look (only the creator's side
+		// carries it) and before text, so text can span both.
+		r := e.Remix.clean()
+		jv, jp, jerr := w.join(ctx, joiner, src, probe, r, dir)
+		switch {
+		case jerr == nil:
+			src, probe = jv, jp
+		case ctx.Err() != nil:
+			return ctx.Err()
+		default:
+			log.Warn("could not join the Duet or Stitch; publishing the upload on its own", "err", jerr)
+		}
+	}
+	if err == nil && editor != nil && edit.Overlays() {
+		// Text, stickers and captions go on top of the look.
+		ov, op, oerr := editor.Overlay(ctx, src, probe, edit, dir)
+		switch {
+		case oerr == nil:
+			src, probe = ov, op
+		case ctx.Err() != nil:
+			return ctx.Err()
+		default:
+			log.Warn("could not draw text, stickers or captions; publishing without them", "err", oerr)
+		}
+	}
 	var out Output
 	if err == nil {
+		probe.CoverMS = max(e.CoverMS, 0)
 		out, err = w.Transcoder.Transcode(ctx, src, probe, filepath.Join(dir, "hls"))
 	}
 	if errors.Is(err, ErrUnreadable) {
@@ -250,6 +308,15 @@ func (w *Worker) dub(ctx context.Context, src string, p Probe, key, dir string) 
 		return "", Probe{}, fmt.Errorf("download sound: %w", err)
 	}
 	return w.Transcoder.Dub(ctx, src, p, audio, dir)
+}
+
+// join fetches the start of the remixed video and joins it with src.
+func (w *Worker) join(ctx context.Context, j Joiner, src string, p Probe, r Remix, dir string) (string, Probe, error) {
+	playlist, err := w.fetchSource(ctx, r.SourcePrefix, r.need(p), dir)
+	if err != nil {
+		return "", Probe{}, err
+	}
+	return j.Join(ctx, src, p, playlist, r, dir)
 }
 
 // upload copies every file under dir to bucket/prefix/<relative path>.

@@ -18,7 +18,11 @@ func (h *Handlers) GetUserProfile(ctx context.Context, req GetUserProfileRequest
 	if err != nil {
 		return nil, err
 	}
-	return GetUserProfile200JSONResponse{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt,
+	private, err := h.S.Users.Private(ctx, req.UserId)
+	if err != nil {
+		return nil, err
+	}
+	return GetUserProfile200JSONResponse{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt, PrivateAccount: &private,
 		FollowersCount: st.Followers, FollowingCount: st.Following, LikesCount: st.Likes,
 		ViewerFollows: st.ViewerFollows, ViewerBlocks: st.ViewerBlocks, Bio: &u.Bio, Link: userOut(u).Link}, nil
 }
@@ -30,6 +34,9 @@ func (h *Handlers) ListUserVideos(ctx context.Context, req ListUserVideosRequest
 	}
 	if _, err := h.S.Users.Get(ctx, req.UserId); err != nil {
 		return nil, err
+	}
+	if hide, err := h.hidden(ctx, req.UserId); err != nil || hide {
+		return ListUserVideos200JSONResponse{Items: []Video{}}, err
 	}
 	page, err := h.S.Content.ListByCreator(ctx, req.UserId, after, httpx.PageSize(req.Params.Limit))
 	if err != nil {

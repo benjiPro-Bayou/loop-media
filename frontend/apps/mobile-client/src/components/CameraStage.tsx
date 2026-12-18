@@ -29,7 +29,7 @@ const effect = Skia.RuntimeEffect.Make(LOOK_SKSL);
 // plain camera video; the upload carries the look and the media worker
 // bakes the same look into the published video. Asks for camera and
 // microphone access first and shows the design's placeholder without it.
-// Face slimming: while it is on, ML Kit finds faces on a background
+// Face slimming and AR masks: while one is on, ML Kit finds faces on a background
 // worklet (one frame at a time, never blocking the preview) and the
 // shader slims them; the tracking smooths faces like the server does.
 export const CameraStage = forwardRef<CameraHandle, { facing: CameraType; torch?: boolean; mute?: boolean; look?: Look; label: string; style?: StyleProp<ViewStyle>; children?: ReactNode; onReady?: () => void }>(
@@ -93,13 +93,13 @@ export const CameraStage = forwardRef<CameraHandle, { facing: CameraType; torch?
           }
           const w = frameTexture.width();
           const h = frameTexture.height();
-          let toDisplay: number[] | undefined;
+          // The canvas maps frame pixels to the upright output (slimming,
+          // animated effects and masks work in display pixels); ML Kit
+          // reports faces upright and never mirrored.
+          const m = canvas.getTotalMatrix().get();
+          const toDisplay = [m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!];
           let list: number[] = [];
-          if (p.slim > 0) {
-            // The canvas maps frame pixels to the upright output; ML Kit
-            // reports faces upright and never mirrored.
-            const m = canvas.getTotalMatrix().get();
-            toDisplay = [m[0]!, m[1]!, m[2]!, m[3]!, m[4]!, m[5]!];
+          if (p.faces) {
             const outW = sideways ? h : w;
             const outH = sideways ? w : h;
             const t = faces.getDirty();
@@ -122,7 +122,7 @@ export const CameraStage = forwardRef<CameraHandle, { facing: CameraType; torch?
           paint.setShader(effect.makeShaderWithChildren(lookUniforms(p, w, h, sideways ? 0 : 1, sideways ? 1 : 0, Date.now() / 1000, toDisplay, list), [child]));
           canvas.drawRect(Skia.XYWHRect(0, 0, w, h), paint);
         });
-        if (p.slim > 0 && runner.runAsync(() => {
+        if (p.faces && runner.runAsync(() => {
           "worklet";
           try {
             trackFaces(faces, detector.detectFaces(frame));
@@ -150,7 +150,7 @@ export const CameraStage = forwardRef<CameraHandle, { facing: CameraType; torch?
             torchMode={torch ? "on" : "off"}
             enablePreviewSizedOutputBuffers
             // ML Kit reads YUV frames; other looks keep the faster GPU format.
-            pixelFormat={look?.slim ? "yuv" : undefined}
+            pixelFormat={look?.slim || look?.mask ? "yuv" : undefined}
             onFrame={onFrame}
             onStarted={onReady}
           />

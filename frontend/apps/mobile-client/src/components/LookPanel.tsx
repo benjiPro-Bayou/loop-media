@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from "react-native";
-import { EFFECTS, FILTERS, describeLook, isNeutral, type Look } from "../lib/look";
+import { EFFECTS, FILTERS, MASKS, describeLook, isNeutral, type Look } from "../lib/look";
 import { color, font, radius } from "../lib/theme";
 import { IconButton } from "./kit";
 import { Icon, type IconName } from "./ui";
 
-// The Filters / Beauty / Effects panel (ADR 0039). It sits over the bottom
+// The Filters / Beauty / Effects / AR panel (ADR 0039, ADR 0050). It sits over the bottom
 // of the camera or clip, not in a modal, so the live preview stays in view
 // while the creator picks.
-export type LookTab = "Filters" | "Beauty" | "Effects";
-const TABS: LookTab[] = ["Filters", "Beauty", "Effects"];
+export type LookTab = "Filters" | "Beauty" | "Effects" | "AR";
+const TABS: LookTab[] = ["Filters", "Beauty", "Effects", "AR"];
 const EFFECT_ICONS: Record<string, IconName> = {
   vignette: "vignette",
   grain: "grain",
@@ -17,6 +17,15 @@ const EFFECT_ICONS: Record<string, IconName> = {
   mirror: "flip",
   pixelate: "grid-on",
   glow: "flare",
+  snow: "ac-unit",
+  hearts: "favorite",
+  sparkle: "auto-awesome",
+};
+const MASK_ICONS: Record<string, IconName> = {
+  glasses: "visibility",
+  crown: "emoji-events",
+  cat: "pets",
+  blush: "face",
 };
 
 export function LookPanel({ look, onChange, tab, onTab, onClose }: { look: Look; onChange: (l: Look) => void; tab: LookTab; onTab: (t: LookTab) => void; onClose: () => void }) {
@@ -24,13 +33,13 @@ export function LookPanel({ look, onChange, tab, onTab, onClose }: { look: Look;
   return (
     <View style={styles.panel} accessibilityLabel="Look">
       <View style={styles.head}>
-        <View style={styles.tabs} accessibilityRole="tablist">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={styles.tabs} accessibilityRole="tablist">
           {TABS.map((t) => (
             <Pressable key={t} onPress={() => onTab(t)} accessibilityRole="tab" accessibilityState={{ selected: t === tab }} accessibilityLabel={t} style={[styles.tab, t === tab && styles.tabOn]}>
               <Text style={[styles.tabText, t === tab && { color: color.onAccent }]}>{t}</Text>
             </Pressable>
           ))}
-        </View>
+        </ScrollView>
         {!isNeutral(look) ? (
           <Pressable onPress={() => onChange({})} accessibilityRole="button" accessibilityLabel="Reset look" hitSlop={8}>
             <Text style={styles.reset}>Reset</Text>
@@ -55,11 +64,21 @@ export function LookPanel({ look, onChange, tab, onTab, onClose }: { look: Look;
           <Slider label="Slim face" value={look.slim ?? 0} onChange={(v) => onChange({ ...look, slim: v })} />
           {look.slim ? <Text style={styles.summary}>Face slimming shows live on the camera and in your posted video.</Text> : null}
         </View>
+      ) : tab === "AR" ? (
+        <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+            <Swatch label="None" selected={!look.mask} onPress={() => onChange({ ...look, mask: undefined })} icon="block" />
+            {MASKS.map((m) => (
+              <Swatch key={m.id} label={m.name} icon={MASK_ICONS[m.id] ?? "face"} selected={look.mask === m.id} onPress={() => onChange({ ...look, mask: m.id })} />
+            ))}
+          </ScrollView>
+          {look.mask ? <Text style={styles.summary}>Masks follow up to two faces, live and in your posted video.</Text> : null}
+        </>
       ) : (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
           <Swatch label="None" selected={!look.effect} onPress={() => onChange({ ...look, effect: undefined })} icon="block" />
           {EFFECTS.map((e) => (
-            <Swatch key={e.id} label={e.name} icon={EFFECT_ICONS[e.id] ?? "auto-awesome"} selected={look.effect === e.id} onPress={() => onChange({ ...look, effect: e.id })} />
+            <Swatch key={e.id} label={e.name} icon={EFFECT_ICONS[e.id] ?? "auto-awesome"} moving={e.animated} selected={look.effect === e.id} onPress={() => onChange({ ...look, effect: e.id })} />
           ))}
         </ScrollView>
       )}
@@ -70,10 +89,13 @@ export function LookPanel({ look, onChange, tab, onTab, onClose }: { look: Look;
   );
 }
 
-function Swatch({ label, tint, icon, selected, onPress }: { label: string; tint?: string; icon?: IconName; selected: boolean; onPress: () => void }) {
+function Swatch({ label, tint, icon, moving, selected, onPress }: { label: string; tint?: string; icon?: IconName; moving?: boolean; selected: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={label} style={styles.swatch}>
-      <View style={[styles.swatchBox, { backgroundColor: tint ?? color.surface3 }, selected && styles.swatchOn]}>{icon ? <Icon name={icon} size={22} /> : null}</View>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={moving ? `${label}, animated` : label} style={styles.swatch}>
+      <View style={[styles.swatchBox, { backgroundColor: tint ?? color.surface3 }, selected && styles.swatchOn]}>
+        {icon ? <Icon name={icon} size={22} /> : null}
+        {moving ? <View style={styles.moving} /> : null}
+      </View>
       <Text style={[styles.swatchText, selected && { color: color.accent }]} numberOfLines={1}>
         {label}
       </Text>
@@ -117,7 +139,7 @@ export function Slider({ label, value, onChange }: { label: string; value: numbe
 const styles = StyleSheet.create({
   panel: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: "rgba(15,14,13,0.86)", borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10, gap: 8 },
   head: { flexDirection: "row", alignItems: "center", gap: 10 },
-  tabs: { flex: 1, flexDirection: "row", gap: 6 },
+  tabs: { flexDirection: "row", gap: 6 },
   tab: { paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: radius.pill, backgroundColor: color.surface3 },
   tabOn: { backgroundColor: color.accent },
   tabText: { fontFamily: font.uiBold, fontSize: 13, color: color.text },
@@ -126,6 +148,8 @@ const styles = StyleSheet.create({
   swatch: { alignItems: "center", gap: 4, width: 62 },
   swatchBox: { width: 52, height: 52, borderRadius: radius.md, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "transparent" },
   swatchOn: { borderColor: color.accent },
+  // A small dot marks animated effects.
+  moving: { position: "absolute", top: 5, right: 5, width: 7, height: 7, borderRadius: 4, backgroundColor: color.accent },
   swatchText: { fontFamily: font.uiMedium, fontSize: 11, color: color.text },
   slider: { flexDirection: "row", alignItems: "center", gap: 10 },
   sliderLabel: { width: 70, fontFamily: font.uiMedium, fontSize: 12, color: color.text },

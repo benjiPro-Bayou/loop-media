@@ -13,6 +13,9 @@ import (
 func liveStreamOut(s live.Stream) LiveStream {
 	out := LiveStream{Id: s.ID, CreatorId: s.CreatorID, Title: s.Title, Topic: s.Topic, Status: LiveStreamStatus(s.Status), CreatedAt: s.CreatedAt,
 		StartedAt: s.StartedAt, EndedAt: s.EndedAt, StopReason: s.StopReason, Viewers: s.Viewers, PeakViewers: s.PeakViewers, FollowersOnly: s.FollowersOnly}
+	if s.Reconnecting {
+		out.Reconnecting = &s.Reconnecting
+	}
 	if s.HLSURL != "" {
 		out.Playback = &LivePlayback{HlsUrl: s.HLSURL}
 	}

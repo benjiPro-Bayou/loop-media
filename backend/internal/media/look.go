@@ -23,6 +23,8 @@ type Look struct {
 	Brighten float64  `json:"brighten,omitempty"`
 	Slim     float64  `json:"slim,omitempty"` // face slimming
 	Effect   string   `json:"effect,omitempty"`
+	// Mask is an AR mask that follows faces (ADR 0050).
+	Mask string `json:"mask,omitempty"`
 }
 
 // looks.json is the catalogue shared with the mobile app (a byte-identical
@@ -39,11 +41,18 @@ type catalogue struct {
 	Effects []struct {
 		ID string `json:"id"`
 	} `json:"effects"`
+	Masks []struct {
+		ID string `json:"id"`
+	} `json:"masks"`
 }
 
 var (
 	filterOps = map[string][][]any{}
 	effects   = map[string]bool{}
+	// effectIndex and maskIndex number the catalogue from 1, as the phone
+	// shader does (lookShader.ts).
+	effectIndex = map[string]int{}
+	maskIndex   = map[string]int{}
 )
 
 func init() {
@@ -54,8 +63,12 @@ func init() {
 	for _, f := range c.Filters {
 		filterOps[f.ID] = f.Ops
 	}
-	for _, e := range c.Effects {
+	for i, e := range c.Effects {
 		effects[e.ID] = true
+		effectIndex[e.ID] = i + 1
+	}
+	for i, m := range c.Masks {
+		maskIndex[m.ID] = i + 1
 	}
 }
 
@@ -79,13 +92,16 @@ func (l Look) Clean() Look {
 	if effects[l.Effect] {
 		out.Effect = l.Effect
 	}
+	if maskIndex[l.Mask] > 0 {
+		out.Mask = l.Mask
+	}
 	return out
 }
 
 // Neutral reports whether the look changes nothing.
 func (l Look) Neutral() bool {
 	l = l.Clean()
-	return (l.Filter == "" || *l.Strength == 0) && l.Smooth == 0 && l.Brighten == 0 && l.Slim == 0 && l.Effect == ""
+	return (l.Filter == "" || *l.Strength == 0) && l.Smooth == 0 && l.Brighten == 0 && l.Slim == 0 && l.Effect == "" && l.Mask == ""
 }
 
 // Affine is a colour transform out = M·rgb + O on 0..1 values.

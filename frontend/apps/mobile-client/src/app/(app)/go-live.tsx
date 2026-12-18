@@ -18,10 +18,12 @@ import { color, font, radius } from "../../lib/theme";
 import { compact } from "../../lib/videos";
 
 // Screen G1 Go LIVE. The phone sets the stream up (ADR 0020). On Android
-// the phone streams itself (phase 2): the LIVE camera runs the look on the
-// GPU and sends that picture over RTMPS, so viewers see what the creator
-// sees. iOS and the web build, and anyone who prefers it, get the RTMPS
-// server and one-time stream key for an encoder such as OBS (phase 1).
+// and iPhone (ADR 0049) the phone streams itself (phase 2): the LIVE camera
+// runs the look on the GPU and sends that picture over RTMPS, so viewers
+// see what the creator sees; a dropped connection reconnects and the
+// bitrate follows the network (ADR 0048). The web build, and anyone who
+// prefers it, get the RTMPS server and one-time stream key for an encoder
+// such as OBS (phase 1).
 // The stream goes LIVE when the encoder connects, and the screen then
 // shows viewers and End LIVE. Going LIVE needs a date of birth showing 18
 // or older, a 30-day-old account and no active strike (OQ-L4 default);
@@ -47,6 +49,8 @@ export default function GoLive() {
   const [error, setError] = useState<string | null>(null);
   const stage = useRef<LiveHandle>(null);
   const [live, setLive] = useState<{ state: LiveState; detail: string }>({ state: "starting", detail: "" });
+  // Adaptive bitrate (ADR 0048): the encoder's current rate, in kbit/s.
+  const [kbps, setKbps] = useState<number | null>(null);
   const [muted, setMuted] = useState(false);
   const [otherApp, setOtherApp] = useState(!liveFromPhone);
   const publish = (s: LiveSetup) => {
@@ -102,7 +106,7 @@ export default function GoLive() {
   return (
     <Screen style={{ backgroundColor: "#000" }}>
       {liveFromPhone ? (
-        <LiveStage ref={stage} facing={facing} look={look} muted={muted} label="FRONT CAMERA PREVIEW" onStatus={(state, detail) => setLive({ state, detail })}>
+        <LiveStage ref={stage} facing={facing} look={look} muted={muted} label="FRONT CAMERA PREVIEW" onStatus={(state, detail) => (state === "bitrate" ? setKbps(Number(detail) || null) : setLive({ state, detail }))}>
           {overlay}
         </LiveStage>
       ) : (
@@ -111,7 +115,7 @@ export default function GoLive() {
         </CameraStage>
       )}
       {setup ? (
-        <PhoneOnAir setup={setup} state={live} onRetry={() => publish(setup)} onStop={() => stage.current?.stop() ?? Promise.resolve()} onOtherApp={() => setOtherApp(true)} onDone={() => goBack()} />
+        <PhoneOnAir setup={setup} state={live} kbps={kbps} onRetry={() => publish(setup)} onStop={() => stage.current?.stop() ?? Promise.resolve()} onOtherApp={() => setOtherApp(true)} onDone={() => goBack()} />
       ) : (
       <View style={styles.panel}>
         <View style={styles.head}>
@@ -160,10 +164,11 @@ const PHONE_STATE: Partial<Record<LiveState, string>> = {
   camera: "Connecting…",
   connecting: "Connecting…",
   live: "Sending your video…",
+  reconnecting: "Your connection dropped. Reconnecting…",
 };
 
 /** Android, after Go LIVE: the phone streams the camera; status, viewers and End LIVE. */
-function PhoneOnAir({ setup, state, onRetry, onStop, onOtherApp, onDone }: { setup: LiveSetup; state: { state: LiveState; detail: string }; onRetry: () => void; onStop: () => Promise<void>; onOtherApp: () => void; onDone: () => void }) {
+function PhoneOnAir({ setup, state, kbps, onRetry, onStop, onOtherApp, onDone }: { setup: LiveSetup; state: { state: LiveState; detail: string }; kbps: number | null; onRetry: () => void; onStop: () => Promise<void>; onOtherApp: () => void; onDone: () => void }) {
   const { api } = useApi();
   const insets = useSafeAreaInsets();
   const { stream: polled, refresh } = useLiveStream(setup.stream.id, false, 3_000);
@@ -204,7 +209,16 @@ function PhoneOnAir({ setup, state, onRetry, onStop, onOtherApp, onDone }: { set
       </Text>
       {!over && !failed ? (
         <Text style={styles.onairText} accessibilityLiveRegion="polite">
-          {stream.status === "live" ? "You’re LIVE. Viewers see this picture, look included, a few seconds behind." : (PHONE_STATE[state.state] ?? "Connecting…")}
+          {state.state === "reconnecting"
+            ? `Your connection dropped. Reconnecting… viewers are waiting (${state.detail} s left).`
+            : stream.status === "live"
+              ? "You’re LIVE. Viewers see this picture, look included, a few seconds behind."
+              : (PHONE_STATE[state.state] ?? "Connecting…")}
+        </Text>
+      ) : null}
+      {!over && !failed && state.state === "live" && kbps !== null && kbps < 2000 ? (
+        <Text style={styles.onairText} accessibilityLiveRegion="polite">
+          Weak connection: sending lower quality ({(kbps / 1000).toFixed(1)} Mbit/s) so viewers keep watching.
         </Text>
       ) : null}
       {failed ? (

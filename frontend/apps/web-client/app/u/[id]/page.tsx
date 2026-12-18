@@ -1,0 +1,213 @@
+"use client";
+import { unwrap, type Schemas } from "@loop/api-client";
+import { Avatar, Button, formatCount, Icon, onTabListKeyDown, ProblemNotice } from "@loop/ui";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import { AppShell } from "@/components/AppShell";
+import { VideoGrid } from "@/components/Tiles";
+import { useApi } from "@/lib/api";
+import { loadProfile } from "@/lib/people";
+
+// Profile (phone screens 09/10 on the web): name, handle, counts, bio and
+// link, Follow/Message, the video grid and playlists. Your own profile
+// edits name, bio and link (PATCH /users/me) and links to Settings and
+// Coins. Private accounts show their videos to followers only (ADR 0042).
+type Profile = Schemas["UserProfile"];
+const TABS = ["Videos", "Playlists"] as const;
+
+function EditProfile({ me, onSaved }: { me: Profile; onSaved: () => void }) {
+  const { api } = useApi();
+  const [name, setName] = useState(me.display_name);
+  const [bio, setBio] = useState(me.bio ?? "");
+  const [link, setLink] = useState(me.link ?? "");
+  const [error, setError] = useState<Error | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <form
+      className="sc-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setBusy(true);
+        api
+          .PATCH("/users/me", { body: { display_name: name.trim(), bio: bio.trim(), link: link.trim() } })
+          .then(unwrap)
+          .then(onSaved)
+          .catch((err: Error) => setError(err))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <label>
+        Name
+        <input value={name} maxLength={50} onChange={(e) => setName(e.target.value)} required />
+      </label>
+      <label>
+        Bio
+        <textarea value={bio} maxLength={80} rows={2} onChange={(e) => setBio(e.target.value)} />
+      </label>
+      <label>
+        Link
+        <input value={link} maxLength={200} placeholder="https://" onChange={(e) => setLink(e.target.value)} />
+      </label>
+      {error ? <ProblemNotice title="Profile not saved" detail={error.message} /> : null}
+      <div className="row">
+        <Button variant="primary" type="submit" disabled={busy || !name.trim()}>
+          Save
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export default function ProfilePage() {
+  const { id } = useParams<{ id: string }>();
+  const { api, me } = useApi();
+  const router = useRouter();
+  const [p, setP] = useState<Profile | null>(null);
+  const [videos, setVideos] = useState<Schemas["Video"][] | null>(null);
+  const [lists, setLists] = useState<Schemas["Playlist"][] | null>(null);
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Videos");
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const mine = me?.id === id;
+
+  const load = useCallback(() => {
+    loadProfile(api, id, true).then((v) => (v ? setP(v) : setError(new Error("This account does not exist or is not available."))));
+    api
+      .GET("/users/{user_id}/videos", { params: { path: { user_id: id }, query: { limit: 60 } } })
+      .then((r) => setVideos(unwrap(r).items))
+      .catch((e: Error) => setError(e));
+    api
+      .GET("/users/{user_id}/playlists", { params: { path: { user_id: id }, query: { limit: 50 } } })
+      .then((r) => setLists(unwrap(r).items))
+      .catch(() => setLists([]));
+  }, [api, id]);
+  useEffect(load, [load]);
+
+  async function follow(on: boolean) {
+    if (!p) return;
+    setP({ ...p, viewer_follows: on, followers_count: p.followers_count + (on ? 1 : -1) });
+    const r = on
+      ? await api.PUT("/users/{user_id}/follow", { params: { path: { user_id: id } } })
+      : await api.DELETE("/users/{user_id}/follow", { params: { path: { user_id: id } } });
+    if (r.error) load();
+  }
+
+  async function message() {
+    try {
+      const c = unwrap(
+        await api.POST("/conversations", { body: { user_id: id } }),
+      );
+      router.push(`/messages/${c.id}`);
+    } catch (e) {
+      setError(e as Error);
+    }
+  }
+
+  const hidden = p?.private_account && !mine && !p.viewer_follows;
+  return (
+    <AppShell>
+      <div className="page">
+        {error ? <ProblemNotice title="Could not load the profile" detail={error.message} /> : null}
+        {p ? (
+          <>
+            <div className="profile-head">
+              <Avatar name={p.display_name || p.handle} size={112} />
+              <div className="grow">
+                <h1>{p.display_name}</h1>
+                <div className="muted">
+                  @{p.handle} {p.private_account ? <Icon name="lock" size={16} label="Private account" /> : null}
+                </div>
+                <div className="profile-stats">
+                  <span>
+                    <b>{formatCount(p.following_count)}</b>
+                    <span className="muted">Following</span>
+                  </span>
+                  <span>
+                    <b>{formatCount(p.followers_count)}</b>
+                    <span className="muted">Followers</span>
+                  </span>
+                  <span>
+                    <b>{formatCount(p.likes_count)}</b>
+                    <span className="muted">Likes</span>
+                  </span>
+                </div>
+                <div className="row">
+                  {mine ? (
+                    <>
+                      <Button onClick={() => setEditing(!editing)}>{editing ? "Close" : "Edit profile"}</Button>
+                      <Link href="/settings" className="lp-btn pill-btn">
+                        <Icon name="settings" size={18} /> Settings
+                      </Link>
+                      <Link href="/coins" className="lp-btn pill-btn">
+                        <Icon name="toll" size={18} /> Coins
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <Button variant={p.viewer_follows ? "secondary" : "primary"} onClick={() => void follow(!p.viewer_follows)}>
+                        {p.viewer_follows ? "Following" : "Follow"}
+                      </Button>
+                      <Button onClick={() => void message()}>Message</Button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+            {p.bio ? <p className="profile-bio">{p.bio}</p> : null}
+            {p.link ? (
+              <a className="profile-link" href={p.link} target="_blank" rel="noopener noreferrer nofollow ugc">
+                <Icon name="link" size={16} /> {p.link.replace(/^https:\/\//, "")}
+              </a>
+            ) : null}
+            {mine && editing ? (
+              <EditProfile
+                me={p}
+                onSaved={() => {
+                  setEditing(false);
+                  load();
+                }}
+              />
+            ) : null}
+            <div className="tabs" role="tablist" aria-label="Profile" onKeyDown={onTabListKeyDown}>
+              {TABS.map((t) => (
+                <button key={t} type="button" role="tab" className="tab" aria-selected={tab === t} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <div role="tabpanel" aria-label={tab}>
+              {hidden ? (
+                <p className="muted">This account is private. Follow it to see its videos.</p>
+              ) : tab === "Videos" ? (
+                videos ? (
+                  <VideoGrid videos={videos} empty={mine ? "Your videos will show here." : "No videos yet."} />
+                ) : (
+                  <p className="muted">Loading…</p>
+                )
+              ) : lists && lists.length ? (
+                <ul className="people">
+                  {lists.map((l) => (
+                    <li key={l.id} className="person">
+                      <span className="action-icon" aria-hidden>
+                        <Icon name="playlist_play" />
+                      </span>
+                      <div className="grow">
+                        <strong>{l.name}</strong>
+                        <div className="muted small">{formatCount(l.video_count)} videos</div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">No playlists yet.</p>
+              )}
+            </div>
+          </>
+        ) : !error ? (
+          <p className="muted">Loading…</p>
+        ) : null}
+      </div>
+    </AppShell>
+  );
+}

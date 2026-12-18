@@ -48,8 +48,9 @@ export function AdsDataProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+const NONE: AdsData = { stats: null, advertisers: new Map(), error: null, refresh: async () => undefined };
+
+/** Ads ops data; empty for advertisers on self-service, who have no provider. */
 export function useAdsData(): AdsData {
-  const v = useContext(Ctx);
-  if (!v) throw new Error("useAdsData outside AdsDataProvider");
-  return v;
+  return useContext(Ctx) ?? NONE;
 }
