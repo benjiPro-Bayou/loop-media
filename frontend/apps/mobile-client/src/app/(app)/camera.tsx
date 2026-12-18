@@ -56,7 +56,7 @@ export default function Camera() {
     }
     const a = r.canceled ? undefined : r.assets[0];
     if (!a) return;
-    setCreation({ uri: a.uri, kind: "photo", look: cleanLook(look), edit: {} });
+    setCreation({ uri: a.uri, kind: "photo", look: cleanLook(look), edit: {}, remix: null });
     router.push("/edit");
   }
   const tools: { n: string; i: IconName; run: () => void; on?: boolean }[] = [
@@ -90,7 +90,7 @@ export default function Camera() {
       const max = LENGTHS.find(([n]) => n === length)![1];
       const uri = await cam.current.record({ maxDuration: max });
       if (uri) {
-        setCreation({ uri, kind: "video", look: cleanLook(look), edit: speed === 1 ? {} : { speed } });
+        setCreation({ uri, kind: "video", look: cleanLook(look), edit: speed === 1 ? {} : { speed }, remix: null });
         router.push("/edit");
       }
     } catch (e) {

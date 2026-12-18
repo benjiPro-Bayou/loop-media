@@ -123,7 +123,7 @@ export default function Post() {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos", "images"], allowsEditing: false, quality: 1 });
     const a = r.canceled ? undefined : r.assets[0];
     if (!a) return;
-    setCreation({ kind: a.type === "image" ? "photo" : "video", edit: {}, text: undefined });
+    setCreation({ kind: a.type === "image" ? "photo" : "video", edit: {}, text: undefined, remix: null });
     setVideo({
       uri: a.uri,
       name: a.fileName ?? "video",
@@ -137,6 +137,8 @@ export default function Post() {
   const look = lookForUpload(creation.look);
   const edit = editForUpload(creation.edit);
   const isVideo = !!video && video.type.startsWith("video/");
+  // The Duet or Stitch, without the handle kept for display.
+  const remix = creation.remix ? (({ by: _by, ...r }) => r)(creation.remix) : null;
   async function post() {
     if (!video || !typeOk) return;
     try {
@@ -152,6 +154,7 @@ export default function Post() {
             ...(look ? { look: look as Schemas["CameraLook"] } : {}),
             ...(edit ? { edit } : {}),
             ...(creation.sound?.id ? { sound_id: creation.sound.id } : {}),
+            ...(remix && isVideo ? { remix } : {}),
             audience: AUDIENCE_VALUE[defaults.audience],
             allow_comments: defaults.comments,
             allow_duet: defaults.duet,
@@ -164,7 +167,7 @@ export default function Post() {
       await putWithProgress(ticket.upload_url, body, ticket.required_headers, (pct) => setPhase({ kind: "uploading", pct }));
       unwrap(await api.POST("/videos/{video_id}/complete", { params: { path: { video_id: ticket.video_id } } }));
       setPhase({ kind: "done" });
-      setCreation({ uri: null, edit: {}, kind: "video", text: undefined });
+      setCreation({ uri: null, edit: {}, kind: "video", text: undefined, remix: null });
     } catch (e) {
       setPhase({ kind: "error", message: (e as Error).message });
     }
@@ -238,6 +241,14 @@ export default function Post() {
         ) : null}
         {video ? (
           <Group>
+            {remix && isVideo ? (
+              <Row
+                icon={remix.kind === "stitch" ? "content-cut" : "view-column"}
+                label={remix.kind === "stitch" ? "Stitch with" : "Duet with"}
+                sub="Joined with the other video after you post"
+                value={creation.remix?.by ? `@${creation.remix.by}` : "their video"}
+              />
+            ) : null}
             <Row
               icon="auto-awesome"
               label="Edit, filters & effects"

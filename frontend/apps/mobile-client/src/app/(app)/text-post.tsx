@@ -57,7 +57,7 @@ export default function TextPost() {
           label="Next"
           disabled={!text.trim()}
           onPress={() => {
-            setCreation({ kind: "text", text: text.trim(), uri: null, edit: { background: bg } });
+            setCreation({ kind: "text", text: text.trim(), uri: null, edit: { background: bg }, remix: null });
             router.push("/edit");
           }}
         />

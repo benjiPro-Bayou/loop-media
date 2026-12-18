@@ -99,6 +99,9 @@ func (h *Handlers) videoOut(v content.Video) Video {
 		}
 		out.PublishAt = o.PublishAt
 	}
+	if r := v.Remix; r != nil {
+		out.Remix = &RemixRef{VideoId: r.Of, Kind: RemixRefKind(r.Kind)}
+	}
 	return out
 }
 
@@ -152,6 +155,18 @@ func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadReq
 		}
 		if string(b) != "{}" {
 			in.Edit = b
+		}
+	}
+	if r := req.Body.Remix; r != nil {
+		in.Remix = &content.Remix{Of: r.VideoId, Kind: string(r.Kind)}
+		if r.Layout != nil {
+			in.Remix.Layout = string(*r.Layout)
+		}
+		if r.Swap != nil {
+			in.Remix.Swap = *r.Swap
+		}
+		if r.StitchMs != nil {
+			in.Remix.StitchMS = *r.StitchMs
 		}
 	}
 	b := req.Body

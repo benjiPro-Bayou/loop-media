@@ -92,6 +92,12 @@ export default function VideoPage() {
                 </div>
               </div>
               {video.caption ? <p>{renderCaption(video.caption)}</p> : null}
+              {video.remix ? (
+                <p className="muted small row">
+                  <Icon name={video.remix.kind === "stitch" ? "content_cut" : "view_column"} size={16} />
+                  <Link href={`/v/${video.remix.video_id}`}>{video.remix.kind === "stitch" ? "Stitched from the original" : "Duet with the original"}</Link>
+                </p>
+              ) : null}
               {video.location ? (
                 <p className="muted small row">
                   <Icon name="location_on" size={16} /> {video.location}

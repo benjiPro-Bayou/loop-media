@@ -110,4 +110,6 @@ type ContentVideo struct {
 	CoverMs       pgtype.Int4
 	PublishAt     *time.Time
 	Edit          []byte
+	RemixOf       uuid.NullUUID
+	Remix         []byte
 }

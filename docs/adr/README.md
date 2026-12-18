@@ -51,6 +51,7 @@ lists the same decisions by D-number; this table links the two.
 | [0044](0044-advertiser-self-service.md) | Advertiser self-service sign-in | Accepted | OQ-AS1 |
 | [0045](0045-post-options.md) | Post options: cover, location, audience, comments, schedule | Accepted | OQ-PO1, OQ-PO2 |
 | [0046](0046-edits-photo-text-posts.md) | Edit tools, camera speed, photo and text posts | Accepted | OQ-ED1, OQ-ED2 |
+| [0047](0047-duet-stitch.md) | Joining Duet and Stitch videos | Accepted | OQ-RX1, OQ-RX2 |
 
 ## How to add one
 

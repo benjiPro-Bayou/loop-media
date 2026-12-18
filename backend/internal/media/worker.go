@@ -94,6 +94,7 @@ type uploaded struct {
 	Look        *Look     `json:"look,omitempty"`
 	CoverMS     int32     `json:"cover_ms,omitempty"` // thumbnail frame (ADR 0045)
 	Edit        *Edit     `json:"edit,omitempty"`     // Edit screen and camera (ADR 0046)
+	Remix       *Remix    `json:"remix,omitempty"`    // Duet or Stitch (ADR 0047)
 	// Sound is a picked sound whose audio replaces the recording.
 	Sound *struct {
 		AudioKey string `json:"audio_key"`
@@ -232,6 +233,20 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 			log.Warn("could not apply the camera look; publishing without it", "err", berr)
 		}
 	}
+	if joiner, ok := w.Transcoder.(Joiner); err == nil && ok && e.Remix != nil {
+		// The other video joins after the look (only the creator's side
+		// carries it) and before text, so text can span both.
+		r := e.Remix.clean()
+		jv, jp, jerr := w.join(ctx, joiner, src, probe, r, dir)
+		switch {
+		case jerr == nil:
+			src, probe = jv, jp
+		case ctx.Err() != nil:
+			return ctx.Err()
+		default:
+			log.Warn("could not join the Duet or Stitch; publishing the upload on its own", "err", jerr)
+		}
+	}
 	if err == nil && editor != nil && edit.Overlays() {
 		// Text, stickers and captions go on top of the look.
 		ov, op, oerr := editor.Overlay(ctx, src, probe, edit, dir)
@@ -293,6 +308,15 @@ func (w *Worker) dub(ctx context.Context, src string, p Probe, key, dir string) 
 		return "", Probe{}, fmt.Errorf("download sound: %w", err)
 	}
 	return w.Transcoder.Dub(ctx, src, p, audio, dir)
+}
+
+// join fetches the start of the remixed video and joins it with src.
+func (w *Worker) join(ctx context.Context, j Joiner, src string, p Probe, r Remix, dir string) (string, Probe, error) {
+	playlist, err := w.fetchSource(ctx, r.SourcePrefix, r.need(p), dir)
+	if err != nil {
+		return "", Probe{}, err
+	}
+	return j.Join(ctx, src, p, playlist, r, dir)
 }
 
 // upload copies every file under dir to bucket/prefix/<relative path>.

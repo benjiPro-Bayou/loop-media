@@ -9459,6 +9459,8 @@ components:
           $ref: "#/components/schemas/CameraLook"
         edit:
           $ref: "#/components/schemas/VideoEdit"
+        remix:
+          $ref: "#/components/schemas/RemixRequest"
         sound_id:
           description: >-
             A sound picked in the camera (ADR 0041). The media pipeline
@@ -9494,6 +9496,53 @@ components:
             (schedule-out-of-range).
           type: string
           format: date-time
+
+    RemixRequest:
+      type: object
+      additionalProperties: false
+      required: [video_id, kind]
+      description: >-
+        Make the upload a Duet or Stitch of another published video (ADR
+        0047). The media pipeline joins them: a Duet plays both at once
+        for the upload's length, a Stitch plays the start of the other
+        video and then the upload. The other video must be for everyone,
+        have Duet and Stitch on, and its creator's privacy settings must
+        allow the caller, else 422 (remix-not-allowed); a video that does
+        not exist or is not published returns 422 (remix-unavailable).
+        Only video uploads can be remixes.
+      properties:
+        video_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [duet, stitch]
+        layout:
+          description: Duet layout; side by side when left out.
+          type: string
+          enum: [side, stack, react]
+        swap:
+          description: Duet only. Put the other video first (left, top, or full screen with the upload small).
+          type: boolean
+        stitch_ms:
+          description: Stitch only. How much of the other video plays first; 5 seconds when left out.
+          type: integer
+          format: int32
+          minimum: 1000
+          maximum: 5000
+
+    RemixRef:
+      type: object
+      additionalProperties: false
+      required: [video_id, kind]
+      description: The video a Duet or Stitch answers. It may since have been removed.
+      properties:
+        video_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [duet, stitch]
 
     CameraLook:
       type: object
@@ -9784,6 +9833,8 @@ components:
           description: The scheduled publish time; shown to the creator only.
           type: string
           format: date-time
+        remix:
+          $ref: "#/components/schemas/RemixRef"
 
     Playback:
       description: Where to stream a published video. Present once the media pipeline has transcoded it.

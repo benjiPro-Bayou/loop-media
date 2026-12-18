@@ -3957,6 +3957,7 @@ export interface components {
             caption?: string;
             look?: components["schemas"]["CameraLook"];
             edit?: components["schemas"]["VideoEdit"];
+            remix?: components["schemas"]["RemixRequest"];
             /**
              * Format: uuid
              * @description A sound picked in the camera (ADR 0041). The media pipeline replaces the recorded audio with it, cut to the video's length. An unknown or unlisted sound returns 422 (sound-unavailable).
@@ -3979,6 +3980,32 @@ export interface components {
              * @description Schedule the post: it is published at this time instead of when processing ends. Must be 15 minutes to 30 days ahead, else 422 (schedule-out-of-range).
              */
             publish_at?: string;
+        };
+        /** @description Make the upload a Duet or Stitch of another published video (ADR 0047). The media pipeline joins them: a Duet plays both at once for the upload's length, a Stitch plays the start of the other video and then the upload. The other video must be for everyone, have Duet and Stitch on, and its creator's privacy settings must allow the caller, else 422 (remix-not-allowed); a video that does not exist or is not published returns 422 (remix-unavailable). Only video uploads can be remixes. */
+        RemixRequest: {
+            /** Format: uuid */
+            video_id: string;
+            /** @enum {string} */
+            kind: "duet" | "stitch";
+            /**
+             * @description Duet layout; side by side when left out.
+             * @enum {string}
+             */
+            layout?: "side" | "stack" | "react";
+            /** @description Duet only. Put the other video first (left, top, or full screen with the upload small). */
+            swap?: boolean;
+            /**
+             * Format: int32
+             * @description Stitch only. How much of the other video plays first; 5 seconds when left out.
+             */
+            stitch_ms?: number;
+        };
+        /** @description The video a Duet or Stitch answers. It may since have been removed. */
+        RemixRef: {
+            /** Format: uuid */
+            video_id: string;
+            /** @enum {string} */
+            kind: "duet" | "stitch";
         };
         /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing, brightening and face slimming, and one effect. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
         CameraLook: {
@@ -4145,6 +4172,7 @@ export interface components {
              * @description The scheduled publish time; shown to the creator only.
              */
             publish_at?: string;
+            remix?: components["schemas"]["RemixRef"];
         };
         /** @description Where to stream a published video. Present once the media pipeline has transcoded it. */
         Playback: {

@@ -192,12 +192,14 @@ func run() error {
 
 	filter := rules.NewEngine(pool, rules.TTL)
 	var soc social.Service // set below; content asks it about friends (ADR 0045)
+	settings := users.SettingsReader(pool)
 	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL, Filter: filter, Friends: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
 		return friends(ctx, soc, a, b)
+	}, Settings: settings, Blocked: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
+		return soc.Blocked(ctx, a, b)
 	}})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
 	people := users.New(pool, users.WithFilter(filter))
-	settings := users.SettingsReader(pool)
 	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
 	// Who may be @mentioned and which pushes users want (ADR 0042).
 	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,

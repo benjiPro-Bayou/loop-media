@@ -23,6 +23,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
 
 // State is a video's lifecycle state.
@@ -65,6 +66,8 @@ type Video struct {
 	SoundID *uuid.UUID
 	// Options are the post options (ADR 0045).
 	Options Options
+	// Remix is set on a Duet or Stitch (ADR 0047).
+	Remix *RemixRef
 }
 
 // Media locates a transcoded video in the media bucket.
@@ -100,6 +103,9 @@ type StartUpload struct {
 	// Options are the post options (ADR 0045); nil means
 	// DefaultOptions.
 	Options *Options
+	// Remix makes the upload a Duet or Stitch of another video (ADR
+	// 0047); nil means none.
+	Remix *Remix
 }
 
 // Service is the content module's public interface.
@@ -155,6 +161,12 @@ type Config struct {
 	// Friends says whether two users follow each other, for videos shared
 	// with friends (ADR 0045); nil shows them to their creator only.
 	Friends FriendsFunc
+	// Settings reads a creator's privacy settings, for who may Duet or
+	// Stitch their videos (ADR 0047); nil allows everyone.
+	Settings users.SettingsFunc
+	// Blocked refuses remixes between users who block each other; nil
+	// checks nothing.
+	Blocked BlockedFunc
 }
 
 // New returns the PostgreSQL-backed service.
@@ -174,7 +186,7 @@ type service struct {
 
 func toVideo(v store.ContentVideo) Video {
 	out := Video{ID: v.ID, CreatorID: v.CreatorID, State: State(v.State), Caption: v.Caption,
-		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt, Options: optionsOf(v)}
+		CreatedAt: v.CreatedAt, PublishedAt: v.PublishedAt, Options: optionsOf(v), Remix: remixRef(v)}
 	if v.MediaPrefix != nil {
 		out.Media = &Media{Prefix: *v.MediaPrefix, DurationMS: v.DurationMs.Int32, Width: v.Width.Int32, Height: v.Height.Int32}
 	}
@@ -233,6 +245,18 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 	if err != nil {
 		return UploadTicket{}, err
 	}
+	var remixOf uuid.NullUUID
+	var remix []byte
+	if in.Remix != nil {
+		if !strings.HasPrefix(in.ContentType, "video/") {
+			return UploadTicket{}, httpx.Validation("", httpx.FieldError{Field: "remix", Message: "needs a video upload"})
+		}
+		r, b, err := s.checkRemix(ctx, p.UserID, *in.Remix)
+		if err != nil {
+			return UploadTicket{}, err
+		}
+		remixOf, remix = uuid.NullUUID{UUID: r.Of, Valid: true}, b
+	}
 	var cover pgtype.Int4
 	if opts.CoverMS != nil {
 		cover = pgtype.Int4{Int32: *opts.CoverMS, Valid: true}
@@ -248,6 +272,7 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 		SizeBytes: in.SizeBytes, ObjectKey: key, Look: in.Look, SoundID: sound,
 		Audience: opts.Audience, AllowComments: opts.AllowComments, AllowDuet: opts.AllowDuet,
 		Location: opts.Location, CoverMs: cover, PublishAt: opts.PublishAt, Edit: in.Edit,
+		RemixOf: remixOf, Remix: remix,
 	}); err != nil {
 		return UploadTicket{}, err
 	}
@@ -305,6 +330,11 @@ func (s *service) CompleteUpload(ctx context.Context, id uuid.UUID) (Video, erro
 		}
 		if len(v.Edit) > 0 {
 			payload["edit"] = json.RawMessage(v.Edit)
+		}
+		if rm, err := remixPayload(ctx, q, v); err != nil {
+			return err
+		} else if rm != nil {
+			payload["remix"] = rm // Duet or Stitch (ADR 0047)
 		}
 		if v.SoundID.Valid {
 			// The worker replaces the recorded audio with this file.

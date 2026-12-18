@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { Schemas } from "@loop/api-client";
 import type { Edit } from "./edit";
 import type { Look } from "./look";
 
@@ -17,6 +18,9 @@ export interface Creation {
   edit: Edit;
   kind: "video" | "photo" | "text";
   text?: string;
+  // remix makes the clip a Duet or Stitch of another video (ADR 0047);
+  // by is the other creator's handle, for the Post screen.
+  remix?: (Schemas["RemixRequest"] & { by?: string }) | null;
 }
 let state: Creation = { sound: null, uri: null, look: {}, edit: {}, kind: "video" };
 const subs = new Set<() => void>();
