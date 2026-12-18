@@ -56,8 +56,9 @@ docker compose -f compose.dev.yml exec vault-agent cat /secrets/keycloak-init/cr
 ```
 
 Sign in as `creator`, `maya.okafor`, `leo.martins`, `ana.silva` or
-`kenji.watanabe`, all with that password. The feed then has 12 sample
-videos with comments. Videos play as HLS streams once the media worker has
+`kenji.watanabe`, all with that password. The feed then has 18 sample
+videos (some with Amharic and Afaan Oromo captions) with comments, likes
+and follows, and each sample creator has about 700 test coins for gifts. Videos play as HLS streams once the media worker has
 scanned and transcoded them, which takes a few seconds per video after
 seeding.
 
@@ -90,15 +91,21 @@ sample content, marked with a **PREVIEW** label; release builds show an
 empty state there instead. Recording uses the phone camera with live
 filters, beauty, effects and AR masks, and the Edit screen has text,
 stickers, voice, captions and trim. Sign up with a phone number (+251):
-in the test stack the SMS code is not sent, it is printed in the core-api
-log (`LOOP_SMS_FAKE`). Streaming from the phone camera works on Android
+in the test stack no SMS is sent and the code is always **123456**
+(`LOOP_SMS_FAKE_CODE`; it is also printed in the core-api log). Streaming from the phone camera works on Android
 and iPhone. To try the newer features:
 
 - **For You and Amharic:** **Settings**, **Language** picks the app
   language (English or አማርኛ) and the video languages For You prefers.
 - **Automated moderation:** five different testers reporting one video
   within an hour take it out of view until a moderator decides it; the
-  same comment posted four times in ten minutes is refused.
+  same comment posted four times in ten minutes is refused. The test
+  stack has stand-ins for the image classifier and the child-safety hash
+  list, with test clips in `infra/compose/testdata/`: upload
+  `classifier-hold-test.mp4` (magenta) and it is held for a moderator,
+  `classifier-review-test.mp4` (orange) is published and queued for
+  review, and `hash-match-test.mp4` opens a safety case and suspends the
+  uploader, so use a throwaway account for that one.
 - **LIVE battles:** with two testers LIVE, one taps **Start a battle** on
   the on-air screen and picks the other; viewers see both side by side
   and gifts move the score bar.

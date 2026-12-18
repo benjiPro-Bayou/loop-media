@@ -72,6 +72,16 @@ template {
   contents    = "{{ with secret \"secret/data/loop/nats-media-worker\" }}{{ .Data.data.password }}{{ end }}"
 }
 
+# Development hash list (ADR 0054): one test entry, the MD5 of
+# infra/compose/testdata/hash-match-test.mp4 (a test pattern), so testers
+# can see a match open a safety case. Production renders the hotline list
+# from Vault instead (vault.hashListPath).
+template {
+  destination = "/secrets/media-worker/hash-list.txt"
+  perms       = "0444"
+  contents    = "# Loop development hash list\nmd5 be2dbd2361903d43796b3ae2bd030dc6 dev-test\n"
+}
+
 template {
   destination = "/secrets/media-worker/s3-access-key"
   perms       = "0444"

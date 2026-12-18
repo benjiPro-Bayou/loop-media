@@ -8,8 +8,13 @@
 # What it makes:
 #   - 4 sample creators (maya.okafor, leo.martins, ana.silva, kenji.watanabe)
 #     who sign in with the development creator's password from Vault
-#   - 12 published videos with captions, through the real upload API
+#   - 18 published videos with captions (English, Amharic and Afaan Oromo,
+#     so the For You language match has something to match), through the
+#     real upload API
 #   - comments from the sample creators on each other's videos
+#   - follows and likes between the sample creators, so For You ranks
+#   - 700 coins for each sample creator, bought through the test checkout
+#     (dev-pay), so gifts and LIVE battles can be tried
 #   - earnings credited to each creator in the double-entry ledger
 #   - payouts (some pending approval, some approved) and 3 sandbox
 #     connectors, through the payments and integrations services
@@ -31,7 +36,7 @@ if [ "${1:-}" != "--force" ]; then
   [ "$n" = 0 ] || { say "already seeded ($n sample videos); use --force to add more"; exit 0; }
 fi
 
-say "1/5 sample users"
+say "1/7 sample users"
 users=$("${COMPOSE[@]}" run --rm -T --no-deps --entrypoint /bin/bash keycloak-init /etc/keycloak-init/seed-users.sh)
 idof() { awk -v u="$1" '$1 == u { print $2 }' <<<"$users"; }
 for u in maya.okafor leo.martins ana.silva kenji.watanabe finance finance-approver admin; do
@@ -48,7 +53,7 @@ for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
   curl -sf -H "Authorization: Bearer $t" "$BASE/v1/users/me" >/dev/null || die "create profile for $u"
 done
 
-say "2/5 videos"
+say "2/7 videos"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 clip() { # n -> file
   local f="$work/clip$1.mp4"
@@ -74,6 +79,12 @@ captions=(
   "kenji.watanabe|Tiny apartment, big plants: my shelf setup $TAG #plants"
   "kenji.watanabe|Repotting a 10-year-old monstera $TAG #plants #diy"
   "kenji.watanabe|Night train from Osaka, window seat $TAG #travel"
+  "maya.okafor|የቡና ሥነ ሥርዓት በቤታችን፣ ጀበና እና ፈንዲሻ $TAG #ቡና #coffee"
+  "maya.okafor|ቀላል የሽሮ ወጥ አሰራር በ15 ደቂቃ $TAG #ምግብ"
+  "leo.martins|በአዲስ አበባ መንገዶች ላይ ስኬት ቦርድ $TAG #skate #አዲስአበባ"
+  "ana.silva|የኢትዮጵያ ባህላዊ ቀለሞች በውሃ ቀለም $TAG #ስዕል"
+  "kenji.watanabe|Bunaa aadaa Oromoo, ganama Finfinnee keessatti $TAG #bunaa"
+  "kenji.watanabe|Magaalaa Adaamaa keessa deemsa galgalaa $TAG #imala"
 )
 videos=()
 i=0
@@ -102,7 +113,7 @@ for v in "${videos[@]}"; do
 done
 say "   ${#videos[@]} videos transcoded and published"
 
-say "3/5 comments"
+say "3/7 comments"
 lines=("This is so good" "Saving this for later" "How long did this take?" "The colours here!" "Okay I need to try this"
   "Underrated post" "Wait, do a part two" "Love the sound on this one")
 c=0
@@ -120,7 +131,49 @@ for v in "${videos[@]}"; do
 done
 say "   $c comments"
 
-say "4/5 earnings"
+say "4/7 follows and likes"
+f=0
+for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
+  for o in maya.okafor leo.martins ana.silva kenji.watanabe; do
+    [ "$u" = "$o" ] && continue
+    curl -sf -X PUT -H "Authorization: Bearer ${token[$u]}" "$BASE/v1/users/$(idof "$o")/follow" -o /dev/null || die "$u follow $o"
+    f=$((f + 1))
+  done
+done
+l=0
+n=0
+for v in "${videos[@]}"; do
+  vid=${v%%|*}; owner=${v#*|}
+  k=0
+  for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
+    [ "$u" = "$owner" ] && continue
+    k=$((k + 1)); [ $(((n + k) % 4)) = 0 ] && continue # uneven, so some videos rank higher
+    curl -sf -X PUT -H "Authorization: Bearer ${token[$u]}" "$BASE/v1/videos/$vid/like" -o /dev/null || die "$u like $vid"
+    l=$((l + 1))
+  done
+  n=$((n + 1))
+done
+say "   $f follows, $l likes"
+
+say "5/7 coins"
+pack=$(curl -sf -H "Authorization: Bearer ${token[maya.okafor]}" "$BASE/v1/coins/packs?currency=ETB" |
+  jq -r '[.items[] | select(.coins <= 700)] | max_by(.coins) | "\(.id) \(.coins) \(.price.minor_units)"') || die "coin packs"
+read -r pack_id pack_coins pack_minor <<<"$pack"
+[ -n "$pack_id" ] && [ "$pack_id" != null ] || die "no ETB coin pack"
+for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
+  bought=0
+  while [ "$bought" -lt 700 ]; do
+    p=$(curl -sf -H "Authorization: Bearer ${token[$u]}" -H "Idempotency-Key: $(uuid)" -H 'Content-Type: application/json' \
+      -d "{\"pack_id\":\"$pack_id\"}" "$BASE/v1/coins/purchases") || die "start coin purchase for $u"
+    ref=$(jq -r .checkout_url <<<"$p" | sed -n 's/.*ref=\([^&]*\).*/\1/p')
+    curl -sf --noproxy '*' -o /dev/null -d "ref=$ref" -d currency=ETB -d "amount=$pack_minor" -d result=paid \
+      http://127.0.0.1:4005/pay || die "pay for $u on dev-pay"
+    bought=$((bought + pack_coins))
+  done
+done
+say "   about 700 coins each, in $pack_coins-coin packs"
+
+say "6/7 earnings"
 amounts=(254300 98750 41200 312000)
 k=0
 for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
@@ -130,7 +183,7 @@ done
 bash infra/compose/dev-credit.sh "$(idof creator)" USD 150000 >/dev/null
 say "   credited 5 creators"
 
-say "5/5 payouts and connectors"
+say "7/7 payouts and connectors"
 "${COMPOSE[@]}" --profile tools run --rm -T dev-seed \
   -finance "$(idof finance)" -approver "$(idof finance-approver)" -admin "$(idof admin)" \
   -payee "$(idof maya.okafor)" -payee "$(idof leo.martins)" -payee "$(idof ana.silva)" -payee "$(idof kenji.watanabe)" |
