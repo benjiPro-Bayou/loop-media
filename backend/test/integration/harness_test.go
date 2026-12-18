@@ -251,7 +251,7 @@ func run(m *testing.M) int {
 	}()
 	// TTL 0: tests see standing changes at once.
 	standingCache := moderation.NewStandingCache(pool, 0)
-	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
+	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc, Blocks: soc})
 	market := shop.New(pool, stepUp, shopImages, shop.WithPayments(shop.CoinsProvider{P: fakePay}), shop.WithPinTargets(pinTargets(videos, streams)))
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,

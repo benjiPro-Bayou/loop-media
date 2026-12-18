@@ -207,7 +207,7 @@ func run() error {
 			return users.IDsByHandles(ctx, pool, h)
 		}}
 	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
-	streams, liveSecret, err := liveService(pool, cfg, stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
+	streams, liveSecret, err := liveService(pool, cfg, stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc, Blocks: soc})
 	if err != nil {
 		return err
 	}
@@ -254,6 +254,7 @@ func run() error {
 	go purgeExpired(ctx, pool, stats, filter, adServer)
 	go publishScheduled(ctx, pool)
 	go endDroppedLive(ctx, pool)
+	go finishBattles(ctx, streams)
 	go func() {
 		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, newAccountHold(pool, cfg.NewAccountHold), func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) })); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
@@ -915,4 +916,23 @@ func feedRanking(cfg config.CoreAPI, soc social.Service, stats analytics.Service
 		return nil
 	}
 	return &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people), ShareFor: 15 * time.Second}
+}
+
+// finishBattles ends LIVE battles whose time is up and expires unanswered
+// invites (ADR 0058).
+func finishBattles(ctx context.Context, streams live.Service) {
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for {
+		if n, err := streams.FinishBattles(ctx, time.Now()); err != nil {
+			slog.Error("finishing LIVE battles failed", "err", err)
+		} else if n > 0 {
+			slog.Info("LIVE battles finished", "battles", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }

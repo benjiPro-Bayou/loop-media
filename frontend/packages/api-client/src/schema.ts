@@ -2958,6 +2958,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/live/streams/{stream_id}/battles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite another LIVE host to a battle
+         * @description LIVE battles (ADR 0058). The caller's stream (`stream_id`, which must be theirs and LIVE) invites another LIVE stream that everyone can watch. The other host has 30 seconds to accept. 409 when either stream already has a battle or an invite waiting.
+         */
+        post: operations["inviteLiveBattle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/streams/{stream_id}/battle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The battle on a LIVE
+         * @description For viewers and both hosts: a waiting invite, the running battle (with both playlists and live scores), or the result for a minute after it ends. 404 when there is none. Poll every few seconds while watching.
+         */
+        get: operations["getLiveBattle"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/live/battles/{battle_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                battle_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept, decline or cancel a battle invite
+         * @description The invited host accepts or declines; the inviting host can cancel. Accepting starts the battle at once. Repeating the same answer returns the battle again; any other answer to a settled invite is 409.
+         */
+        post: operations["answerLiveBattle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/live/streams/{stream_id}/gifts": {
         parameters: {
             query?: never;
@@ -5634,6 +5702,58 @@ export interface components {
          * @enum {string}
          */
         LiveStreamStatus: "created" | "live" | "ended" | "stopped";
+        LiveBattleInvite: {
+            /** Format: uuid */
+            opponent_stream_id: string;
+            /**
+             * @description Battle length in seconds.
+             * @default 300
+             * @enum {integer}
+             */
+            duration_s: 60 | 180 | 300;
+        };
+        LiveBattleAnswer: {
+            /** @enum {string} */
+            answer: "accept" | "decline" | "cancel";
+        };
+        LiveBattleSide: {
+            /** Format: uuid */
+            stream_id: string;
+            /** Format: uuid */
+            host_id: string;
+            /**
+             * Format: int64
+             * @description Coins of gifts sent to this side during the battle.
+             */
+            score: number;
+            /**
+             * Format: uri
+             * @description The side's LL-HLS playlist while the battle runs.
+             */
+            hls_url?: string;
+        };
+        LiveBattle: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "invited" | "active" | "ended" | "declined" | "cancelled" | "expired";
+            duration_s: number;
+            inviter: components["schemas"]["LiveBattleSide"];
+            invitee: components["schemas"]["LiveBattleSide"];
+            /**
+             * @description Set once the battle has ended.
+             * @enum {string}
+             */
+            winner?: "inviter" | "invitee" | "draw";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at?: string;
+            /** Format: date-time */
+            ends_at?: string;
+            /** Format: date-time */
+            ended_at?: string;
+        };
         LiveStream: {
             /** Format: uuid */
             id: string;
@@ -11419,6 +11539,110 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    inviteLiveBattle: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveBattleInvite"];
+            };
+        };
+        responses: {
+            /** @description The invite. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveBattle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getLiveBattle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description LIVE stream ID. */
+                stream_id: components["parameters"]["StreamId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The battle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveBattle"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    answerLiveBattle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                battle_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LiveBattleAnswer"];
+            };
+        };
+        responses: {
+            /** @description The battle. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveBattle"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

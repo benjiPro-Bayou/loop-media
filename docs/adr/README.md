@@ -62,6 +62,7 @@ lists the same decisions by D-number; this table links the two.
 | [0055](0055-production-platform-and-slos.md) | Production platform, staging first, and launch SLOs | Accepted | OQ-PL1..OQ-PL3 |
 | [0056](0056-for-you-ranking.md) | For You ranking, with Amharic | Accepted | OQ-FY1..OQ-FY3 |
 | [0057](0057-automated-moderation.md) | Automated moderation | Accepted | OQ-AM1..OQ-AM3 |
+| [0058](0058-live-battles.md) | LIVE battles | Accepted | OQ-LB1..OQ-LB3 |
 
 ## How to add one
 

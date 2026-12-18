@@ -40,6 +40,9 @@ const (
 	// SubjectVideoHeld: automated moderation took a published video out
 	// of view for review (ADR 0057).
 	SubjectVideoHeld = "video.held"
+	// LIVE battles (ADR 0058).
+	SubjectBattleStarted = "battle.started"
+	SubjectBattleEnded   = "battle.ended"
 )
 
 // Subjects published by media-worker straight to JetStream (it has no

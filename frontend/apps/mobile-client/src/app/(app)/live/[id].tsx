@@ -5,9 +5,11 @@ import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Empty, Header, IconButton, PreviewTag, SmallButton, goBack, kit } from "../../../components/kit";
+import { BattleBar } from "../../../components/Battle";
 import { PinnedProduct } from "../../../components/PinnedProduct";
 import { Avatar, Button, Icon, Screen } from "../../../components/ui";
 import { useApi } from "../../../lib/api";
+import { sides, useBattle } from "../../../lib/battle";
 import { useEngagement } from "../../../lib/engagement";
 import { GIFT_TINT, giftIcon, useGifts, useSendGift, useWallet, type Gift } from "../../../lib/coins";
 import { useLiveChat, useLiveStream, useLiveStreams, type LiveChat } from "../../../lib/live";
@@ -46,6 +48,9 @@ function Room({ id }: { id: string }) {
   const { stream, missing, followersOnly } = useLiveStream(id, true);
   const live = stream?.status === "live";
   const { items: chat, send } = useLiveChat(id, live);
+  // LIVE battle (ADR 0058): both hosts side by side while it runs.
+  const { battle } = useBattle(id, live);
+  const opponentURL = battle?.status === "active" ? sides(battle, id).theirs.hls_url : undefined;
   const { profile } = useProfile(stream?.creator_id);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -97,13 +102,31 @@ function Room({ id }: { id: string }) {
   return (
     <Screen>
       <View style={styles.stream}>
-        {live && stream.playback ? <LivePlayer url={stream.playback.hls_url} /> : <Text style={kit.overlayLabel}>{stream ? "LIVE HAS ENDED" : "CONNECTING…"}</Text>}
+        {live && stream.playback && opponentURL ? (
+          <View style={styles.split}>
+            <View style={styles.half}>
+              <LivePlayer url={stream.playback.hls_url} />
+            </View>
+            <View style={styles.half}>
+              <LivePlayer url={opponentURL} />
+            </View>
+          </View>
+        ) : live && stream.playback ? (
+          <LivePlayer url={stream.playback.hls_url} />
+        ) : (
+          <Text style={kit.overlayLabel}>{stream ? "LIVE HAS ENDED" : "CONNECTING…"}</Text>
+        )}
         {live && stream.reconnecting ? (
           <View style={styles.reconnecting} accessibilityLiveRegion="polite">
             <Text style={kit.overlayLabel}>THE HOST'S CONNECTION DROPPED. RECONNECTING…</Text>
           </View>
         ) : null}
       </View>
+      {battle && (battle.status === "active" || battle.status === "ended") ? (
+        <View style={[styles.battle, { top: insets.top + 60 }]}>
+          <BattleBar battle={battle} streamId={id} />
+        </View>
+      ) : null}
       <View style={[styles.top, { paddingTop: insets.top + 6 }]}>
         <Pressable style={styles.host} onPress={() => stream && router.push(`/u/${stream.creator_id}`)} accessibilityRole="button" accessibilityLabel={handle ? `@${handle}` : "Host"}>
           <Avatar name={profile?.display_name ?? "?"} size={34} />
@@ -317,6 +340,9 @@ function SampleRoom() {
 const styles = StyleSheet.create({
   reconnecting: { position: "absolute", left: 0, right: 0, top: "45%", alignItems: "center", padding: 12, backgroundColor: "rgba(15,14,13,0.7)" },
   stream: { ...StyleSheet.absoluteFill, backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
+  split: { ...StyleSheet.absoluteFill, flexDirection: "row", top: "18%", bottom: "38%" },
+  half: { flex: 1, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  battle: { position: "absolute", left: 12, right: 12 },
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 10 },
   host: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(15,14,13,0.6)", borderRadius: radius.pill, padding: 4, paddingRight: 6 },
   hostName: { fontFamily: font.uiBold, fontSize: 13, color: color.text },

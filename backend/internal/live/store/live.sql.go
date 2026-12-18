@@ -13,6 +13,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addBattleScore = `-- name: AddBattleScore :exec
+UPDATE live.battles SET
+    inviter_score = inviter_score + CASE WHEN inviter_stream = $1 THEN $2::bigint ELSE 0 END,
+    invitee_score = invitee_score + CASE WHEN invitee_stream = $1 THEN $2::bigint ELSE 0 END
+WHERE status = 'active' AND ends_at > now()
+  AND (inviter_stream = $1 OR invitee_stream = $1)
+`
+
+type AddBattleScoreParams struct {
+	StreamID uuid.UUID
+	Coins    int64
+}
+
+// Gifts to a stream during its active battle count for its side.
+func (q *Queries) AddBattleScore(ctx context.Context, arg AddBattleScoreParams) error {
+	_, err := q.db.Exec(ctx, addBattleScore, arg.StreamID, arg.Coins)
+	return err
+}
+
 const countRecentChat = `-- name: CountRecentChat :one
 SELECT count(*)::bigint FROM live.chat_messages
 WHERE stream_id = $1 AND author_id = $2 AND created_at > $3
@@ -149,6 +168,94 @@ func (q *Queries) EndStream(ctx context.Context, arg EndStreamParams) (LiveStrea
 	return i, err
 }
 
+const finishBattles = `-- name: FinishBattles :many
+WITH due AS (
+    SELECT b.id FROM live.battles b
+    JOIN live.streams a ON a.id = b.inviter_stream
+    JOIN live.streams c ON c.id = b.invitee_stream
+    WHERE (b.status = 'active' AND (b.ends_at <= $1::timestamptz OR a.status <> 'live' OR c.status <> 'live'))
+       OR (b.status = 'invited' AND (b.created_at <= $2::timestamptz OR a.status <> 'live' OR c.status <> 'live'))
+    FOR UPDATE OF b SKIP LOCKED
+)
+UPDATE live.battles b SET
+    status = CASE WHEN b.status = 'active' THEN 'ended' ELSE 'expired' END,
+    winner = CASE WHEN b.status <> 'active' THEN NULL
+                  WHEN b.inviter_score > b.invitee_score THEN 'inviter'
+                  WHEN b.invitee_score > b.inviter_score THEN 'invitee'
+                  ELSE 'draw' END,
+    ended_at = $1::timestamptz
+FROM due WHERE b.id = due.id
+RETURNING b.id, b.inviter_stream, b.invitee_stream, b.inviter_id, b.invitee_id, b.status, b.duration_s, b.inviter_score, b.invitee_score, b.winner, b.created_at, b.started_at, b.ends_at, b.ended_at
+`
+
+type FinishBattlesParams struct {
+	Now          time.Time
+	InviteBefore time.Time
+}
+
+// Ends battles whose time is up or whose streams stopped being LIVE, and
+// lets unanswered invites expire.
+func (q *Queries) FinishBattles(ctx context.Context, arg FinishBattlesParams) ([]LiveBattle, error) {
+	rows, err := q.db.Query(ctx, finishBattles, arg.Now, arg.InviteBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveBattle
+	for rows.Next() {
+		var i LiveBattle
+		if err := rows.Scan(
+			&i.ID,
+			&i.InviterStream,
+			&i.InviteeStream,
+			&i.InviterID,
+			&i.InviteeID,
+			&i.Status,
+			&i.DurationS,
+			&i.InviterScore,
+			&i.InviteeScore,
+			&i.Winner,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.EndsAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getBattleForUpdate = `-- name: GetBattleForUpdate :one
+SELECT id, inviter_stream, invitee_stream, inviter_id, invitee_id, status, duration_s, inviter_score, invitee_score, winner, created_at, started_at, ends_at, ended_at FROM live.battles WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetBattleForUpdate(ctx context.Context, id uuid.UUID) (LiveBattle, error) {
+	row := q.db.QueryRow(ctx, getBattleForUpdate, id)
+	var i LiveBattle
+	err := row.Scan(
+		&i.ID,
+		&i.InviterStream,
+		&i.InviteeStream,
+		&i.InviterID,
+		&i.InviteeID,
+		&i.Status,
+		&i.DurationS,
+		&i.InviterScore,
+		&i.InviteeScore,
+		&i.Winner,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndsAt,
+		&i.EndedAt,
+	)
+	return i, err
+}
+
 const getStream = `-- name: GetStream :one
 SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams WHERE id = $1
 `
@@ -223,6 +330,50 @@ func (q *Queries) GetStreamForUpdate(ctx context.Context, id uuid.UUID) (LiveStr
 		&i.PeakViewers,
 		&i.FollowersOnly,
 		&i.DisconnectedAt,
+	)
+	return i, err
+}
+
+const insertBattle = `-- name: InsertBattle :one
+INSERT INTO live.battles (id, inviter_stream, invitee_stream, inviter_id, invitee_id, duration_s)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, inviter_stream, invitee_stream, inviter_id, invitee_id, status, duration_s, inviter_score, invitee_score, winner, created_at, started_at, ends_at, ended_at
+`
+
+type InsertBattleParams struct {
+	ID            uuid.UUID
+	InviterStream uuid.UUID
+	InviteeStream uuid.UUID
+	InviterID     uuid.UUID
+	InviteeID     uuid.UUID
+	DurationS     int32
+}
+
+func (q *Queries) InsertBattle(ctx context.Context, arg InsertBattleParams) (LiveBattle, error) {
+	row := q.db.QueryRow(ctx, insertBattle,
+		arg.ID,
+		arg.InviterStream,
+		arg.InviteeStream,
+		arg.InviterID,
+		arg.InviteeID,
+		arg.DurationS,
+	)
+	var i LiveBattle
+	err := row.Scan(
+		&i.ID,
+		&i.InviterStream,
+		&i.InviteeStream,
+		&i.InviterID,
+		&i.InviteeID,
+		&i.Status,
+		&i.DurationS,
+		&i.InviterScore,
+		&i.InviteeScore,
+		&i.Winner,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndsAt,
+		&i.EndedAt,
 	)
 	return i, err
 }
@@ -350,6 +501,35 @@ func (q *Queries) InsertStream(ctx context.Context, arg InsertStreamParams) (Liv
 		&i.PeakViewers,
 		&i.FollowersOnly,
 		&i.DisconnectedAt,
+	)
+	return i, err
+}
+
+const latestBattleForStream = `-- name: LatestBattleForStream :one
+SELECT id, inviter_stream, invitee_stream, inviter_id, invitee_id, status, duration_s, inviter_score, invitee_score, winner, created_at, started_at, ends_at, ended_at FROM live.battles
+WHERE inviter_stream = $1 OR invitee_stream = $1
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+func (q *Queries) LatestBattleForStream(ctx context.Context, streamID uuid.UUID) (LiveBattle, error) {
+	row := q.db.QueryRow(ctx, latestBattleForStream, streamID)
+	var i LiveBattle
+	err := row.Scan(
+		&i.ID,
+		&i.InviterStream,
+		&i.InviteeStream,
+		&i.InviterID,
+		&i.InviteeID,
+		&i.Status,
+		&i.DurationS,
+		&i.InviterScore,
+		&i.InviteeScore,
+		&i.Winner,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndsAt,
+		&i.EndedAt,
 	)
 	return i, err
 }
@@ -614,6 +794,36 @@ func (q *Queries) MarkDisconnected(ctx context.Context, id uuid.UUID) (LiveStrea
 	return i, err
 }
 
+const openBattleForStream = `-- name: OpenBattleForStream :one
+SELECT id, inviter_stream, invitee_stream, inviter_id, invitee_id, status, duration_s, inviter_score, invitee_score, winner, created_at, started_at, ends_at, ended_at FROM live.battles
+WHERE (inviter_stream = $1 OR invitee_stream = $1) AND status IN ('invited', 'active')
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+// The invited or active battle a stream is in, on either side.
+func (q *Queries) OpenBattleForStream(ctx context.Context, streamID uuid.UUID) (LiveBattle, error) {
+	row := q.db.QueryRow(ctx, openBattleForStream, streamID)
+	var i LiveBattle
+	err := row.Scan(
+		&i.ID,
+		&i.InviterStream,
+		&i.InviteeStream,
+		&i.InviterID,
+		&i.InviteeID,
+		&i.Status,
+		&i.DurationS,
+		&i.InviterScore,
+		&i.InviteeScore,
+		&i.Winner,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndsAt,
+		&i.EndedAt,
+	)
+	return i, err
+}
+
 const openStreamByCreatorForUpdate = `-- name: OpenStreamByCreatorForUpdate :one
 SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams WHERE creator_id = $1 AND status IN ('created', 'live') FOR UPDATE
 `
@@ -714,6 +924,74 @@ func (q *Queries) SearchLiveStreams(ctx context.Context, arg SearchLiveStreamsPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const setBattleStatus = `-- name: SetBattleStatus :one
+UPDATE live.battles SET status = $1,
+    ended_at = CASE WHEN $1::text IN ('declined', 'cancelled', 'expired') THEN now() ELSE ended_at END
+WHERE id = $2 AND status = 'invited'
+RETURNING id, inviter_stream, invitee_stream, inviter_id, invitee_id, status, duration_s, inviter_score, invitee_score, winner, created_at, started_at, ends_at, ended_at
+`
+
+type SetBattleStatusParams struct {
+	Status string
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetBattleStatus(ctx context.Context, arg SetBattleStatusParams) (LiveBattle, error) {
+	row := q.db.QueryRow(ctx, setBattleStatus, arg.Status, arg.ID)
+	var i LiveBattle
+	err := row.Scan(
+		&i.ID,
+		&i.InviterStream,
+		&i.InviteeStream,
+		&i.InviterID,
+		&i.InviteeID,
+		&i.Status,
+		&i.DurationS,
+		&i.InviterScore,
+		&i.InviteeScore,
+		&i.Winner,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndsAt,
+		&i.EndedAt,
+	)
+	return i, err
+}
+
+const startBattle = `-- name: StartBattle :one
+UPDATE live.battles SET status = 'active', started_at = $1::timestamptz,
+    ends_at = $1::timestamptz + make_interval(secs => duration_s)
+WHERE id = $2 AND status = 'invited'
+RETURNING id, inviter_stream, invitee_stream, inviter_id, invitee_id, status, duration_s, inviter_score, invitee_score, winner, created_at, started_at, ends_at, ended_at
+`
+
+type StartBattleParams struct {
+	Now time.Time
+	ID  uuid.UUID
+}
+
+func (q *Queries) StartBattle(ctx context.Context, arg StartBattleParams) (LiveBattle, error) {
+	row := q.db.QueryRow(ctx, startBattle, arg.Now, arg.ID)
+	var i LiveBattle
+	err := row.Scan(
+		&i.ID,
+		&i.InviterStream,
+		&i.InviteeStream,
+		&i.InviterID,
+		&i.InviteeID,
+		&i.Status,
+		&i.DurationS,
+		&i.InviterScore,
+		&i.InviteeScore,
+		&i.Winner,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndsAt,
+		&i.EndedAt,
+	)
+	return i, err
 }
 
 const startStream = `-- name: StartStream :one
