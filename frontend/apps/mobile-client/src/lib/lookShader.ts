@@ -254,6 +254,9 @@ half4 main(float2 xy) {
 }
 `;
 
+// decorate() draws effect numbers from here on (snow, hearts, sparkle).
+const ANIMATED_EFFECT = 7;
+
 /** Size-independent shader parameters, computed once per look change. */
 export interface LookParams {
   neutral: boolean;
@@ -339,6 +342,19 @@ export const LOOK_GLSL = (() => {
   );
 })();
 
+/**
+ * LOOK_GLSL without animated effects and masks: decorate() returns the
+ * colour unchanged. Software GPUs (the CI emulator's SwiftShader) run every
+ * branch of a fragment shader, so the particle loops would cost every look
+ * even when unused; looks without them get this lighter shader.
+ */
+export const LOOK_GLSL_PLAIN = (() => {
+  const start = LOOK_GLSL.indexOf("vec3 decorate(vec3 c, vec2 xy) {");
+  const end = LOOK_GLSL.indexOf("\nvec4 lookMain(", start);
+  if (start < 0 || end < 0) throw new Error("lookShader: decorate() not found in LOOK_GLSL");
+  return LOOK_GLSL.slice(0, start) + "vec3 decorate(vec3 c, vec2 xy) { return c; }\n" + LOOK_GLSL.slice(end);
+})();
+
 /** The shader's float uniforms in declaration order (lookUniforms() order). */
 export const LOOK_UNIFORMS: { name: string; size: number }[] = [...LOOK_SKSL.matchAll(/^uniform float([234]?) (\w+);/gm)].map((m) => ({ name: m[2]!, size: Number(m[1] || 1) }));
 
@@ -354,7 +370,7 @@ export function liveLook(l: Look): { glsl: string; names: string[]; sizes: numbe
   const p = lookParams(l);
   if (p.neutral) return { glsl: "", names: [], sizes: [], values: [], slim: false };
   return {
-    glsl: LOOK_GLSL,
+    glsl: p.effect >= ANIMATED_EFFECT || p.mask > 0 ? LOOK_GLSL : LOOK_GLSL_PLAIN,
     names: LOOK_UNIFORMS.map((u) => u.name),
     sizes: LOOK_UNIFORMS.map((u) => u.size),
     values: lookUniforms(p, LIVE_SIZE.width, LIVE_SIZE.height, 1, 0, 0),

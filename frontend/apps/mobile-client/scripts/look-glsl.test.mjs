@@ -24,7 +24,7 @@ for (const f of ["look", "lookShader"]) {
   writeFileSync(join(out, `${f}.mjs`), ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
 }
 const { EFFECTS, FILTERS, MASKS } = await import(pathToFileURL(join(out, "look.mjs")).href);
-const { LOOK_GLSL, LOOK_SKSL, LOOK_UNIFORMS, liveLook, lookParams, lookUniforms } = await import(pathToFileURL(join(out, "lookShader.mjs")).href);
+const { LOOK_GLSL, LOOK_GLSL_PLAIN, LOOK_SKSL, LOOK_UNIFORMS, liveLook, lookParams, lookUniforms } = await import(pathToFileURL(join(out, "lookShader.mjs")).href);
 const ckDir = dirname(require.resolve("canvaskit-wasm/bin/full/canvaskit.js"));
 const ck = await require("canvaskit-wasm/bin/full/canvaskit.js")({ locateFile: (f) => join(ckDir, f) });
 const skEffect = ck.RuntimeEffect.Make(LOOK_SKSL);
@@ -137,6 +137,11 @@ test("the GLSL takes the same uniforms as the SkSL", () => {
   assert.equal(l.values.length, l.sizes.reduce((s, n) => s + n, 0));
   assert.ok(l.slim);
   assert.ok(liveLook({ mask: "crown" }).slim, "masks need the encoder to track faces");
+  // Looks without animated effects or masks get the lighter shader.
+  assert.equal(liveLook({ filter: "mono" }).glsl, LOOK_GLSL_PLAIN);
+  assert.ok(LOOK_GLSL_PLAIN.length < LOOK_GLSL.length - 1000);
+  assert.equal(liveLook({ effect: "snow" }).glsl, LOOK_GLSL);
+  assert.equal(liveLook({ mask: "cat" }).glsl, LOOK_GLSL);
 });
 
 test("GLSL looks match the preview shader", async () => {
