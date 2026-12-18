@@ -35,6 +35,8 @@ const (
 	interestBoost  = 1.3
 	seenDamp       = 0.15
 	jitterSpread   = 0.15 // ±15 %, the same all day for one viewer
+	// OwnPostPin is how long a viewer's own new post stays pinned first.
+	OwnPostPin = 10 * time.Minute
 	// creatorGap is how many places apart two videos of one creator must
 	// be, when there is anything else to show.
 	creatorGap = 3
@@ -135,6 +137,13 @@ func Rank(vids []content.Video, sigs map[uuid.UUID]Signals, v Viewer, asOf time.
 			continue
 		}
 		all = append(all, scored{vid, Score(vid, sigs[vid.ID], v, asOf)})
+	}
+	// The viewer's own posts from the last OwnPostPin go first: a creator
+	// sees what they just posted at the top of their next scroll.
+	for i := range all {
+		if p := all[i].vid.PublishedAt; all[i].vid.CreatorID == v.ID && p != nil && asOf.Sub(*p) < OwnPostPin {
+			all[i].score = 1e6 + (OwnPostPin - asOf.Sub(*p)).Seconds() // newest first
+		}
 	}
 	slices.SortStableFunc(all, func(a, b scored) int {
 		if c := cmp.Compare(b.score, a.score); c != 0 {

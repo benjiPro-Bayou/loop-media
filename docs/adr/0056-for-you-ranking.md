@@ -32,7 +32,9 @@ a page of videos and an opaque `next_cursor`.
      languages, x0.6 when it is another;
    - x0.15 for videos the viewer watched in the last 3 days;
    - a ±15% jitter fixed per viewer, video and day, so viewers do not all
-     see the same order.
+     see the same order;
+   - the viewer's own posts from the last 10 minutes come first, newest
+     first.
    Videos of blocked users (either way) are left out, and one creator does
    not appear twice within three places when anything else is left.
 3. **Languages.** Captions carry no language tag, and Amharic and Tigrinya

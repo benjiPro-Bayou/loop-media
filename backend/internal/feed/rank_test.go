@@ -141,3 +141,16 @@ func TestCursorRoundTrip(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestRankPinsOwnNewPost(t *testing.T) {
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	me := uuid.New()
+	other := video(uuid.New(), "popular", now.Add(-time.Minute))
+	mine := video(me, "my new post", now.Add(-5*time.Minute))
+	old := video(me, "my old post", now.Add(-time.Hour))
+	sigs := map[uuid.UUID]Signals{other.ID: {Likes: 5000}, old.ID: {Likes: 5000}}
+	got := Rank([]content.Video{other, old, mine}, sigs, Viewer{ID: me}, now)
+	if got[0].ID != mine.ID {
+		t.Fatalf("own new post at %v", got)
+	}
+}
