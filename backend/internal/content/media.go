@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
+	"github.com/benjipro-bayou/loop-media/backend/internal/safety"
 )
 
 // MediaSubjects are the media-worker results core-api consumes.
@@ -42,6 +44,10 @@ const (
 	DefaultHoldFirst = 3
 	// HoldReason is the report reason moderators see in the queue.
 	HoldReason = "New account review"
+	// AutoHoldReason and AutoReviewReason are the queue reasons of the
+	// visual classifier (ADR 0057).
+	AutoHoldReason   = "Automated hold: visual classifier"
+	AutoReviewReason = "Automated review: visual classifier"
 )
 
 // MediaHandler applies media-worker results (ADR 0015): a transcoded video
@@ -104,6 +110,12 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, handle
 		if err != nil {
 			return err
 		}
+		// Visual classifier (ADR 0057): a high score holds the video, a
+		// middling one publishes it with a report for moderators.
+		action, label, score := safety.Verdict(r.Labels)
+		if action == "hold" {
+			held = true
+		}
 		state, publishedAt := store.ContentVideoStatePublished, ptr(time.Now().UTC())
 		switch {
 		case held:
@@ -136,12 +148,22 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, handle
 				return err
 			}
 		}
-		if held {
+		if action != "" {
+			reason := AutoReviewReason
+			if action == "hold" {
+				reason = AutoHoldReason
+			}
+			if _, err := rules.FileReview(ctx, tx, rules.Target{Type: "video", ID: v.ID}, reason, "Possible "+label,
+				fmt.Sprintf("Visual classifier: %s %.2f", label, score)); err != nil {
+				return err
+			}
+		}
+		if held && action != "hold" {
 			_, err = rules.FileReview(ctx, tx, rules.Target{Type: "video", ID: v.ID}, HoldReason, "First videos",
 				"Held before publishing: one of the first videos of an account under a day old.")
 			return err
 		}
-		if state == store.ContentVideoStateScheduled {
+		if held || state == store.ContentVideoStateScheduled {
 			return nil
 		}
 		_, err = events.Write(ctx, tx, publishedEvent(v))

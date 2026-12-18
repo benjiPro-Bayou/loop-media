@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"log/slog"
 	"mime"
 	"os"
@@ -18,8 +19,8 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
-	"github.com/benjipro-bayou/loop-media/backend/internal/safety"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
+	"github.com/benjipro-bayou/loop-media/backend/internal/safety"
 )
 
 // Subjects the worker consumes.
@@ -82,6 +83,9 @@ type Worker struct {
 	// HashList, when set, blocks uploads that match known child sexual
 	// abuse hashes (ADR 0054): MD5 of the file and PDQ of sampled frames.
 	HashList *safety.List
+	// Classifier, when set, scores sampled frames (ADR 0057); the scores
+	// go with media.transcoded and core-api applies the policy.
+	Classifier safety.Classifier
 	// MaxDuration rejects longer videos (too_long); default 10 minutes
 	// (OQ-M2). Checked before transcoding.
 	MaxDuration time.Duration
@@ -192,9 +196,10 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 	default:
 		probe, err = w.Transcoder.Probe(ctx, src)
 	}
+	var frames []image.Image // for the classifier
 	if err == nil {
 		// Frames are matched before any edit changes them.
-		m, ok, merr := w.matchFrames(ctx, src, probe)
+		m, ok, merr := w.matchFrames(ctx, src, probe, &frames)
 		switch {
 		case ok:
 			return w.block(ctx, e, m)
@@ -303,7 +308,7 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 		return fmt.Errorf("upload renditions: %w", err)
 	}
 	if err := w.Publish(ctx, events.SubjectMediaTranscoded, events.ResultID(e.VideoID, events.SubjectMediaTranscoded),
-		transcoded(e.VideoID, prefix, probe, out)); err != nil {
+		withLabels(transcoded(e.VideoID, prefix, probe, out), w.classify(ctx, e.VideoID, frames))); err != nil {
 		return err
 	}
 	log.Info("video transcoded", "renditions", len(out.Renditions), "duration_ms", probe.DurationMS)
@@ -334,15 +339,26 @@ func (w *Worker) matchFile(dir, name string) (safety.Match, bool, error) {
 	return w.HashList.MatchFile(f)
 }
 
-func (w *Worker) matchFrames(ctx context.Context, src string, p Probe) (safety.Match, bool, error) {
+func (w *Worker) matchFrames(ctx context.Context, src string, p Probe, keep *[]image.Image) (safety.Match, bool, error) {
 	sampler, ok := w.Transcoder.(FrameSampler)
-	if w.HashList == nil || !ok {
+	if (w.HashList == nil && w.Classifier == nil) || !ok {
 		return safety.Match{}, false, nil
 	}
+	// Frames for the classifier: spread over the video, at most
+	// MaxClassifyFrames of them.
+	n := int(min(max(int64(p.DurationMS)/safetyInterval.Milliseconds(), 1), safetyMaxFrames))
+	step := (n + safety.MaxClassifyFrames - 1) / safety.MaxClassifyFrames
 	var hit safety.Match
-	found := false
+	found, i := false, 0
 	err := sampler.SampleFrames(ctx, src, p, safetyInterval, safetyMaxFrames, func(ms int32, rgb []byte, fw, fh int) {
+		defer func() { i++ }()
 		if found {
+			return
+		}
+		if w.Classifier != nil && i%step == 0 && len(*keep) < safety.MaxClassifyFrames {
+			*keep = append(*keep, safety.RGBImage(rgb, fw, fh))
+		}
+		if w.HashList == nil {
 			return
 		}
 		h, q := safety.HashRGB(rgb, fw, fh)
@@ -357,6 +373,20 @@ func (w *Worker) matchFrames(ctx context.Context, src string, p Probe) (safety.M
 		return hit, true, nil
 	}
 	return safety.Match{}, false, err
+}
+
+// classify scores frames. A classifier that fails lets the video through
+// unscored (logged): user reports and moderators still apply.
+func (w *Worker) classify(ctx context.Context, id uuid.UUID, frames []image.Image) map[string]float64 {
+	if w.Classifier == nil || len(frames) == 0 {
+		return nil
+	}
+	scores, err := w.Classifier.Classify(ctx, frames)
+	if err != nil {
+		slog.Warn("classifier failed; video goes on unscored", "video_id", id, "err", err)
+		return nil
+	}
+	return scores
 }
 
 // block keeps a matching upload out of the app: rejected without saying
@@ -376,6 +406,11 @@ func (w *Worker) block(ctx context.Context, e uploaded, m safety.Match) error {
 
 // EvidencePrefix is where blocked originals are kept in restricted storage.
 const EvidencePrefix = "evidence/"
+
+func withLabels(r events.MediaTranscoded, labels map[string]float64) events.MediaTranscoded {
+	r.Labels = labels
+	return r
+}
 
 func transcoded(id uuid.UUID, prefix string, p Probe, o Output) events.MediaTranscoded {
 	r := events.MediaTranscoded{VideoID: id, Prefix: prefix, DurationMS: p.DurationMS, Width: o.Width, Height: o.Height}

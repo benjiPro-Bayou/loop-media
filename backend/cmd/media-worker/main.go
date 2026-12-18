@@ -121,6 +121,13 @@ func run() error {
 		slog.Warn("no hash list configured; uploads are not matched against known abuse material (ADR 0054)")
 	}
 
+	if cfg.ClassifierURL != "" {
+		w.Classifier = safety.HTTPClassifier{URL: cfg.ClassifierURL}
+		slog.Info("visual classifier on", "url", cfg.ClassifierURL)
+	} else {
+		slog.Warn("no visual classifier configured; uploads are not scored (ADR 0057)")
+	}
+
 	var consuming atomic.Bool
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(rw http.ResponseWriter, _ *http.Request) {

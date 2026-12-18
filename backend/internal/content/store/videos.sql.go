@@ -203,6 +203,49 @@ func (q *Queries) GetVideoForUpdate(ctx context.Context, id uuid.UUID) (ContentV
 	return i, err
 }
 
+const holdPublished = `-- name: HoldPublished :one
+UPDATE content.videos SET state = 'in_review', published_at = NULL
+WHERE id = $1 AND state = 'published'
+RETURNING id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix
+`
+
+// Automated moderation (ADR 0057) takes a published video out of view
+// until a moderator releases it (ReleaseVideo) or removes it.
+func (q *Queries) HoldPublished(ctx context.Context, id uuid.UUID) (ContentVideo, error) {
+	row := q.db.QueryRow(ctx, holdPublished, id)
+	var i ContentVideo
+	err := row.Scan(
+		&i.ID,
+		&i.CreatorID,
+		&i.State,
+		&i.Caption,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.ObjectKey,
+		&i.CreatedAt,
+		&i.UploadedAt,
+		&i.PublishedAt,
+		&i.MediaToken,
+		&i.MediaPrefix,
+		&i.DurationMs,
+		&i.Width,
+		&i.Height,
+		&i.RejectReason,
+		&i.Look,
+		&i.SoundID,
+		&i.Audience,
+		&i.AllowComments,
+		&i.AllowDuet,
+		&i.Location,
+		&i.CoverMs,
+		&i.PublishAt,
+		&i.Edit,
+		&i.RemixOf,
+		&i.Remix,
+	)
+	return i, err
+}
+
 const insertVideo = `-- name: InsertVideo :one
 INSERT INTO content.videos (id, creator_id, state, caption, content_type, size_bytes, object_key, look, sound_id,
                             audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix)

@@ -295,6 +295,8 @@ type MediaWorker struct {
 	// HashListFile is the child-abuse hash list (ADR 0054); empty skips
 	// matching, which production must not do.
 	HashListFile string
+	// ClassifierURL is the visual classifier (ADR 0057); empty skips it.
+	ClassifierURL string
 }
 
 // LoadMediaWorker reads MediaWorker from the environment.
@@ -327,6 +329,7 @@ func LoadMediaWorker() (MediaWorker, error) {
 		FFprobePath:      envOr("LOOP_FFPROBE", "ffprobe"),
 		WorkDir:          envOr("LOOP_WORK_DIR", os.TempDir()),
 		HashListFile:     os.Getenv("LOOP_HASH_LIST_FILE"),
+		ClassifierURL:    os.Getenv("LOOP_CLASSIFIER_URL"),
 	}
 	var err error
 	if c.JobTimeout, err = time.ParseDuration(envOr("LOOP_JOB_TIMEOUT", "30m")); err != nil || c.JobTimeout <= 0 {

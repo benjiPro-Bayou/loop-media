@@ -265,6 +265,12 @@ func run() error {
 			slog.Error("safety matches consumer stopped", "err", err)
 		}
 	}()
+	go func() {
+		// Report surges hold a video for review (ADR 0057).
+		if err := events.Consume(ctx, js, "moderation-surge", moderation.SurgeSubjects, moderation.SurgeHandler(pool)); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("report surge consumer stopped", "err", err)
+		}
+	}()
 	deadLetters := admin.NewDeadLetters(pool, js, stepUp)
 	go func() {
 		if err := events.Consume(ctx, js, events.DeadLetterConsumer, []string{events.DeadLetterSubject}, deadLetters.Handle); err != nil && !errors.Is(err, events.ErrStopped) {

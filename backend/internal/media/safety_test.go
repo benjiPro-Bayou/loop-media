@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/md5" // #nosec G501 -- test of the MD5 list lookup
 	"encoding/hex"
+	"errors"
+	"image"
 	"os"
 	"os/exec"
 	"strings"
@@ -107,5 +109,39 @@ func TestFFmpegSampleFrames(t *testing.T) {
 	})
 	if err != nil || len(times) < 2 || times[1] != 1000 || size != [2]int{288, 512} {
 		t.Fatalf("frames %v size %v err %v", times, size, err)
+	}
+}
+
+type fakeClassifier struct {
+	frames int
+	scores map[string]float64
+	err    error
+}
+
+func (f *fakeClassifier) Classify(_ context.Context, frames []image.Image) (map[string]float64, error) {
+	f.frames = len(frames)
+	return f.scores, f.err
+}
+
+func TestWorkerSendsClassifierScores(t *testing.T) {
+	c := &fakeClassifier{scores: map[string]float64{"nudity": 0.93}}
+	w, _, out, id := newWorker(t, "some video", sampling{})
+	w.Classifier = c
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, uploadedEvent(id)); err != nil || len(*out) != 1 {
+		t.Fatalf("%v %+v", err, *out)
+	}
+	r := (*out)[0].payload.(events.MediaTranscoded)
+	if r.Labels["nudity"] != 0.93 || c.frames == 0 {
+		t.Fatalf("labels %v from %d frames", r.Labels, c.frames)
+	}
+	// A failing classifier lets the video through unscored.
+	c2 := &fakeClassifier{err: errors.New("down")}
+	w, _, out, id = newWorker(t, "some video", sampling{})
+	w.Classifier = c2
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoUploaded, uploadedEvent(id)); err != nil || len(*out) != 1 {
+		t.Fatalf("%v %+v", err, *out)
+	}
+	if r := (*out)[0].payload.(events.MediaTranscoded); r.Labels != nil {
+		t.Fatalf("labels after failure: %v", r.Labels)
 	}
 }

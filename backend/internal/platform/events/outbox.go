@@ -37,6 +37,9 @@ const (
 	// SubjectSafetyMatched: an upload matched a child-abuse hash list; the
 	// moderation module opens a hotline case (ADR 0054).
 	SubjectSafetyMatched = "safety.matched"
+	// SubjectVideoHeld: automated moderation took a published video out
+	// of view for review (ADR 0057).
+	SubjectVideoHeld = "video.held"
 )
 
 // Subjects published by media-worker straight to JetStream (it has no
@@ -56,6 +59,9 @@ type MediaTranscoded struct {
 	Height     int32     `json:"height"`
 	// AudioKey is <prefix>/audio.m4a when the video has sound (ADR 0041).
 	AudioKey string `json:"audio_key,omitempty"`
+	// Labels are the visual classifier's top scores (ADR 0057), e.g.
+	// {"nudity": 0.91}; empty when no classifier ran.
+	Labels map[string]float64 `json:"labels,omitempty"`
 }
 
 // Reasons a media.rejected carries.

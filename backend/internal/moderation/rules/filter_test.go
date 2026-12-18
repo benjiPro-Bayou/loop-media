@@ -16,3 +16,23 @@ func TestRuleTermsAreSafe(t *testing.T) {
 		t.Errorf("hosts = %q", hs)
 	}
 }
+
+func TestNormalizeAmharicHomophones(t *testing.T) {
+	// ሐሰት (lie) spelled with ሐ, ኀ or ሀ, and ሠ/ሰ, must normalise alike.
+	want := Normalize("ሀሰት")
+	for _, v := range []string{"ሐሰት", "ኀሰት", "ሀሠት", "ሐሠት"} {
+		if got := Normalize(v); got != want {
+			t.Errorf("Normalize(%q) = %q, want %q", v, got, want)
+		}
+	}
+	if Normalize("ዐይን") != Normalize("አይን") || Normalize("ፀሐይ") != Normalize("ጸሀይ") {
+		t.Error("ዐ/አ or ፀ/ጸ not folded")
+	}
+	re, err := TermsRegexp([]string{"ሐሰተኛ"})
+	if err != nil || !re.MatchString(Normalize("እሱ ሀሠተኛ ነው")) {
+		t.Fatal("term with a homophone spelling did not match")
+	}
+	if Normalize("Hello  World") != "hello world" {
+		t.Fatal("latin text changed")
+	}
+}

@@ -73,6 +73,9 @@ spec:
             {{- if .Values.mediaWorker.hashList }}
             - { name: LOOP_HASH_LIST_FILE, value: /vault/secrets/hash-list }
             {{- end }}
+            {{- with .Values.mediaWorker.classifierURL }}
+            - { name: LOOP_CLASSIFIER_URL, value: {{ . | quote }} }
+            {{- end }}
             {{- with .Values.platform.otlpEndpoint }}
             - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ . | quote }} }
             - { name: OTEL_TRACES_SAMPLER, value: {{ $.Values.platform.tracesSampler | quote }} }

@@ -489,6 +489,22 @@ func Publish(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, at time.Time
 	})
 }
 
+// HoldPublished takes a published video out of view (state in_review)
+// inside tx and writes video.held, for automated moderation (ADR 0057).
+// It reports whether the video was held; another state changes nothing.
+// No authorization check: event consumers only.
+func HoldPublished(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Video, bool, error) {
+	v, err := store.New(tx).HoldPublished(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Video{}, false, nil
+	}
+	if err != nil {
+		return Video{}, false, err
+	}
+	_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoHeld, Payload: map[string]any{"video_id": v.ID, "creator_id": v.CreatorID}})
+	return toVideo(v), err == nil, err
+}
+
 func publishedEvent(v store.ContentVideo) events.Event {
 	p := map[string]any{"video_id": v.ID, "creator_id": v.CreatorID, "caption": v.Caption, "audience": v.Audience}
 	if v.PublishedAt != nil {

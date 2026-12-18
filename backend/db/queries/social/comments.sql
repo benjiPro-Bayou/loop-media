@@ -13,3 +13,11 @@ LIMIT sqlc.arg(row_limit);
 
 -- name: GetComment :one
 SELECT * FROM social.comments WHERE id = sqlc.arg(id);
+
+-- name: RecentCommentCounts :one
+-- Spam check (ADR 0057): an author's comments in the window, and how many
+-- of them have this exact body.
+SELECT count(*)::bigint AS total,
+       count(*) FILTER (WHERE body = sqlc.arg(body))::bigint AS same
+FROM social.comments
+WHERE author_id = sqlc.arg(author_id) AND created_at > sqlc.arg(since_at)::timestamptz;

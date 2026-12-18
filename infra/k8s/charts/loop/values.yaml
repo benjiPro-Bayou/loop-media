@@ -157,6 +157,9 @@ mediaWorker:
   # Match uploads against the child-abuse hash list in
   # vault.mediaWorkerHashListPath (ADR 0054). Must be true in production.
   hashList: false
+  # Visual classifier service in the cluster (ADR 0057), e.g.
+  # http://classifier.loop-platform.svc:8080/v1/classify; empty = off.
+  classifierURL: ""
   resources:
     requests: { cpu: "1", memory: 512Mi }
     limits: { memory: 2Gi }

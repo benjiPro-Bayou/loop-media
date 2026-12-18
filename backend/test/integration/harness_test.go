@@ -236,6 +236,9 @@ func run(m *testing.M) int {
 		_ = events.Consume(bg, js, "moderation-safety", moderation.SafetySubjects, moderation.SafetyHandler(pool))
 	}()
 	go func() {
+		_ = events.Consume(bg, js, "moderation-surge", moderation.SurgeSubjects, moderation.SurgeHandler(pool))
+	}()
+	go func() {
 		_ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, testHold, func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) }))
 	}()
 	finder := search.New(searchClient, people, videos, soc)

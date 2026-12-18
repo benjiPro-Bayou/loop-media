@@ -133,3 +133,10 @@ WHERE state = 'published' AND audience = 'everyone'
   AND published_at <= sqlc.arg(as_of)::timestamptz
 ORDER BY published_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: HoldPublished :one
+-- Automated moderation (ADR 0057) takes a published video out of view
+-- until a moderator releases it (ReleaseVideo) or removes it.
+UPDATE content.videos SET state = 'in_review', published_at = NULL
+WHERE id = sqlc.arg(id) AND state = 'published'
+RETURNING *;

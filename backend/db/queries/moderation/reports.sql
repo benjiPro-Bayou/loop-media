@@ -77,3 +77,20 @@ SELECT date_trunc('hour', decided_at)::timestamptz AS hour, count(*)::bigint AS 
 FROM moderation.reports
 WHERE decided_at >= sqlc.arg(since)
 GROUP BY 1;
+
+-- name: RecentReporters :one
+-- Distinct people (not the safety filter) with an open report on a target
+-- made since since_at, and how many of them chose a severe reason.
+SELECT count(DISTINCT reporter_id)::bigint AS reporters,
+       count(DISTINCT reporter_id) FILTER (WHERE reason = ANY(sqlc.arg(severe)::text[]))::bigint AS severe
+FROM moderation.reports
+WHERE target_type = sqlc.arg(target_type) AND target_id = sqlc.arg(target_id) AND status = 'open'
+  AND reporter_id <> sqlc.arg(system_reporter) AND created_at > sqlc.arg(since_at)::timestamptz;
+
+-- name: SystemReportCleared :one
+-- Whether a moderator already cleared a system report with this reason.
+SELECT EXISTS (
+    SELECT 1 FROM moderation.reports
+    WHERE reporter_id = sqlc.arg(system_reporter) AND target_type = sqlc.arg(target_type) AND target_id = sqlc.arg(target_id)
+      AND reason = sqlc.arg(reason) AND status = 'no_violation'
+);

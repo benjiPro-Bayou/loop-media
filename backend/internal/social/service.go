@@ -66,7 +66,13 @@ type Engagement struct {
 	Likes, Comments, Saves int64
 }
 
-// New returns the PostgreSQL-backed service.
+// Comment spam limits (ADR 0057), per author.
+const (
+	SpamWindow           = 10 * time.Minute
+	MaxSameComments      = 3  // identical comments in the window
+	MaxCommentsPerWindow = 40 // comments of any kind in the window
+)
+
 // New returns the PostgreSQL-backed service. filter screens comments
 // (ADR 0024); nil means no screening.
 func New(pool *pgxpool.Pool, videos content.Service, people users.Service, filter rules.Filter, opts ...Option) Service {
@@ -154,6 +160,17 @@ func (s *service) CreateComment(ctx context.Context, videoID uuid.UUID, body str
 	}
 	if err := s.mayComment(ctx, v.CreatorID, p.UserID); err != nil {
 		return Comment{}, err
+	}
+	// Spam (ADR 0057): the same text over and over, or a burst.
+	n, err := s.q.RecentCommentCounts(ctx, store.RecentCommentCountsParams{AuthorID: p.UserID, Body: body, SinceAt: time.Now().Add(-SpamWindow)})
+	if err != nil {
+		return Comment{}, err
+	}
+	if n.Same >= MaxSameComments {
+		return Comment{}, httpx.Unprocessable("comment-repeated", "Comment repeated", "you posted this comment several times already; try writing something new")
+	}
+	if n.Total >= MaxCommentsPerWindow {
+		return Comment{}, httpx.Unprocessable("comment-burst", "Too many comments", "you are commenting very fast; wait a few minutes")
 	}
 	verdict, err := s.filter.Screen(ctx, rules.SurfaceComment, p.UserID, body)
 	if err != nil {
