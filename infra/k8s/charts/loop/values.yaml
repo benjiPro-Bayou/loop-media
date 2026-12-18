@@ -96,8 +96,12 @@ platform:
   # coin packs and Shop orders, keys in vault.chapaPath; callbackURL is
   # https://<api host>/webhooks/payments/chapa. playPackage: the Android
   # app's Play package; Play coin purchases are checked with the service
-  # account in vault.playPath. Both need HTTPS egress (paymentsEgressCIDR).
+  # account in vault.playPath. These and SMS need HTTPS egress (paymentsEgressCIDR).
   # With neither, no real money is taken and coins are not on sale.
+  # Phone sign-up by SMS (ADR 0052): AfroMessage token in vault.smsPath;
+  # codes go only to numbers starting with one of phoneSignupPrefixes.
+  sms: { enabled: false, identifierID: "", sender: "Loop" }
+  phoneSignupPrefixes: "+251"
   chapa: { enabled: false, baseURL: "", callbackURL: "", returnURL: "" }
   playPackage: ""
   paymentsEgressCIDR: 0.0.0.0/0
@@ -120,6 +124,7 @@ vault:
   livePath: kv/data/loop/core-api/live # keys: webhook_secret, api_token (shared with OvenMediaEngine)
   directoryPath: kv/data/loop/core-api/keycloak-directory # key: client_secret of Keycloak client core-api-directory (ADR 0026)
   smtpPath: kv/data/loop/core-api/smtp # key: password of platform.smtpUser on the relay (ADR 0030)
+  smsPath: kv/data/loop/core-api/afromessage # key: token (ADR 0052)
   chapaPath: kv/data/loop/core-api/chapa # keys: secret_key, webhook_secret (ADR 0051)
   playPath: kv/data/loop/core-api/google-play # key: service_account, JSON key linked in Play Console (ADR 0051)
   fcmPath: kv/data/loop/core-api/fcm # key: service_account, the JSON key file of the Firebase service account (ADR 0031)

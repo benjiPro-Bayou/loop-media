@@ -283,6 +283,8 @@ func run(m *testing.M) int {
 		Ready:       pool.Ping,
 	}
 	deps.PaymentWebhooks = coins.WebhookHandler(deps.Services.Coins, fakePay)
+	phoneSignup = identity.NewPhoneSignup(pool, identity.PhoneSignupConfig{SMS: fakeSMS, Accounts: directory})
+	deps.PhoneSignup = phoneSignup.Handler()
 	h, err := api.NewRouter(deps)
 	if err != nil {
 		panic(err)

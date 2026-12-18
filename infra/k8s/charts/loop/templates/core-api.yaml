@@ -75,6 +75,11 @@ spec:
         vault.hashicorp.com/agent-inject-template-smtp-password: |
           {{`{{- with secret "`}}{{ .Values.vault.smtpPath }}{{`" }}{{ .Data.data.password }}{{ end }}`}}
         {{- end }}
+        {{- if .Values.platform.sms.enabled }}
+        vault.hashicorp.com/agent-inject-secret-afromessage-token: {{ .Values.vault.smsPath | quote }}
+        vault.hashicorp.com/agent-inject-template-afromessage-token: |
+          {{`{{- with secret "`}}{{ .Values.vault.smsPath }}{{`" }}{{ .Data.data.token }}{{ end }}`}}
+        {{- end }}
         {{- if .Values.platform.chapa.enabled }}
         vault.hashicorp.com/agent-inject-secret-chapa-secret-key: {{ .Values.vault.chapaPath | quote }}
         vault.hashicorp.com/agent-inject-template-chapa-secret-key: |
@@ -166,6 +171,12 @@ spec:
             - { name: LOOP_STEPUP_MAX_AGE, value: {{ .Values.coreApi.stepUpMaxAge | quote }} }
             - { name: LOOP_CORS_ORIGINS, value: "https://{{ .Values.hosts.app }},https://{{ .Values.hosts.admin }},https://{{ .Values.hosts.finance }},https://{{ .Values.hosts.helpdesk }},https://{{ .Values.hosts.business }}" }
             - { name: LOOP_METRICS_ADDR, value: ":9090" }
+            {{- if .Values.platform.sms.enabled }}
+            - { name: LOOP_AFROMESSAGE_TOKEN_FILE, value: /vault/secrets/afromessage-token }
+            - { name: LOOP_AFROMESSAGE_IDENTIFIER_ID, value: {{ .Values.platform.sms.identifierID | quote }} }
+            - { name: LOOP_AFROMESSAGE_SENDER, value: {{ .Values.platform.sms.sender | quote }} }
+            - { name: LOOP_PHONE_SIGNUP_PREFIXES, value: {{ .Values.platform.phoneSignupPrefixes | quote }} }
+            {{- end }}
             {{- if .Values.platform.chapa.enabled }}
             - { name: LOOP_CHAPA_SECRET_KEY_FILE, value: /vault/secrets/chapa-secret-key }
             - { name: LOOP_CHAPA_WEBHOOK_SECRET_FILE, value: /vault/secrets/chapa-webhook-secret }

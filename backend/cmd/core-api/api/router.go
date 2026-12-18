@@ -16,6 +16,7 @@ import (
 
 	"github.com/benjipro-bayou/loop-media/backend/api/openapi"
 	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
+	"github.com/benjipro-bayou/loop-media/backend/internal/identity"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
@@ -48,6 +49,10 @@ type RouterDeps struct {
 	// coins.WebhookPath, outside /v1: providers authenticate with a
 	// signature, not a Loop token (ADR 0034).
 	PaymentWebhooks http.Handler
+	// PhoneSignup, when set, serves phone sign-up at identity.PhoneStartPath
+	// and identity.PhoneVerifyPath, outside /v1: the caller has no account
+	// yet (ADR 0052).
+	PhoneSignup http.Handler
 }
 
 // NewRouter builds core-api's HTTP handler.
@@ -86,6 +91,10 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 
 	if d.PaymentWebhooks != nil {
 		r.Handle(coins.WebhookPath, d.PaymentWebhooks)
+	}
+	if d.PhoneSignup != nil {
+		r.Handle(identity.PhoneStartPath, d.PhoneSignup)
+		r.Handle(identity.PhoneVerifyPath, d.PhoneSignup)
 	}
 
 	strict := NewStrictHandlerWithOptions(&Handlers{S: d.Services, MediaBaseURL: strings.TrimRight(d.MediaBaseURL, "/")}, nil, StrictHTTPServerOptions{

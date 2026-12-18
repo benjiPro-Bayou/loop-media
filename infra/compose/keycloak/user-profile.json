@@ -32,11 +32,6 @@
           "max": 255
         }
       },
-      "required": {
-        "roles": [
-          "user"
-        ]
-      },
       "permissions": {
         "view": [
           "admin",
@@ -146,6 +141,47 @@
         "edit": [
           "admin",
           "user"
+        ]
+      },
+      "multivalued": false
+    },
+    {
+      "name": "phone_number",
+      "displayName": "Phone number",
+      "validations": {
+        "pattern": {
+          "pattern": "^\\+[1-9][0-9]{7,14}$",
+          "error-message": "Use international format, such as +251911234567."
+        }
+      },
+      "permissions": {
+        "view": [
+          "admin",
+          "user"
+        ],
+        "edit": [
+          "admin"
+        ]
+      },
+      "multivalued": false
+    },
+    {
+      "name": "phone_number_verified",
+      "displayName": "Phone number verified",
+      "validations": {
+        "options": {
+          "options": [
+            "true",
+            "false"
+          ]
+        }
+      },
+      "permissions": {
+        "view": [
+          "admin"
+        ],
+        "edit": [
+          "admin"
         ]
       },
       "multivalued": false

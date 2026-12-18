@@ -84,6 +84,13 @@ type CoreAPI struct {
 	ChapaBaseURL           string
 	ChapaCallbackURL       string // Loop's public /webhooks/payments/chapa URL
 	ChapaReturnURL         string // where payers land after paying
+	// Phone sign-up by SMS (ADR 0052): AfroMessage when its token file is
+	// set, else the fake sender when SMSFake is true; off otherwise.
+	AfroMessageTokenFile    string
+	AfroMessageIdentifierID string
+	AfroMessageSender       string
+	SMSFake                 bool
+	PhoneSignupPrefixes     []string
 	// Google Play Billing for coin packs on Android (ADR 0051).
 	PlayPackage            string
 	PlayServiceAccountFile string
@@ -167,6 +174,11 @@ func LoadCoreAPI() (CoreAPI, error) {
 		ChapaCallbackURL:        os.Getenv("LOOP_CHAPA_CALLBACK_URL"),
 		ChapaReturnURL:          os.Getenv("LOOP_CHAPA_RETURN_URL"),
 		PlayPackage:             os.Getenv("LOOP_PLAY_PACKAGE"),
+		AfroMessageTokenFile:    os.Getenv("LOOP_AFROMESSAGE_TOKEN_FILE"),
+		AfroMessageIdentifierID: os.Getenv("LOOP_AFROMESSAGE_IDENTIFIER_ID"),
+		AfroMessageSender:       os.Getenv("LOOP_AFROMESSAGE_SENDER"),
+		SMSFake:                 os.Getenv("LOOP_SMS_FAKE") == "true",
+		PhoneSignupPrefixes:     splitList(envOr("LOOP_PHONE_SIGNUP_PREFIXES", "+251")),
 		PlayServiceAccountFile:  os.Getenv("LOOP_PLAY_SERVICE_ACCOUNT_FILE"),
 		LiveAPIURL:              os.Getenv("LOOP_LIVE_API_URL"),
 		LiveAPITokenFile:        os.Getenv("LOOP_LIVE_API_TOKEN_FILE"),

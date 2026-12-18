@@ -309,6 +309,10 @@ func run() error {
 	if err := startPushNotices(ctx, cfg, pool, js, audience); err != nil {
 		return err
 	}
+	phoneSignup, err := phoneSignupHandler(ctx, cfg, pool, directory, rdb)
+	if err != nil {
+		return err
+	}
 	payProvider, err := paymentProvider(cfg)
 	if err != nil {
 		return err
@@ -358,6 +362,7 @@ func run() error {
 		Ready:           pool.Ping,
 		Observe:         func(h http.Handler) http.Handler { return telemetry.TraceMiddleware(metrics.Middleware(h)) },
 		PaymentWebhooks: coins.WebhookHandler(coinSales, payProvider),
+		PhoneSignup:     phoneSignup,
 	})
 	if err != nil {
 		return err
@@ -552,6 +557,46 @@ func paymentProvider(cfg config.CoreAPI) (coins.Provider, error) {
 	}
 	slog.Warn("payments: the FAKE payment provider is on; no real money is taken")
 	return coins.FakeProvider{Secret: []byte(s), CheckoutURL: cfg.PaymentsFakeCheckoutURL}, nil
+}
+
+// phoneSignupHandler serves phone sign-up (ADR 0052) when the staff
+// directory can create accounts and an SMS sender is configured.
+func phoneSignupHandler(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Pool, directory identity.Directory, rdb *redis.Client) (http.Handler, error) {
+	accounts, ok := directory.(identity.PhoneAccounts)
+	if !ok {
+		return nil, nil
+	}
+	var sms identity.SMSSender
+	switch {
+	case cfg.AfroMessageTokenFile != "":
+		tok, err := secrets.ReadFile(cfg.AfroMessageTokenFile)
+		if err != nil {
+			return nil, fmt.Errorf("afromessage token: %w", err)
+		}
+		sms = identity.AfroMessage{Token: tok, IdentifierID: cfg.AfroMessageIdentifierID, SenderName: cfg.AfroMessageSender}
+	case cfg.SMSFake:
+		slog.Warn("sms: the FAKE sender is on; sign-up codes are only logged")
+		sms = &identity.FakeSMS{}
+	default:
+		return nil, nil
+	}
+	svc := identity.NewPhoneSignup(pool, identity.PhoneSignupConfig{SMS: sms, Accounts: accounts, Prefixes: cfg.PhoneSignupPrefixes,
+		IPLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: 20, Window: time.Hour, Prefix: "rl:signup:"}})
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			if _, err := svc.Purge(ctx, time.Now()); err != nil {
+				slog.Error("phone codes purge failed", "err", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	return svc.Handler(), nil
 }
 
 // syncPlayVoided reverses refunded and charged back Play purchases hourly.

@@ -407,6 +407,8 @@ services:
       # Coins (ADR 0034): the FAKE payment provider; dev-pay is its checkout page.
       LOOP_PAYMENTS_FAKE_SECRET_FILE: /run/secrets/payments-fake-secret
       LOOP_PAYMENTS_FAKE_CHECKOUT_URL: http://localhost:4005/checkout
+      # Phone sign-up (ADR 0052): the FAKE SMS sender logs codes (docker compose logs core-api).
+      LOOP_SMS_FAKE: "true"
       # Gift earnings leave the hold at the next hourly run (production: 7 days).
       LOOP_GIFT_EARNINGS_HOLD: 0s
       LOOP_SMTP_ADDR: mailpit:1025

@@ -23,3 +23,14 @@ type IdentityAccessRequest struct {
 	CreatedAt    time.Time
 	DecidedAt    *time.Time
 }
+
+type IdentityPhoneCode struct {
+	Phone       string
+	Salt        []byte
+	CodeHash    []byte
+	Attempts    int32
+	Sends       int32
+	WindowStart time.Time
+	SentAt      time.Time
+	ExpiresAt   time.Time
+}
