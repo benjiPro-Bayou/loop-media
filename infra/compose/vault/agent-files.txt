@@ -22,6 +22,7 @@ media-worker/nats-password
 media-worker/nats-ca.crt
 media-worker/s3-access-key
 media-worker/s3-secret-key
+media-worker/hash-list.txt
 keycloak/admin-password
 keycloak-init/admin-password
 keycloak-init/docs-proxy-client-secret

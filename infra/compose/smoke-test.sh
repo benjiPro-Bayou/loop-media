@@ -97,6 +97,16 @@ key=$("${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -qtA -c "SELECT 
   mc stat "loop/restricted/$1" >/dev/null && ! mc stat "loop/quarantine/$1" >/dev/null 2>&1 &&
   ! mc stat "loop/originals/$1" >/dev/null 2>&1' sh "$key" || fail "EICAR original is not only in the restricted bucket"
 pass "upload: ClamAV catches the EICAR test file; the original is kept in restricted storage only"
+# The visual classifier stand-in (dev-classifier, ADR 0057): a mostly
+# magenta clip is held for a moderator, a mostly orange one is published
+# with a review in the queue.
+wait_state "$(upload infra/compose/testdata/classifier-hold-test.mp4)" in_review >/dev/null
+vid=$(upload infra/compose/testdata/classifier-review-test.mp4)
+wait_state "$vid" published >/dev/null
+n=$("${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -qtA -c \
+  "SELECT count(*) FROM moderation.reports WHERE target_id = '$vid' AND reason = 'Automated review: visual classifier'")
+[ "$n" = 1 ] || fail "no classifier review queued for $vid (found $n)"
+pass "upload: the classifier stand-in holds a flagged clip and queues a borderline one for review"
 
 # 5. Docs are behind sign-in at the gateway.
 loc=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/docs/")

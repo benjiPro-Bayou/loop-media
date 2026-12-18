@@ -60,6 +60,9 @@ type PhoneSignupConfig struct {
 	Prefixes []string
 	// IPLimiter, when set, limits requests per client address.
 	IPLimiter httpx.RateLimiter
+	// FixedCode, when set, is sent instead of a random code. Only for the
+	// fake SMS sender in development and testing builds.
+	FixedCode string
 }
 
 // PhoneSignup serves the phone sign-up endpoints.
@@ -102,17 +105,20 @@ func (s *PhoneSignup) Start(ctx context.Context, phone string) error {
 	if !s.allowed(phone) {
 		return httpx.Validation("", httpx.FieldError{Field: "phone", Message: "must be a supported mobile number in international format, such as +251911234567"})
 	}
-	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
-	if err != nil {
-		return err
+	code := s.cfg.FixedCode
+	if code == "" {
+		n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+		if err != nil {
+			return err
+		}
+		code = fmt.Sprintf("%06d", n.Int64())
 	}
-	code := fmt.Sprintf("%06d", n.Int64())
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		return err
 	}
 	now := s.now()
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		sends, window := int32(1), now
 		row, err := q.GetPhoneCodeForUpdate(ctx, phone)

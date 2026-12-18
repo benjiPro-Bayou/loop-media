@@ -303,10 +303,17 @@ services:
       LOOP_S3_ACCESS_KEY_FILE: /run/secrets/s3-access-key
       LOOP_S3_SECRET_KEY_FILE: /run/secrets/s3-secret-key
       LOOP_CLAMD_ADDR: clamav:3310
+      # Automated moderation stand-ins (ADRs 0054, 0057): a test hash list
+      # with one entry (infra/compose/testdata/hash-match-test.mp4) and the
+      # marker-colour classifier. Production uses the hotline list and a
+      # real model.
+      LOOP_HASH_LIST_FILE: /run/secrets/hash-list.txt
+      LOOP_CLASSIFIER_URL: http://dev-classifier:4006/classify
       OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318 # traces, private network (ADR 0028)
     volumes:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: media-worker } }
     depends_on:
+      dev-classifier: { condition: service_started }
       clamav: { condition: service_healthy }
       nats: { condition: service_healthy }
       minio-init: { condition: service_completed_successfully }
@@ -409,6 +416,8 @@ services:
       LOOP_PAYMENTS_FAKE_CHECKOUT_URL: http://localhost:4005/checkout
       # Phone sign-up (ADR 0052): the FAKE SMS sender logs codes (docker compose logs core-api).
       LOOP_SMS_FAKE: "true"
+      # Every sign-up code is 123456 with the fake sender (testers' APKs).
+      LOOP_SMS_FAKE_CODE: "123456"
       # Gift earnings leave the hold at the next hourly run (production: 7 days).
       LOOP_GIFT_EARNINGS_HOLD: 0s
       LOOP_SMTP_ADDR: mailpit:1025
@@ -706,9 +715,6 @@ services:
       vault-agent: { condition: service_healthy }
       mailpit: { condition: service_healthy }
 
-  # Development stand-in for Firebase Cloud Messaging (ADR 0031): checks
-  # core-api's signed token request with the test service account from
-  # Vault and keeps sent pushes in memory (GET /messages); delivers nothing.
   # Development-only checkout page of the fake payment provider (ADR 0034).
   dev-pay:
     <<: *hardened
@@ -724,6 +730,9 @@ services:
     depends_on:
       vault-agent: { condition: service_healthy }
 
+  # Development stand-in for Firebase Cloud Messaging (ADR 0031): checks
+  # core-api's signed token request with the test service account from
+  # Vault and keeps sent pushes in memory (GET /messages); delivers nothing.
   dev-fcm:
     <<: *hardened
     image: loop/dev-fcm:dev
@@ -736,6 +745,16 @@ services:
       - { type: volume, source: secrets, target: /run/secrets, read_only: true, volume: { subpath: dev-fcm } }
     depends_on:
       vault-agent: { condition: service_healthy }
+
+  # Development stand-in for the visual classifier (ADR 0057): no model,
+  # it scores marker colours only. Mostly magenta frames are held, mostly
+  # orange ones go to review, everything else passes.
+  dev-classifier:
+    <<: *hardened
+    image: loop/dev-classifier:dev
+    build: { context: backend, target: dev-classifier }
+    read_only: true
+    ports: ["127.0.0.1:4006:4006"]
 
   # Development mail relay: every mail the stack sends (alerts and email
   # notices) lands here; nothing is delivered. It plays the company relay:

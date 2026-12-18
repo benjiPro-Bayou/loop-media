@@ -90,6 +90,9 @@ type CoreAPI struct {
 	AfroMessageIdentifierID string
 	AfroMessageSender       string
 	SMSFake                 bool
+	// SMSFakeCode, with SMSFake, makes every sign-up code this value so
+	// testers can sign up without reading logs. Ignored without SMSFake.
+	SMSFakeCode string
 	// FeedRankingOff turns the For You ranking off (ADR 0056): the feed
 	// falls back to newest first. A kill switch for ops.
 	FeedRankingOff      bool
@@ -181,6 +184,7 @@ func LoadCoreAPI() (CoreAPI, error) {
 		AfroMessageIdentifierID: os.Getenv("LOOP_AFROMESSAGE_IDENTIFIER_ID"),
 		AfroMessageSender:       os.Getenv("LOOP_AFROMESSAGE_SENDER"),
 		SMSFake:                 os.Getenv("LOOP_SMS_FAKE") == "true",
+		SMSFakeCode:             os.Getenv("LOOP_SMS_FAKE_CODE"),
 		FeedRankingOff:          os.Getenv("LOOP_FEED_RANKING") == "off",
 		PhoneSignupPrefixes:     splitList(envOr("LOOP_PHONE_SIGNUP_PREFIXES", "+251")),
 		PlayServiceAccountFile:  os.Getenv("LOOP_PLAY_SERVICE_ACCOUNT_FILE"),
