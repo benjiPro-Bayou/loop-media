@@ -24,15 +24,15 @@ jobs:
       EXPO_OFFLINE: "1"
     steps:
       - uses: actions/checkout@v4
-      # Expo SDK 58 builds ExpoModulesJSI from source during the app build
-      # and supports Xcode 27 (Swift 6.4); Xcode 26 rejects it with Swift 6
-      # data-race errors. Use the newest Xcode on the image.
+      # Expo SDK 58 builds ExpoModulesJSI from source during the app build;
+      # Xcode 26.3 and older reject it with Swift 6 data-race errors. Use
+      # the newest Xcode on the image (26.6 on macos-26 in December 2026).
       - name: Pick the newest Xcode
         working-directory: .
         run: |
           ls -d /Applications/Xcode_*.app
-          xc=$(ls -d /Applications/Xcode_2[7-9]*.app 2>/dev/null | sort -V | tail -1)
-          test -n "$xc" || { echo "::error::No Xcode 27 or newer on this runner"; exit 1; }
+          xc=$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)
+          test -n "$xc"
           sudo xcode-select -s "$xc/Contents/Developer"
           xcodebuild -version
       - uses: actions/setup-node@v4
