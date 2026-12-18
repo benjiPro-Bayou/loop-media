@@ -25,11 +25,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Expo SDK 58 / React Native 0.88 build with the iOS 26 SDK; the
-      # image's default Xcode 16 fails in Expo's precompiled modules.
-      - name: Pick the newest Xcode 26
+      # image's default Xcode 16 fails in Expo's precompiled modules, and
+      # Xcode 26.3's Swift rejects expo-modules-jsi 58.0.24 ("sending 'slot'
+      # risks causing data races"). Prefer 26.2, else the newest 26.
+      - name: Pick Xcode 26
         working-directory: .
         run: |
-          xc=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          ls -d /Applications/Xcode_26*.app
+          xc=$(ls -d /Applications/Xcode_26.2*.app 2>/dev/null | sort -V | tail -1)
+          [ -n "$xc" ] || xc=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           test -n "$xc"
           sudo xcode-select -s "$xc/Contents/Developer"
           xcodebuild -version
