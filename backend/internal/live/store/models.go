@@ -25,19 +25,20 @@ type LiveChatMessage struct {
 }
 
 type LiveStream struct {
-	ID            uuid.UUID
-	CreatorID     uuid.UUID
-	Title         string
-	Topic         string
-	Status        string
-	KeyHash       []byte
-	CreatedAt     time.Time
-	StartedAt     *time.Time
-	EndedAt       *time.Time
-	StoppedBy     uuid.NullUUID
-	StopReason    string
-	PeakViewers   int32
-	FollowersOnly bool
+	ID             uuid.UUID
+	CreatorID      uuid.UUID
+	Title          string
+	Topic          string
+	Status         string
+	KeyHash        []byte
+	CreatedAt      time.Time
+	StartedAt      *time.Time
+	EndedAt        *time.Time
+	StoppedBy      uuid.NullUUID
+	StopReason     string
+	PeakViewers    int32
+	FollowersOnly  bool
+	DisconnectedAt *time.Time
 }
 
 type LiveViewer struct {

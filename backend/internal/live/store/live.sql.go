@@ -68,10 +68,51 @@ func (q *Queries) CountViewers(ctx context.Context, arg CountViewersParams) ([]C
 	return items, nil
 }
 
+const endDropped = `-- name: EndDropped :many
+UPDATE live.streams SET status = 'ended', ended_at = now()
+WHERE status = 'live' AND disconnected_at < $1::timestamptz
+RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at
+`
+
+func (q *Queries) EndDropped(ctx context.Context, before time.Time) ([]LiveStream, error) {
+	rows, err := q.db.Query(ctx, endDropped, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveStream
+	for rows.Next() {
+		var i LiveStream
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatorID,
+			&i.Title,
+			&i.Topic,
+			&i.Status,
+			&i.KeyHash,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.StoppedBy,
+			&i.StopReason,
+			&i.PeakViewers,
+			&i.FollowersOnly,
+			&i.DisconnectedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const endStream = `-- name: EndStream :one
 UPDATE live.streams SET status = $1, ended_at = now(), stopped_by = $2, stop_reason = $3
 WHERE id = $4
-RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only
+RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at
 `
 
 type EndStreamParams struct {
@@ -103,12 +144,13 @@ func (q *Queries) EndStream(ctx context.Context, arg EndStreamParams) (LiveStrea
 		&i.StopReason,
 		&i.PeakViewers,
 		&i.FollowersOnly,
+		&i.DisconnectedAt,
 	)
 	return i, err
 }
 
 const getStream = `-- name: GetStream :one
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams WHERE id = $1
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams WHERE id = $1
 `
 
 func (q *Queries) GetStream(ctx context.Context, id uuid.UUID) (LiveStream, error) {
@@ -128,12 +170,13 @@ func (q *Queries) GetStream(ctx context.Context, id uuid.UUID) (LiveStream, erro
 		&i.StopReason,
 		&i.PeakViewers,
 		&i.FollowersOnly,
+		&i.DisconnectedAt,
 	)
 	return i, err
 }
 
 const getStreamByKeyForUpdate = `-- name: GetStreamByKeyForUpdate :one
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams WHERE key_hash = $1 FOR UPDATE
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams WHERE key_hash = $1 FOR UPDATE
 `
 
 func (q *Queries) GetStreamByKeyForUpdate(ctx context.Context, keyHash []byte) (LiveStream, error) {
@@ -153,12 +196,13 @@ func (q *Queries) GetStreamByKeyForUpdate(ctx context.Context, keyHash []byte) (
 		&i.StopReason,
 		&i.PeakViewers,
 		&i.FollowersOnly,
+		&i.DisconnectedAt,
 	)
 	return i, err
 }
 
 const getStreamForUpdate = `-- name: GetStreamForUpdate :one
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams WHERE id = $1 FOR UPDATE
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetStreamForUpdate(ctx context.Context, id uuid.UUID) (LiveStream, error) {
@@ -178,6 +222,7 @@ func (q *Queries) GetStreamForUpdate(ctx context.Context, id uuid.UUID) (LiveStr
 		&i.StopReason,
 		&i.PeakViewers,
 		&i.FollowersOnly,
+		&i.DisconnectedAt,
 	)
 	return i, err
 }
@@ -268,7 +313,7 @@ func (q *Queries) InsertGiftChat(ctx context.Context, arg InsertGiftChatParams) 
 const insertStream = `-- name: InsertStream :one
 INSERT INTO live.streams (id, creator_id, title, topic, key_hash, followers_only)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only
+RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at
 `
 
 type InsertStreamParams struct {
@@ -304,6 +349,7 @@ func (q *Queries) InsertStream(ctx context.Context, arg InsertStreamParams) (Liv
 		&i.StopReason,
 		&i.PeakViewers,
 		&i.FollowersOnly,
+		&i.DisconnectedAt,
 	)
 	return i, err
 }
@@ -368,7 +414,7 @@ func (q *Queries) ListChat(ctx context.Context, arg ListChatParams) ([]LiveChatM
 }
 
 const listCreatorStreams = `-- name: ListCreatorStreams :many
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams
 WHERE creator_id = $1
   AND ($2::timestamptz IS NULL
        OR (created_at, id) < ($2::timestamptz, $3::uuid))
@@ -411,6 +457,7 @@ func (q *Queries) ListCreatorStreams(ctx context.Context, arg ListCreatorStreams
 			&i.StopReason,
 			&i.PeakViewers,
 			&i.FollowersOnly,
+			&i.DisconnectedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -423,7 +470,7 @@ func (q *Queries) ListCreatorStreams(ctx context.Context, arg ListCreatorStreams
 }
 
 const listLiveStreams = `-- name: ListLiveStreams :many
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams
 WHERE status = 'live'
   AND ($1::timestamptz IS NULL
        OR (started_at, id) < ($1::timestamptz, $2::uuid))
@@ -460,6 +507,7 @@ func (q *Queries) ListLiveStreams(ctx context.Context, arg ListLiveStreamsParams
 			&i.StopReason,
 			&i.PeakViewers,
 			&i.FollowersOnly,
+			&i.DisconnectedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -472,7 +520,7 @@ func (q *Queries) ListLiveStreams(ctx context.Context, arg ListLiveStreamsParams
 }
 
 const listRecentStops = `-- name: ListRecentStops :many
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams
 WHERE status = 'stopped' AND ended_at >= $1
 ORDER BY ended_at DESC, id DESC
 LIMIT $2
@@ -506,6 +554,7 @@ func (q *Queries) ListRecentStops(ctx context.Context, arg ListRecentStopsParams
 			&i.StopReason,
 			&i.PeakViewers,
 			&i.FollowersOnly,
+			&i.DisconnectedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -537,8 +586,36 @@ func (q *Queries) LiveMonitorCounts(ctx context.Context, since *time.Time) (Live
 	return i, err
 }
 
+const markDisconnected = `-- name: MarkDisconnected :one
+UPDATE live.streams SET disconnected_at = coalesce(disconnected_at, now())
+WHERE id = $1 AND status = 'live'
+RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at
+`
+
+func (q *Queries) MarkDisconnected(ctx context.Context, id uuid.UUID) (LiveStream, error) {
+	row := q.db.QueryRow(ctx, markDisconnected, id)
+	var i LiveStream
+	err := row.Scan(
+		&i.ID,
+		&i.CreatorID,
+		&i.Title,
+		&i.Topic,
+		&i.Status,
+		&i.KeyHash,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.StoppedBy,
+		&i.StopReason,
+		&i.PeakViewers,
+		&i.FollowersOnly,
+		&i.DisconnectedAt,
+	)
+	return i, err
+}
+
 const openStreamByCreatorForUpdate = `-- name: OpenStreamByCreatorForUpdate :one
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams WHERE creator_id = $1 AND status IN ('created', 'live') FOR UPDATE
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams WHERE creator_id = $1 AND status IN ('created', 'live') FOR UPDATE
 `
 
 func (q *Queries) OpenStreamByCreatorForUpdate(ctx context.Context, creatorID uuid.UUID) (LiveStream, error) {
@@ -558,6 +635,7 @@ func (q *Queries) OpenStreamByCreatorForUpdate(ctx context.Context, creatorID uu
 		&i.StopReason,
 		&i.PeakViewers,
 		&i.FollowersOnly,
+		&i.DisconnectedAt,
 	)
 	return i, err
 }
@@ -577,7 +655,7 @@ func (q *Queries) RaisePeak(ctx context.Context, arg RaisePeakParams) error {
 }
 
 const searchLiveStreams = `-- name: SearchLiveStreams :many
-SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at FROM live.streams
 WHERE status = 'live'
   AND (title ILIKE '%' || $1::text || '%' OR topic ILIKE '%' || $1::text || '%'
        OR creator_id = ANY ($2::uuid[]))
@@ -626,6 +704,7 @@ func (q *Queries) SearchLiveStreams(ctx context.Context, arg SearchLiveStreamsPa
 			&i.StopReason,
 			&i.PeakViewers,
 			&i.FollowersOnly,
+			&i.DisconnectedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -638,9 +717,9 @@ func (q *Queries) SearchLiveStreams(ctx context.Context, arg SearchLiveStreamsPa
 }
 
 const startStream = `-- name: StartStream :one
-UPDATE live.streams SET status = 'live', started_at = coalesce(started_at, now())
+UPDATE live.streams SET status = 'live', started_at = coalesce(started_at, now()), disconnected_at = NULL
 WHERE id = $1
-RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only
+RETURNING id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only, disconnected_at
 `
 
 func (q *Queries) StartStream(ctx context.Context, id uuid.UUID) (LiveStream, error) {
@@ -660,6 +739,7 @@ func (q *Queries) StartStream(ctx context.Context, id uuid.UUID) (LiveStream, er
 		&i.StopReason,
 		&i.PeakViewers,
 		&i.FollowersOnly,
+		&i.DisconnectedAt,
 	)
 	return i, err
 }

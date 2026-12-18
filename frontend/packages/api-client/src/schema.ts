@@ -5541,6 +5541,8 @@ export interface components {
             followers_only: boolean;
             /** @description Present while LIVE. For a followers-only stream, only in a single-stream response to someone allowed to watch; the URL then carries a 10-minute playback ticket. */
             playback?: components["schemas"]["LivePlayback"];
+            /** @description The creator's encoder dropped and the stream is waiting for it to come back (up to 30 seconds, ADR 0048). Viewers see a "reconnecting" note; the stream ends if it does not return. */
+            reconnecting?: boolean;
         };
         LivePlayback: {
             /** @description Low-latency HLS playlist. */

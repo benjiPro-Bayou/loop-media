@@ -85,8 +85,8 @@ processor, so the creator would not see what viewers get.
 
 - OQ-P1: iOS phone publishing (AVFoundation + Metal or the same GLSL via
   ANGLE, VideoToolbox, the same RTMP publisher ported to Swift).
-- OQ-P2: Reconnect grace: let a stream survive a short network drop (keep
+- OQ-P2 (answered by ADR 0048): Reconnect grace: let a stream survive a short network drop (keep
   the key valid for, say, 30 seconds after a disconnect) instead of
   ending the LIVE.
-- OQ-P3: Adaptive bitrate: lower the encoder bitrate when frames are being
+- OQ-P3 (answered by ADR 0048): Adaptive bitrate: lower the encoder bitrate when frames are being
   dropped, rather than only dropping to the next keyframe.

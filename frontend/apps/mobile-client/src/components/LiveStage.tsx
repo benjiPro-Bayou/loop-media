@@ -7,7 +7,9 @@ import type { Look } from "../lib/look";
 // web build keep the external-encoder flow, so this stand-in is never shown.
 
 /** previewing, connecting, live, failed, ended, camera-error or look-error (see LivePipeline). */
-export type LiveState = "starting" | "previewing" | "camera" | "connecting" | "live" | "failed" | "ended" | "camera-error" | "look-error";
+// reconnecting (detail: seconds left) and bitrate (detail: kbit/s) come from
+// the reconnect and adaptive bitrate of ADR 0048.
+export type LiveState = "starting" | "previewing" | "camera" | "connecting" | "live" | "reconnecting" | "bitrate" | "failed" | "ended" | "camera-error" | "look-error";
 
 export interface LiveHandle {
   /** Starts streaming what the stage shows to the RTMP(S) ingest. */

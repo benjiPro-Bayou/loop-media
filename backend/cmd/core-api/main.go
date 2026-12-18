@@ -253,6 +253,7 @@ func run() error {
 	adServer := ads.NewServer(pool)
 	go purgeExpired(ctx, pool, stats, filter, adServer)
 	go publishScheduled(ctx, pool)
+	go endDroppedLive(ctx, pool)
 	go func() {
 		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, newAccountHold(pool, cfg.NewAccountHold), func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) })); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
@@ -412,6 +413,25 @@ func publishScheduled(ctx context.Context, pool *pgxpool.Pool) {
 			slog.Error("scheduled posts publish failed", "err", err)
 		} else if n > 0 {
 			slog.Info("scheduled posts published", "videos", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// endDroppedLive ends LIVE streams whose encoder did not come back within
+// the reconnect grace (ADR 0048).
+func endDroppedLive(ctx context.Context, pool *pgxpool.Pool) {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		if n, err := live.EndDropped(ctx, pool, time.Now(), live.ReconnectGrace); err != nil {
+			slog.Error("ending dropped LIVE streams failed", "err", err)
+		} else if n > 0 {
+			slog.Info("dropped LIVE streams ended", "streams", n)
 		}
 		select {
 		case <-ctx.Done():
