@@ -16,7 +16,9 @@ test("profile, search, inbox, settings and coins on the web", async ({ page }) =
   await expect(page.getByRole("tab", { name: "For You" })).toBeVisible();
 
   // Own profile: edit the bio from the web.
-  await page.getByRole("link", { name: "Your profile" }).click();
+  // The name carries the handle once the account has loaded (before that
+  // the link goes to settings).
+  await page.getByRole("link", { name: /^Your profile, @/ }).click();
   await page.getByRole("button", { name: "Edit profile" }).click();
   const bio = `web bio ${Date.now() % 100000}`;
   await page.getByLabel("Bio").fill(bio);
