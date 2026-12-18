@@ -5,6 +5,7 @@ package users
 import (
 	"context"
 	"errors"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
@@ -27,6 +29,32 @@ type User struct {
 	Handle      string
 	DisplayName string
 	CreatedAt   time.Time
+	// Bio and Link are the profile extras (ADR 0041); Link is "" when unset.
+	Bio  string
+	Link string
+}
+
+// ProfileUpdate changes the caller's own profile. Nil fields stay as
+// they are; an empty Link removes it.
+type ProfileUpdate struct {
+	DisplayName *string
+	Bio         *string
+	Link        *string
+}
+
+// Profile limits.
+const (
+	MaxDisplayNameRunes = 30
+	MaxBioRunes         = 80
+	MaxLinkRunes        = 200
+)
+
+func toUser(u store.UsersUser) User {
+	out := User{ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt, Bio: u.Bio}
+	if u.Link != nil {
+		out.Link = *u.Link
+	}
+	return out
 }
 
 // Service is the users module's public interface.
@@ -38,14 +66,87 @@ type Service interface {
 	// Search is the staff directory, newest first: q matches an ID exactly
 	// or a handle or display name in part. Moderators only (ADR 0022).
 	Search(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[User], error)
+	// Update changes the caller's display name, bio and link. Text passes
+	// the caption filter (ADR 0024).
+	Update(ctx context.Context, in ProfileUpdate) (User, error)
 }
 
 // New returns the PostgreSQL-backed service.
-func New(pool *pgxpool.Pool) Service { return &service{pool: pool, q: store.New(pool)} }
+// Options are optional: WithFilter screens profile text.
+type Option func(*service)
+
+// WithFilter screens display names and bios with the moderation rules
+// (ADR 0024); without it nothing is screened.
+func WithFilter(f rules.Filter) Option { return func(s *service) { s.filter = f } }
+
+func New(pool *pgxpool.Pool, opts ...Option) Service {
+	s := &service{pool: pool, q: store.New(pool), filter: rules.None{}}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
+}
 
 type service struct {
-	pool *pgxpool.Pool
-	q    *store.Queries
+	pool   *pgxpool.Pool
+	q      *store.Queries
+	filter rules.Filter
+}
+
+func (s *service) Update(ctx context.Context, in ProfileUpdate) (User, error) {
+	if _, err := s.Me(ctx); err != nil { // the profile exists from here on
+		return User{}, err
+	}
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return User{}, err
+	}
+	arg := store.UpdateProfileParams{ID: p.UserID}
+	var text []string
+	if in.DisplayName != nil {
+		n := strings.TrimSpace(*in.DisplayName)
+		if n == "" || utf8.RuneCountInString(n) > MaxDisplayNameRunes {
+			return User{}, httpx.Validation("", httpx.FieldError{Field: "display_name", Message: "must be 1 to 30 characters"})
+		}
+		arg.DisplayName, text = &n, append(text, n)
+	}
+	if in.Bio != nil {
+		b := strings.TrimSpace(*in.Bio)
+		if utf8.RuneCountInString(b) > MaxBioRunes {
+			return User{}, httpx.Validation("", httpx.FieldError{Field: "bio", Message: "must be at most 80 characters"})
+		}
+		arg.Bio = &b
+		if b != "" {
+			text = append(text, b)
+		}
+	}
+	if in.Link != nil {
+		l := strings.TrimSpace(*in.Link)
+		if l == "" {
+			arg.ClearLink = true
+		} else {
+			if !strings.Contains(l, "://") {
+				l = "https://" + l
+			}
+			u, err := url.Parse(l)
+			if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || utf8.RuneCountInString(l) > MaxLinkRunes {
+				return User{}, httpx.Validation("", httpx.FieldError{Field: "link", Message: "must be an https link of at most 200 characters"})
+			}
+			arg.Link, text = &l, append(text, l)
+		}
+	}
+	for _, t := range text {
+		// Block rules refuse the change (422); a link to a blocked domain
+		// is caught here too.
+		if _, err := s.filter.Screen(ctx, rules.SurfaceCaption, p.UserID, t); err != nil {
+			return User{}, err
+		}
+	}
+	u, err := s.q.UpdateProfile(ctx, arg)
+	if err != nil {
+		return User{}, err
+	}
+	return toUser(u), nil
 }
 
 var handleClean = regexp.MustCompile(`[^a-z0-9._]`)
@@ -91,7 +192,7 @@ func (s *service) Me(ctx context.Context) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	return User{ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}, nil
+	return toUser(u), nil
 }
 
 func (s *service) Get(ctx context.Context, id uuid.UUID) (User, error) {
@@ -105,7 +206,7 @@ func (s *service) Get(ctx context.Context, id uuid.UUID) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
-	return User{ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}, nil
+	return toUser(u), nil
 }
 
 // createdEvent carries public profile fields only, for search and other
@@ -164,7 +265,7 @@ func (s *service) Search(ctx context.Context, q string, after *httpx.Cursor, lim
 	}
 	us := make([]User, len(rows))
 	for i, u := range rows {
-		us[i] = User{ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}
+		us[i] = toUser(u)
 	}
 	return httpx.BuildPage(us, limit, func(u User) httpx.Cursor { return httpx.Cursor{At: u.CreatedAt, ID: u.ID} }), nil
 }
@@ -173,6 +274,16 @@ func (s *service) Search(ctx context.Context, q string, after *httpx.Cursor, lim
 // or pgx.ErrNoRows. It has no authorization check: it is for background
 // consumers such as the media pipeline's new-account hold, never for a
 // request handler.
+// Handle returns a user's handle, for titles other modules show (the
+// media handler's original sounds, ADR 0041). No caller check.
+func Handle(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) (string, error) {
+	u, err := store.New(pool).GetUser(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return u.Handle, nil
+}
+
 func CreatedAt(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID) (time.Time, error) {
 	u, err := store.New(pool).GetUser(ctx, id)
 	if err != nil {

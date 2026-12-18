@@ -26,6 +26,7 @@ export function ProfileBody({
   sample,
   loading,
   emptyText,
+  onVideo,
 }: {
   name: string;
   handle: string;
@@ -39,6 +40,8 @@ export function ProfileBody({
   sample?: { v: string; pin: boolean }[];
   loading?: boolean;
   emptyText: string;
+  /** Opens the i-th video; default goes to the feed. */
+  onVideo?: (i: number) => void;
 }) {
   const [tab, setTab] = useState(tabs[0]!.key);
   const icons = Object.fromEntries(tabs.map((t) => [t.key, t.icon]));
@@ -64,8 +67,8 @@ export function ProfileBody({
       {first && loading ? <ActivityIndicator color={color.muted} style={{ marginTop: 24 }} /> : null}
       {first && (videos.length || sample?.length) ? (
         <View style={styles.grid}>
-          {videos.map((v) => (
-            <Tile key={v.id} style={styles.cell} cover={v.playback?.thumbnail_url} a11y={v.caption || "Video"} onPress={() => router.push("/feed")} />
+          {videos.map((v, i) => (
+            <Tile key={v.id} style={styles.cell} cover={v.playback?.thumbnail_url} a11y={v.caption || "Video"} onPress={() => (onVideo ? onVideo(i) : router.push("/feed"))} />
           ))}
           {sample?.map((g, i) => (
             <Tile key={i} style={styles.cell} label={g.v} pinned={g.pin} onPress={() => router.push("/feed")} />

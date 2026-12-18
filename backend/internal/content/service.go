@@ -51,6 +51,9 @@ type Video struct {
 	Media *Media
 	// RejectReason says why the pipeline refused it (state rejected).
 	RejectReason string
+	// SoundID is the sound the video uses (ADR 0041); nil until its own
+	// original sound exists or when it has no audio.
+	SoundID *uuid.UUID
 }
 
 // Media locates a transcoded video in the media bucket.
@@ -77,10 +80,14 @@ type StartUpload struct {
 	// Look is the camera look as JSON (ADR 0039), already validated
 	// against the API schema; nil means none. The media worker reads it.
 	Look []byte
+	// SoundID picks a listed sound for the video's audio (ADR 0041); the
+	// media worker swaps it in. Nil keeps the recorded audio.
+	SoundID *uuid.UUID
 }
 
 // Service is the content module's public interface.
 type Service interface {
+	Discover
 	StartUpload(ctx context.Context, in StartUpload) (UploadTicket, error)
 	CompleteUpload(ctx context.Context, id uuid.UUID) (Video, error)
 	// Get returns a video the caller may see: published, or their own;
@@ -152,6 +159,10 @@ func toVideo(v store.ContentVideo) Video {
 	if v.RejectReason != nil {
 		out.RejectReason = *v.RejectReason
 	}
+	if v.SoundID.Valid {
+		id := v.SoundID.UUID
+		out.SoundID = &id
+	}
 	return out
 }
 
@@ -179,6 +190,16 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 			return UploadTicket{}, err
 		}
 	}
+	var sound uuid.NullUUID
+	if in.SoundID != nil {
+		if _, err := s.Sound(ctx, *in.SoundID); err != nil {
+			if pr := (*httpx.Problem)(nil); errors.As(err, &pr) && pr.Status == 404 {
+				return UploadTicket{}, httpx.Unprocessable("sound-unavailable", "Sound unavailable", "the sound does not exist or its video is no longer published")
+			}
+			return UploadTicket{}, err
+		}
+		sound = uuid.NullUUID{UUID: *in.SoundID, Valid: true}
+	}
 	id := uuid.New()
 	key := "videos/" + id.String() + "/original"
 	put, err := s.objects.PresignPut(ctx, s.cfg.Bucket, key, in.ContentType, in.SizeBytes, s.cfg.URLTTL)
@@ -187,7 +208,7 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 	}
 	if _, err := s.q.InsertVideo(ctx, store.InsertVideoParams{
 		ID: id, CreatorID: p.UserID, Caption: in.Caption, ContentType: in.ContentType,
-		SizeBytes: in.SizeBytes, ObjectKey: key, Look: in.Look,
+		SizeBytes: in.SizeBytes, ObjectKey: key, Look: in.Look, SoundID: sound,
 	}); err != nil {
 		return UploadTicket{}, err
 	}
@@ -239,6 +260,14 @@ func (s *service) CompleteUpload(ctx context.Context, id uuid.UUID) (Video, erro
 		}
 		if len(v.Look) > 0 {
 			payload["look"] = json.RawMessage(v.Look)
+		}
+		if v.SoundID.Valid {
+			// The worker replaces the recorded audio with this file.
+			snd, err := q.GetSoundByID(ctx, v.SoundID.UUID)
+			if err != nil {
+				return err
+			}
+			payload["sound"] = map[string]any{"id": snd.ID, "audio_key": snd.AudioKey}
 		}
 		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoUploaded, Payload: payload}); err != nil {
 			return err

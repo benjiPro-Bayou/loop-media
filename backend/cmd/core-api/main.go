@@ -193,7 +193,7 @@ func run() error {
 	filter := rules.NewEngine(pool, rules.TTL)
 	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL, Filter: filter})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
-	people := users.New(pool)
+	people := users.New(pool, users.WithFilter(filter))
 	soc := social.New(pool, videos, people, filter)
 	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
 	streams, liveSecret, err := liveService(pool, cfg, stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
@@ -242,7 +242,7 @@ func run() error {
 	adServer := ads.NewServer(pool)
 	go purgeExpired(ctx, pool, stats, filter, adServer)
 	go func() {
-		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, newAccountHold(pool, cfg.NewAccountHold))); err != nil && !errors.Is(err, events.ErrStopped) {
+		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, newAccountHold(pool, cfg.NewAccountHold), func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) })); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
 		}
 	}()

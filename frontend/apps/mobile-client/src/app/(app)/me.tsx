@@ -2,6 +2,8 @@ import { router } from "expo-router";
 import { Share, View } from "react-native";
 import { Header, IconButton, PreviewTag, SmallButton } from "../../components/kit";
 import { ProfileBody } from "../../components/Profile";
+import { ProfileExtras } from "../../components/ProfileExtras";
+import { setWatchList } from "../../lib/discover";
 import { TabBar } from "../../components/TabBar";
 import { Screen } from "../../components/ui";
 import { useApi } from "../../lib/api";
@@ -10,9 +12,10 @@ import { grid, preview, profileStats } from "../../lib/preview";
 import { useServer } from "../../lib/server";
 import { compact, useCreatorVideos, useProfile } from "../../lib/videos";
 
-// Screen 16 My profile. Name and handle come from /users/me, counts from
-// /users/{id}; the grid shows your videos, drafts included. Bio and the
-// other tabs have no API yet; test builds show sample counts and bio.
+// Screen 16 My profile. Name, handle, bio and link come from /users/me
+// (edited in Settings > Edit profile), counts from /users/{id}, playlists
+// from /users/{id}/playlists (ADR 0041); the grid shows your videos,
+// drafts included. Test builds show sample counts when the server has none.
 export default function Me() {
   const { me } = useApi();
   const { server } = useServer();
@@ -44,10 +47,18 @@ export default function Me() {
                 ? profileStats
                 : { following: "–", followers: "–", likes: "–" }
           }
-          bio={preview ? profileStats.bio : undefined}
+          bio={me?.bio || undefined}
+          extra={<ProfileExtras userId={me?.id} link={me?.link} own />}
+          onVideo={(i) => {
+            const published = videos.filter((v) => v.playback);
+            const at = published.indexOf(videos[i]!);
+            if (at < 0) return;
+            setWatchList(published, at);
+            router.push("/watch");
+          }}
           actions={
             <>
-              <SmallButton label="Edit profile" onPress={() => router.push("/settings/account")} />
+              <SmallButton label="Edit profile" onPress={() => router.push("/settings/profile")} />
               <SmallButton label="Share profile" onPress={() => void Share.share({ message: `${webBase(server.origin)}/@${handle}` }).catch(() => undefined)} />
               <SmallButton label="" a11yLabel="Saved" icon="bookmark-border" onPress={() => router.push("/settings/content")} />
             </>

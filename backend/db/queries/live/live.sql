@@ -33,6 +33,18 @@ WHERE status = 'live'
 ORDER BY started_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
 
+-- name: SearchLiveStreams :many
+-- Streams live now whose title or topic contains q (case-insensitive), or
+-- whose creator is one of creator_ids (found by name in search).
+SELECT * FROM live.streams
+WHERE status = 'live'
+  AND (title ILIKE '%' || sqlc.arg(q)::text || '%' OR topic ILIKE '%' || sqlc.arg(q)::text || '%'
+       OR creator_id = ANY (sqlc.arg(creator_ids)::uuid[]))
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (started_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY started_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);
+
 -- name: ListCreatorStreams :many
 SELECT * FROM live.streams
 WHERE creator_id = sqlc.arg(creator_id)

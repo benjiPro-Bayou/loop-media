@@ -171,6 +171,9 @@ type Output struct {
 	Renditions []Rendition
 	Width      int32 // of the largest rendition
 	Height     int32
+	// Audio is true when audio.m4a (the video's sound, ADR 0041) was
+	// written.
+	Audio bool
 }
 
 // Transcode writes an HLS ladder (<name>/index.m3u8 and segments),
@@ -222,7 +225,36 @@ func (f FFmpeg) Transcode(ctx context.Context, src string, p Probe, dir string) 
 	if err := os.WriteFile(filepath.Join(dir, "master.m3u8"), []byte(masterPlaylist(p, out)), 0o600); err != nil {
 		return Output{}, err
 	}
+	// The sound other creators can use: the audio track alone, AAC in MP4.
+	if p.HasAudio {
+		if err := f.run(ctx, []string{"-nostdin", "-hide_banner", "-loglevel", "error",
+			"-protocol_whitelist", "file", "-format_whitelist", allowedFormats, "-f", p.Format, "-i", src,
+			"-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", fmt.Sprintf("%dk", audioKbps), "-ac", "2",
+			"-movflags", "+faststart", "-f", "mp4", filepath.Join(dir, "audio.m4a")}); err != nil {
+			return Output{}, err
+		}
+		out.Audio = true
+	}
 	return out, nil
+}
+
+// Dub replaces the audio of src with sound (an audio.m4a this worker
+// wrote earlier), looped and cut to the video's length (ADR 0041). The
+// video stream is copied. It writes dir/dubbed.mkv.
+func (f FFmpeg) Dub(ctx context.Context, src string, p Probe, sound, dir string) (string, Probe, error) {
+	out := filepath.Join(dir, "dubbed.mkv")
+	if err := f.run(ctx, []string{"-nostdin", "-hide_banner", "-loglevel", "error",
+		"-protocol_whitelist", "file", "-format_whitelist", allowedFormats,
+		"-f", p.Format, "-i", src, "-stream_loop", "-1", "-f", "mov", "-i", sound,
+		"-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", fmt.Sprintf("%dk", audioKbps), "-ac", "2",
+		"-t", strconv.FormatFloat(float64(p.DurationMS)/1000, 'f', 3, 64), "-f", "matroska", out}); err != nil {
+		return "", Probe{}, err
+	}
+	dp, err := f.Probe(ctx, out)
+	if err != nil {
+		return "", Probe{}, err
+	}
+	return out, dp, nil
 }
 
 // Bake writes src with the look applied (display orientation, high

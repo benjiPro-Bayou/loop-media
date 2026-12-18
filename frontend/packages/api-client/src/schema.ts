@@ -21,7 +21,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit your profile
+         * @description Changes the caller's display name, bio (up to 80 characters) and link (https, up to 200 characters; an empty string removes it). Fields left out stay as they are. Text passes the safety filter's caption rules; a block rule returns 422. Safe to repeat.
+         */
+        patch: operations["updateCurrentUser"];
         trace?: never;
     };
     "/videos/uploads": {
@@ -1510,6 +1514,238 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/discover/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trending hashtags and sounds
+         * @description Discover's trends: hashtags ranked by published videos using them in the last 7 days, and sounds ranked by published videos made with them in the same window. Up to 10 of each.
+         */
+        get: operations["getTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search/sounds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find sounds
+         * @description Matches sound titles (which name the creator, "original sound - @handle"), newest first. Only sounds whose video is published.
+         */
+        get: operations["searchSounds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/search/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find LIVE streams
+         * @description Streams live now whose title or topic matches, or whose creator's handle or name matches, newest first.
+         */
+        get: operations["searchLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sounds/{sound_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sound ID. */
+                sound_id: components["parameters"]["SoundId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A sound
+         * @description A sound whose video is published, with how many published videos use it.
+         */
+        get: operations["getSound"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/sounds/{sound_id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sound ID. */
+                sound_id: components["parameters"]["SoundId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Videos made with a sound
+         * @description Published videos using the sound, newest first.
+         */
+        get: operations["listSoundVideos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A creator's playlists
+         * @description The user's playlists, newest first, each with its count of published videos.
+         */
+        get: operations["listUserPlaylists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a playlist
+         * @description A named group of the caller's own published videos, shown on their profile. Up to 50 playlists (422 playlist-limit); names are 1 to 40 characters and pass the caption rules.
+         */
+        post: operations["createPlaylist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists/{playlist_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist ID. */
+                playlist_id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A playlist
+         * @description Name, owner and count of published videos.
+         */
+        get: operations["getPlaylist"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a playlist
+         * @description Owner only (others get 404). The videos stay published.
+         */
+        delete: operations["deletePlaylist"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a playlist
+         * @description Owner only (others get 404). Safe to repeat.
+         */
+        patch: operations["renamePlaylist"];
+        trace?: never;
+    };
+    "/playlists/{playlist_id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist ID. */
+                playlist_id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Videos in a playlist
+         * @description Published videos in the playlist, most recently added first.
+         */
+        get: operations["listPlaylistVideos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/playlists/{playlist_id}/videos/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist ID. */
+                playlist_id: components["parameters"]["PlaylistId"];
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a video to a playlist
+         * @description Owner only, and only their own published videos (422 video-not-published; 422 playlist-full past 500). Safe to repeat.
+         */
+        put: operations["addPlaylistVideo"];
+        post?: never;
+        /**
+         * Take a video out of a playlist
+         * @description Owner only. Safe to repeat.
+         */
+        delete: operations["removePlaylistVideo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3217,6 +3453,75 @@ export interface components {
             display_name: string;
             /** Format: date-time */
             created_at: string;
+            /** @description Up to 80 characters; empty when unset. */
+            bio?: string;
+            /** @description One https link shown on the profile. */
+            link?: string | null;
+        };
+        UpdateProfileRequest: {
+            display_name?: string;
+            bio?: string;
+            /** @description An https link (the scheme may be left out); "" removes it. */
+            link?: string;
+        };
+        /** @description An original sound, the audio of a published video that other videos may use (ADR 0041). */
+        Sound: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** Format: uuid */
+            source_video_id: string;
+            title: string;
+            /** Format: int32 */
+            duration_ms: number;
+            /**
+             * Format: int64
+             * @description Published videos using the sound.
+             */
+            video_count: number;
+            /**
+             * Format: uri
+             * @description AAC audio to preview the sound.
+             */
+            audio_url?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        SoundPage: {
+            items: components["schemas"]["Sound"][];
+            next_cursor: string | null;
+        };
+        TrendingHashtag: {
+            /** @description Lower case, without "#". */
+            tag: string;
+            /** Format: int64 */
+            video_count: number;
+        };
+        Trends: {
+            hashtags: components["schemas"]["TrendingHashtag"][];
+            sounds: components["schemas"]["Sound"][];
+        };
+        Playlist: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            owner_id: string;
+            name: string;
+            /**
+             * Format: int64
+             * @description Published videos in the playlist.
+             */
+            video_count: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        PlaylistPage: {
+            items: components["schemas"]["Playlist"][];
+            next_cursor: string | null;
+        };
+        PlaylistRequest: {
+            name: string;
         };
         StartUploadRequest: {
             /** @enum {string} */
@@ -3228,6 +3533,11 @@ export interface components {
             size_bytes: number;
             caption?: string;
             look?: components["schemas"]["CameraLook"];
+            /**
+             * Format: uuid
+             * @description A sound picked in the camera (ADR 0041). The media pipeline replaces the recorded audio with it, cut to the video's length. An unknown or unlisted sound returns 422 (sound-unavailable).
+             */
+            sound_id?: string;
         };
         /** @description The camera look picked on the phone (ADR 0039): one colour filter with its strength, beauty smoothing, brightening and face slimming, and one effect. The phone previews it live; the media pipeline bakes the same look into every rendition and the thumbnail. Leave a field out for none. */
         CameraLook: {
@@ -3293,6 +3603,11 @@ export interface components {
              * @enum {string}
              */
             reject_reason?: "infected" | "unreadable" | "too_long";
+            /**
+             * Format: uuid
+             * @description The sound the video uses (its own original sound, or one picked in the camera).
+             */
+            sound_id?: string;
         };
         /** @description Where to stream a published video. Present once the media pipeline has transcoded it. */
         Playback: {
@@ -3332,6 +3647,8 @@ export interface components {
             likes_count: number;
             viewer_follows: boolean;
             viewer_blocks: boolean;
+            bio?: string;
+            link?: string | null;
         };
         VideoStats: {
             /** Format: int64 */
@@ -5413,6 +5730,10 @@ export interface components {
         DeviceId: string;
         /** @description Conversation ID. */
         ConversationId: string;
+        /** @description Playlist ID. */
+        PlaylistId: string;
+        /** @description Sound ID. */
+        SoundId: string;
         /** @description User ID. */
         UserId: string;
         /** @description Video ID. */
@@ -5466,6 +5787,36 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateCurrentUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description The profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
@@ -7940,6 +8291,403 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getTrends: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Trends. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trends"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    searchSounds: {
+        parameters: {
+            query: {
+                /** @description What to search for, 1 to 100 characters. */
+                q: components["parameters"]["SearchQuery"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of sounds. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SoundPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    searchLive: {
+        parameters: {
+            query: {
+                /** @description What to search for, 1 to 100 characters. */
+                q: components["parameters"]["SearchQuery"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of streams. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveStreamPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSound: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Sound ID. */
+                sound_id: components["parameters"]["SoundId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sound. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sound"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSoundVideos: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description Sound ID. */
+                sound_id: components["parameters"]["SoundId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of videos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listUserPlaylists: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of playlists. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createPlaylist: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistRequest"];
+            };
+        };
+        responses: {
+            /** @description The playlist. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getPlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist ID. */
+                playlist_id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The playlist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deletePlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist ID. */
+                playlist_id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    renamePlaylist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist ID. */
+                playlist_id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistRequest"];
+            };
+        };
+        responses: {
+            /** @description The playlist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listPlaylistVideos: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description Playlist ID. */
+                playlist_id: components["parameters"]["PlaylistId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of videos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    addPlaylistVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist ID. */
+                playlist_id: components["parameters"]["PlaylistId"];
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The playlist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removePlaylistVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist ID. */
+                playlist_id: components["parameters"]["PlaylistId"];
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The playlist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

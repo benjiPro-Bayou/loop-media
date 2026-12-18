@@ -13,7 +13,7 @@ import (
 )
 
 const getUser = `-- name: GetUser :one
-SELECT id, handle, display_name, created_at FROM users.users WHERE id = $1
+SELECT id, handle, display_name, created_at, bio, link FROM users.users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (UsersUser, error) {
@@ -24,6 +24,8 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (UsersUser, error) 
 		&i.Handle,
 		&i.DisplayName,
 		&i.CreatedAt,
+		&i.Bio,
+		&i.Link,
 	)
 	return i, err
 }
@@ -48,7 +50,7 @@ const insertUser = `-- name: InsertUser :many
 INSERT INTO users.users (id, handle, display_name)
 VALUES ($1, $2, $3)
 ON CONFLICT (id) DO NOTHING
-RETURNING id, handle, display_name, created_at
+RETURNING id, handle, display_name, created_at, bio, link
 `
 
 type InsertUserParams struct {
@@ -72,6 +74,8 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) ([]Users
 			&i.Handle,
 			&i.DisplayName,
 			&i.CreatedAt,
+			&i.Bio,
+			&i.Link,
 		); err != nil {
 			return nil, err
 		}
@@ -84,7 +88,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) ([]Users
 }
 
 const listUsersAfter = `-- name: ListUsersAfter :many
-SELECT id, handle, display_name, created_at FROM users.users WHERE id > $1 ORDER BY id LIMIT $2
+SELECT id, handle, display_name, created_at, bio, link FROM users.users WHERE id > $1 ORDER BY id LIMIT $2
 `
 
 type ListUsersAfterParams struct {
@@ -107,6 +111,8 @@ func (q *Queries) ListUsersAfter(ctx context.Context, arg ListUsersAfterParams) 
 			&i.Handle,
 			&i.DisplayName,
 			&i.CreatedAt,
+			&i.Bio,
+			&i.Link,
 		); err != nil {
 			return nil, err
 		}
@@ -119,7 +125,7 @@ func (q *Queries) ListUsersAfter(ctx context.Context, arg ListUsersAfterParams) 
 }
 
 const searchUsers = `-- name: SearchUsers :many
-SELECT id, handle, display_name, created_at FROM users.users
+SELECT id, handle, display_name, created_at, bio, link FROM users.users
 WHERE ($1::text = ''
        OR id::text = $1::text
        OR handle ILIKE '%' || $1::text || '%'
@@ -158,6 +164,8 @@ func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]Use
 			&i.Handle,
 			&i.DisplayName,
 			&i.CreatedAt,
+			&i.Bio,
+			&i.Link,
 		); err != nil {
 			return nil, err
 		}
@@ -167,4 +175,43 @@ func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]Use
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateProfile = `-- name: UpdateProfile :one
+UPDATE users.users
+SET display_name = coalesce($1, display_name),
+    bio          = coalesce($2, bio),
+    link         = CASE WHEN $3::boolean THEN NULL ELSE coalesce($4, link) END
+WHERE id = $5
+RETURNING id, handle, display_name, created_at, bio, link
+`
+
+type UpdateProfileParams struct {
+	DisplayName *string
+	Bio         *string
+	ClearLink   bool
+	Link        *string
+	ID          uuid.UUID
+}
+
+// Changes the caller's display name, bio and link; a NULL argument keeps
+// the current value (clear_link removes the link).
+func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (UsersUser, error) {
+	row := q.db.QueryRow(ctx, updateProfile,
+		arg.DisplayName,
+		arg.Bio,
+		arg.ClearLink,
+		arg.Link,
+		arg.ID,
+	)
+	var i UsersUser
+	err := row.Scan(
+		&i.ID,
+		&i.Handle,
+		&i.DisplayName,
+		&i.CreatedAt,
+		&i.Bio,
+		&i.Link,
+	)
+	return i, err
 }

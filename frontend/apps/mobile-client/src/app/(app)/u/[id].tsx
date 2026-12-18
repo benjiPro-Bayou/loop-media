@@ -3,6 +3,8 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Header, IconButton, PreviewTag, SmallButton } from "../../../components/kit";
 import { ProfileBody } from "../../../components/Profile";
+import { ProfileExtras } from "../../../components/ProfileExtras";
+import { setWatchList } from "../../../lib/discover";
 import { Icon, Screen } from "../../../components/ui";
 import { useProfileView } from "../../../lib/analytics";
 import { useApi } from "../../../lib/api";
@@ -13,10 +15,10 @@ import { creator, grid, preview } from "../../../lib/preview";
 import { color, font, radius } from "../../../lib/theme";
 import { compact, useCreatorVideos, useProfile } from "../../../lib/videos";
 
-// Screen 17 Creator profile. Name, counts and follow state come from
-// /users/{id}, videos from /users/{id}/videos. Bio, links and playlists
-// have no API yet. Test builds show the design's sample creator for sample
-// links (ids that are not UUIDs).
+// Screen 17 Creator profile. Name, counts, bio, link and follow state come
+// from /users/{id}, videos from /users/{id}/videos, playlists from
+// /users/{id}/playlists (ADR 0041). Test builds show the design's sample
+// creator for sample links (ids that are not UUIDs).
 const UUID = /^[0-9a-f-]{36}$/i;
 
 export default function CreatorProfile() {
@@ -61,7 +63,7 @@ export default function CreatorProfile() {
               ? { following: compact(profile.following_count), followers, likes: compact(profile.likes_count) }
               : { following: "–", followers: "–", likes: "–" }
         }
-        bio={sample ? creator.bio : undefined}
+        bio={sample ? creator.bio : profile?.bio || undefined}
         actions={
           <>
             <SmallButton label={following ? "Following" : "Follow"} tone={following ? "surface" : "accent"} onPress={() => void eng.toggle("follow", id ?? "")} style={{ minWidth: 110 }} />
@@ -94,8 +96,14 @@ export default function CreatorProfile() {
                 ))}
               </ScrollView>
             </>
+          ) : real ? (
+            <ProfileExtras userId={id} link={profile?.link} />
           ) : null
         }
+        onVideo={(i) => {
+          setWatchList(videos, i);
+          router.push("/watch");
+        }}
         tabs={[
           { key: "Videos", icon: "grid-view" },
           { key: "Reposts", icon: "repeat" },

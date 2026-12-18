@@ -454,6 +454,8 @@ services:
         MODULE: github.com/oauth2-proxy/oauth2-proxy/v7
         VERSION: v7.15.6
         BIN: oauth2-proxy
+        # x/net fixes (CVE-2026-97044, -97047) not yet in the upstream release.
+        UPGRADE: golang.org/x/net@v0.64.0
     read_only: true
     command:
       - --http-address=0.0.0.0:4180

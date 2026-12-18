@@ -67,3 +67,36 @@ test("creator signs in, posts a video, and comments on it once published", async
   await page.getByRole("button", { name: "View my reports" }).click();
   await expect(page.getByText("Spam or scams").first()).toBeVisible();
 });
+
+test("creator edits their bio and link, and finds Discover, sound and LIVE search", async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: "Me", exact: true }).click();
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  const bio = `one-pan dinners ${Date.now() % 100000}`;
+  await page.getByLabel("Bio").fill(bio);
+  await page.getByLabel("Link", { exact: true }).fill("loop.example/book");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText(bio)).toBeVisible();
+  await expect(page.getByRole("link", { name: /loop\.example\/book/ })).toBeVisible();
+
+  // A playlist from the profile.
+  await page.getByRole("button", { name: "New playlist" }).click();
+  await page.getByLabel("Playlist name").fill(`Weeknight ${Date.now() % 1000}`);
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByRole("button", { name: "Add videos" })).toBeVisible();
+
+  // Discover and search tabs answer from the server.
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("button", { name: "Discover" }).click();
+  await expect(page.getByText(/Trending hashtag|Trending sound|No trends this week/).first()).toBeVisible();
+  await page.getByRole("search", { name: "Search" }).click();
+  // The Discover row (role search) stays mounted under the search screen.
+  const field = page.getByPlaceholder("Search", { exact: true });
+  await field.fill("original sound");
+  await field.press("Enter");
+  await page.getByRole("tab", { name: "Sounds" }).click();
+  // Discover (hidden under this screen) also lists "original sound" rows.
+  await expect(page.getByText(/original sound|No sounds for/).filter({ visible: true }).first()).toBeVisible();
+  await page.getByRole("tab", { name: "LIVE" }).click();
+  await expect(page.getByText(/No one is LIVE for this search|watching/).filter({ visible: true }).first()).toBeVisible();
+});

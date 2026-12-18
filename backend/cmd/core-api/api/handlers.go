@@ -89,6 +89,7 @@ func (h *Handlers) videoOut(v content.Video) Video {
 		r := VideoRejectReason(v.RejectReason)
 		out.RejectReason = &r
 	}
+	out.SoundId = v.SoundID
 	return out
 }
 
@@ -106,7 +107,7 @@ func (h *Handlers) GetCurrentUser(ctx context.Context, _ GetCurrentUserRequestOb
 	if err != nil {
 		return nil, err
 	}
-	return GetCurrentUser200JSONResponse{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}, nil
+	return GetCurrentUser200JSONResponse(userOut(u)), nil
 }
 
 func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadRequestObject) (StartVideoUploadResponseObject, error) {
@@ -121,6 +122,7 @@ func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadReq
 		}
 		in.Look = b
 	}
+	in.SoundID = req.Body.SoundId
 	t, err := h.S.Content.StartUpload(ctx, in)
 	if err != nil {
 		return nil, err

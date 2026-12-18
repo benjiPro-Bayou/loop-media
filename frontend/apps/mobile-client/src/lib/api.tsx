@@ -7,6 +7,8 @@ import { useServer } from "./server";
 interface ApiState {
   api: LoopClient;
   me: Schemas["User"] | null;
+  /** Replaces the cached profile after an edit. */
+  setMe: (u: Schemas["User"]) => void;
 }
 const Ctx = createContext<ApiState | null>(null);
 
@@ -24,7 +26,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     if (!signedIn) return setMe(null);
     api.GET("/users/me").then((r) => setMe(unwrap(r))).catch(() => setMe(null));
   }, [api, signedIn]);
-  return <Ctx.Provider value={{ api, me }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ api, me, setMe }}>{children}</Ctx.Provider>;
 }
 
 export function useApi(): ApiState {

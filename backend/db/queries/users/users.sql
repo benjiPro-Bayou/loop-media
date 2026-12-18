@@ -27,3 +27,13 @@ WHERE (sqlc.arg(q)::text = ''
        OR (created_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: UpdateProfile :one
+-- Changes the caller's display name, bio and link; a NULL argument keeps
+-- the current value (clear_link removes the link).
+UPDATE users.users
+SET display_name = coalesce(sqlc.narg(display_name), display_name),
+    bio          = coalesce(sqlc.narg(bio), bio),
+    link         = CASE WHEN sqlc.arg(clear_link)::boolean THEN NULL ELSE coalesce(sqlc.narg(link), link) END
+WHERE id = sqlc.arg(id)
+RETURNING *;

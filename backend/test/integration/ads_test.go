@@ -10,10 +10,14 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 )
 
+// campaignStart is a few days ahead, so a fresh campaign has not run yet.
+var campaignStart = time.Now().UTC().AddDate(0, 0, 3).Format(time.DateOnly)
+
 func campaignBody(advertiser, video uuid.UUID) map[string]any {
 	return map[string]any{"advertiser_id": advertiser, "name": " Winter launch ", "format": "spark", "video_id": video,
 		"landing_url": "https://shop.example/winter", "countries": []string{"US", "CA", "US"}, "min_age": 18,
-		"budget": map[string]any{"currency": "XTS", "minor_units": 50000}, "starts_on": "2026-12-15", "ends_on": "2027-01-15"}
+		"budget": map[string]any{"currency": "XTS", "minor_units": 50000}, "starts_on": campaignStart,
+		"ends_on": time.Now().UTC().AddDate(0, 0, 34).Format(time.DateOnly)}
 }
 
 func adsCall[T any](t *testing.T, r req, status int) T {
@@ -58,12 +62,12 @@ func TestAdsReviewFlow(t *testing.T) {
 	young["min_age"] = 13
 	expect(t, do(t, req{method: "POST", path: "/v1/ads/campaigns", as: &ops, idem: uuid.NewString(), body: young}), 400)
 	backwards := campaignBody(adv.Id, video)
-	backwards["ends_on"] = "2026-12-01"
+	backwards["ends_on"] = time.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly)
 	expect(t, do(t, req{method: "POST", path: "/v1/ads/campaigns", as: &ops, idem: uuid.NewString(), body: backwards}), 400)
 
 	c := adsCall[api.Campaign](t, req{method: "POST", path: "/v1/ads/campaigns", as: &ops, idem: uuid.NewString(), body: campaignBody(adv.Id, video)}, 201)
 	if c.Status != "in_review" || c.Name != "Winter launch" || len(c.Countries) != 2 || c.Countries[0] != "CA" || c.Budget.MinorUnits != 50000 ||
-		c.StartsOn.Format("2006-01-02") != "2026-12-15" || c.ReviewReason != nil {
+		c.StartsOn.Format(time.DateOnly) != campaignStart || c.ReviewReason != nil {
 		t.Fatalf("campaign = %+v", c)
 	}
 	queue := adsCall[api.CampaignPage](t, req{method: "GET", path: "/v1/ads/campaigns?status=in_review&advertiser_id=" + adv.Id.String(), as: &ops}, 200)
