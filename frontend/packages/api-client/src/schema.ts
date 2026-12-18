@@ -3944,15 +3944,19 @@ export interface components {
             name: string;
         };
         StartUploadRequest: {
-            /** @enum {string} */
-            content_type: "video/mp4" | "video/quicktime" | "video/webm";
+            /**
+             * @description A video, a photo post (JPEG or PNG, up to 20 MB and 8192 x 8192 pixels) or a text post (UTF-8 text/plain, up to 4 KB). The media pipeline turns photos and text into a short video (ADR 0046).
+             * @enum {string}
+             */
+            content_type: "video/mp4" | "video/quicktime" | "video/webm" | "image/jpeg" | "image/png" | "text/plain";
             /**
              * Format: int64
-             * @description Exact size of the file. 2 GiB is the platform ceiling; an environment may set a lower limit, and a size above it returns 422 (upload-too-large).
+             * @description Exact size of the file. 2 GiB is the platform ceiling; an environment may set a lower limit, and a size above it returns 422 (upload-too-large), as does a photo over 20 MB or a text post over 4 KB.
              */
             size_bytes: number;
             caption?: string;
             look?: components["schemas"]["CameraLook"];
+            edit?: components["schemas"]["VideoEdit"];
             /**
              * Format: uuid
              * @description A sound picked in the camera (ADR 0041). The media pipeline replaces the recorded audio with it, cut to the video's length. An unknown or unlisted sound returns 422 (sound-unavailable).
@@ -4002,6 +4006,81 @@ export interface components {
             slim?: number;
             /** @enum {string} */
             effect?: "vignette" | "grain" | "chroma" | "mirror" | "pixelate" | "glow";
+        };
+        /** @description What the creator did in the camera and the Edit screen (ADR 0046). The media pipeline applies it before the renditions and the cover: trim, then speed and the voice effect, then the camera look, then text, stickers and captions on top. Times of text and captions are on the edited clip's timeline (after trim and speed). A part the pipeline cannot apply is left out rather than failing the video. */
+        VideoEdit: {
+            /**
+             * Format: double
+             * @description Playback speed recorded in the camera (0.25 to 4; 1 when left out).
+             */
+            speed?: number;
+            /** Format: int32 */
+            trim_start_ms?: number;
+            /**
+             * Format: int32
+             * @description End of the kept part; left out keeps the rest of the clip.
+             */
+            trim_end_ms?: number;
+            /**
+             * @description Voice effect on the recorded audio.
+             * @enum {string}
+             */
+            voice?: "chipmunk" | "deep" | "robot" | "echo" | "megaphone";
+            texts?: components["schemas"]["EditText"][];
+            stickers?: components["schemas"]["EditSticker"][];
+            captions?: components["schemas"]["EditCaption"][];
+            /**
+             * Format: int32
+             * @description How long a photo or text post plays (6 s when left out).
+             */
+            duration_ms?: number;
+            /**
+             * @description Background colour of a text post.
+             * @enum {string}
+             */
+            background?: "night" | "lime" | "coral" | "sky" | "sand" | "violet";
+        };
+        EditText: {
+            text: string;
+            /**
+             * Format: double
+             * @description Centre, as a fraction of the frame width.
+             */
+            x: number;
+            /**
+             * Format: double
+             * @description Centre, as a fraction of the frame height.
+             */
+            y: number;
+            /**
+             * Format: double
+             * @description Font height as a fraction of the frame height (0.06 when left out).
+             */
+            size?: number;
+            color?: string;
+            /** @description Draw the text on a dark box. */
+            box?: boolean;
+            /** Format: int32 */
+            start_ms?: number;
+            /** Format: int32 */
+            end_ms?: number;
+        };
+        EditSticker: {
+            /** @enum {string} */
+            kind: "wow" | "lol" | "omg" | "love" | "yum" | "new" | "hot" | "follow";
+            /** Format: double */
+            x: number;
+            /** Format: double */
+            y: number;
+            /** Format: double */
+            scale?: number;
+        };
+        EditCaption: {
+            text: string;
+            /** Format: int32 */
+            start_ms: number;
+            /** Format: int32 */
+            end_ms: number;
         };
         UploadTicket: {
             /** Format: uuid */

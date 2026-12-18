@@ -37,8 +37,16 @@ const (
 	StateRemoved        State = "removed"
 )
 
-// AllowedContentTypes are the upload types accepted.
-var AllowedContentTypes = map[string]bool{"video/mp4": true, "video/quicktime": true, "video/webm": true}
+// AllowedContentTypes are the upload types accepted: videos, photo posts
+// (JPEG, PNG) and text posts (UTF-8 text; ADR 0046).
+var AllowedContentTypes = map[string]bool{"video/mp4": true, "video/quicktime": true, "video/webm": true,
+	"image/jpeg": true, "image/png": true, "text/plain": true}
+
+// Size limits of photo and text posts (ADR 0046).
+const (
+	MaxPhotoBytes = 20 << 20
+	MaxTextBytes  = 4 << 10
+)
 
 // Video is the public view of a video.
 type Video struct {
@@ -86,6 +94,9 @@ type StartUpload struct {
 	// SoundID picks a listed sound for the video's audio (ADR 0041); the
 	// media worker swaps it in. Nil keeps the recorded audio.
 	SoundID *uuid.UUID
+	// Edit is the Edit screen's changes as JSON (ADR 0046), already
+	// validated against the API schema; nil means none.
+	Edit []byte
 	// Options are the post options (ADR 0045); nil means
 	// DefaultOptions.
 	Options *Options
@@ -191,6 +202,9 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 	if in.SizeBytes < 1 || in.SizeBytes > MaxUploadBytes {
 		return UploadTicket{}, httpx.Validation("", httpx.FieldError{Field: "size_bytes", Message: "is outside the allowed size"})
 	}
+	if (strings.HasPrefix(in.ContentType, "image/") && in.SizeBytes > MaxPhotoBytes) || (in.ContentType == "text/plain" && in.SizeBytes > MaxTextBytes) {
+		return UploadTicket{}, httpx.Unprocessable("upload-too-large", "Upload too large", "photos may be up to 20 MB and text posts up to 4 KB")
+	}
 	if in.SizeBytes > s.cfg.MaxBytes {
 		return UploadTicket{}, httpx.Unprocessable("upload-too-large", "Upload too large",
 			fmt.Sprintf("this environment accepts videos up to %d bytes", s.cfg.MaxBytes))
@@ -233,7 +247,7 @@ func (s *service) StartUpload(ctx context.Context, in StartUpload) (UploadTicket
 		ID: id, CreatorID: p.UserID, Caption: in.Caption, ContentType: in.ContentType,
 		SizeBytes: in.SizeBytes, ObjectKey: key, Look: in.Look, SoundID: sound,
 		Audience: opts.Audience, AllowComments: opts.AllowComments, AllowDuet: opts.AllowDuet,
-		Location: opts.Location, CoverMs: cover, PublishAt: opts.PublishAt,
+		Location: opts.Location, CoverMs: cover, PublishAt: opts.PublishAt, Edit: in.Edit,
 	}); err != nil {
 		return UploadTicket{}, err
 	}
@@ -288,6 +302,9 @@ func (s *service) CompleteUpload(ctx context.Context, id uuid.UUID) (Video, erro
 		}
 		if v.CoverMs.Valid {
 			payload["cover_ms"] = v.CoverMs.Int32 // thumbnail frame
+		}
+		if len(v.Edit) > 0 {
+			payload["edit"] = json.RawMessage(v.Edit)
 		}
 		if v.SoundID.Valid {
 			// The worker replaces the recorded audio with this file.

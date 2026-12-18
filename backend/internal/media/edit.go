@@ -1,8 +1,8 @@
 package media
 
 import (
-	_ "embed"
 	"context"
+	_ "embed"
 	"fmt"
 	"image"
 	_ "image/jpeg" // photo posts
@@ -188,7 +188,9 @@ func (e Edit) Clean() Edit {
 }
 
 // Retimes says whether the edit changes timing or audio.
-func (e Edit) Retimes() bool { return e.Speed != 0 || e.TrimStartMS > 0 || e.TrimEndMS > 0 || e.Voice != "" }
+func (e Edit) Retimes() bool {
+	return e.Speed != 0 || e.TrimStartMS > 0 || e.TrimEndMS > 0 || e.Voice != ""
+}
 
 // Overlays says whether the edit draws anything on the video.
 func (e Edit) Overlays() bool { return len(e.Texts)+len(e.Stickers)+len(e.Captions) > 0 }
@@ -208,12 +210,13 @@ func hexColour(s string) bool {
 	return err == nil
 }
 
-// cleanText drops control characters (newlines included), trims and cuts
+// cleanText turns control characters (newlines included) into spaces,
+// collapses spaces, trims and cuts
 // to n runes.
 func cleanText(s string, n int) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || r == utf8.RuneError {
-			return -1
+			return ' '
 		}
 		return r
 	}, s)
@@ -286,6 +289,24 @@ func (a *textAssets) draw(text, x, y string, size int, colour, extra string) (st
 	return f, nil
 }
 
+// drawLines draws lines centred on (x, y) (fractions of the frame), one
+// drawtext per line so each line gets the font for its script. extra is
+// added to every line (box, enable and so on).
+func (a *textAssets) drawLines(lines []string, x, y float64, h int32, size int, colour, extra string) ([]string, error) {
+	lh := float64(size) * 1.3
+	top := float64(h)*y - lh*float64(len(lines))/2
+	var out []string
+	for i, l := range lines {
+		ly := top + lh*float64(i) + (lh-float64(size))/2
+		f, err := a.draw(l, "W*"+ffNum(x)+"-text_w/2", ffNum(ly), size, colour, extra)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, nil
+}
+
 func ffNum(v float64) string { return strconv.FormatFloat(v, 'f', 4, 64) }
 
 func ffColour(hex string) string { return "0x" + strings.ToUpper(hex[1:]) }
@@ -344,11 +365,11 @@ func (e Edit) overlayGraph(a *textAssets, w, h int32) (string, error) {
 		if b := between(t.StartMS, t.EndMS); b != "" {
 			extra += ":" + b
 		}
-		f, err := a.draw(strings.Join(wrap(t.Text, 24), "\n"), "W*"+ffNum(t.X)+"-text_w/2", "H*"+ffNum(t.Y)+"-text_h/2", size, ffColour(t.Color), extra)
+		ls, err := a.drawLines(wrap(t.Text, 22), t.X, t.Y, h, size, ffColour(t.Color), extra)
 		if err != nil {
 			return "", err
 		}
-		fs = append(fs, f)
+		fs = append(fs, ls...)
 	}
 	for _, s := range e.Stickers {
 		st := Stickers[s.Kind]
@@ -362,12 +383,12 @@ func (e Edit) overlayGraph(a *textAssets, w, h int32) (string, error) {
 	}
 	for _, c := range e.Captions {
 		size := int(0.038 * H)
-		f, err := a.draw(strings.Join(wrap(c.Text, 30), "\n"), "(W-text_w)/2", "H*0.80-text_h/2", size, "0xFFFFFF",
-			fmt.Sprintf("box=1:boxcolor=black@0.6:boxborderw=%d:%s", max(size/3, 4), between(c.StartMS, c.EndMS)))
+		ls, err := a.drawLines(wrap(c.Text, 26), 0.5, 0.80, h, size, "0xFFFFFF",
+			fmt.Sprintf("box=1:boxcolor=black@0.6:boxborderw=%d:%s", max(size/4, 4), between(c.StartMS, c.EndMS)))
 		if err != nil {
 			return "", err
 		}
-		fs = append(fs, f)
+		fs = append(fs, ls...)
 	}
 	_ = w
 	return strings.Join(fs, ","), nil
@@ -574,10 +595,11 @@ func (f FFmpeg) RenderText(ctx context.Context, src string, e Edit, dir string) 
 	if len(lines) > 4 {
 		size = max(56, 96-(len(lines)-4)*6)
 	}
-	draw, err := a.draw(strings.Join(lines, "\n"), "(W-text_w)/2", "(H-text_h)/2", size, bg[1], "text_align=C")
+	draws, err := a.drawLines(lines, 0.5, 0.5, postH, size, bg[1], "")
 	if err != nil {
 		return "", Probe{}, err
 	}
+	draw := strings.Join(draws, ",")
 	d := ffNum(float64(e.DurationMS) / 1000)
 	out := filepath.Join(dir, "text.mkv")
 	if err := f.run(ctx, []string{"-nostdin", "-hide_banner", "-loglevel", "error",

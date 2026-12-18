@@ -199,7 +199,7 @@ func (q *Queries) InsertSound(ctx context.Context, arg InsertSoundParams) error 
 }
 
 const listBySound = `-- name: ListBySound :many
-SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at FROM content.videos
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit FROM content.videos
 WHERE sound_id = $1 AND state = 'published' AND audience = 'everyone'
   AND ($2::timestamptz IS NULL
        OR (published_at, id) < ($2::timestamptz, $3::uuid))
@@ -253,6 +253,7 @@ func (q *Queries) ListBySound(ctx context.Context, arg ListBySoundParams) ([]Con
 			&i.Location,
 			&i.CoverMs,
 			&i.PublishAt,
+			&i.Edit,
 		); err != nil {
 			return nil, err
 		}
@@ -265,7 +266,7 @@ func (q *Queries) ListBySound(ctx context.Context, arg ListBySoundParams) ([]Con
 }
 
 const listPlaylistVideos = `-- name: ListPlaylistVideos :many
-SELECT v.id, v.creator_id, v.state, v.caption, v.content_type, v.size_bytes, v.object_key, v.created_at, v.uploaded_at, v.published_at, v.media_token, v.media_prefix, v.duration_ms, v.width, v.height, v.reject_reason, v.look, v.sound_id, v.audience, v.allow_comments, v.allow_duet, v.location, v.cover_ms, v.publish_at, pv.added_at
+SELECT v.id, v.creator_id, v.state, v.caption, v.content_type, v.size_bytes, v.object_key, v.created_at, v.uploaded_at, v.published_at, v.media_token, v.media_prefix, v.duration_ms, v.width, v.height, v.reject_reason, v.look, v.sound_id, v.audience, v.allow_comments, v.allow_duet, v.location, v.cover_ms, v.publish_at, v.edit, pv.added_at
 FROM content.playlist_videos pv JOIN content.videos v ON v.id = pv.video_id
 WHERE pv.playlist_id = $1 AND v.state = 'published' AND v.audience = 'everyone'
   AND ($2::timestamptz IS NULL
@@ -306,6 +307,7 @@ type ListPlaylistVideosRow struct {
 	Location      string
 	CoverMs       pgtype.Int4
 	PublishAt     *time.Time
+	Edit          []byte
 	AddedAt       time.Time
 }
 
@@ -350,6 +352,7 @@ func (q *Queries) ListPlaylistVideos(ctx context.Context, arg ListPlaylistVideos
 			&i.Location,
 			&i.CoverMs,
 			&i.PublishAt,
+			&i.Edit,
 			&i.AddedAt,
 		); err != nil {
 			return nil, err

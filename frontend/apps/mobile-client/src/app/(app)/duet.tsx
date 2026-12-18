@@ -47,7 +47,7 @@ export default function Duet() {
     try {
       const uri = await cam.current.record({ maxDuration: 60 });
       if (uri) {
-        setCreation({ uri, look: cleanLook(look) });
+        setCreation({ uri, kind: "video", edit: {}, look: cleanLook(look) });
         router.push("/edit");
       }
     } catch (e) {

@@ -10,6 +10,7 @@ import { Chip, Group, Row } from "../../components/kit";
 import { Button, Icon, Notice, Screen } from "../../components/ui";
 import { useApi } from "../../lib/api";
 import { setCreation, useCreation } from "../../lib/creation";
+import { describeEdit, editForUpload } from "../../lib/edit";
 import { describeLook, lookForUpload } from "../../lib/look";
 import { usePref } from "../../lib/prefs";
 import { color, font, radius } from "../../lib/theme";
@@ -24,7 +25,7 @@ import { color, font, radius } from "../../lib/theme";
 // effects; ADR 0039) goes with the upload and the server bakes it in;
 // "Filters & effects" opens Edit to change it, for gallery videos too.
 type ContentType = Schemas["StartUploadRequest"]["content_type"];
-const ACCEPTED: ContentType[] = ["video/mp4", "video/quicktime", "video/webm"];
+const ACCEPTED: ContentType[] = ["video/mp4", "video/quicktime", "video/webm", "image/jpeg", "image/png", "text/plain"];
 const MAX_CAPTION = 2200;
 
 interface Picked {
@@ -77,6 +78,8 @@ interface PostDefaults {
 }
 
 function typeFor(uri: string): string {
+  if (/\.jpe?g$/i.test(uri)) return "image/jpeg";
+  if (/\.png$/i.test(uri)) return "image/png";
   if (/\.mov$/i.test(uri)) return "video/quicktime";
   if (/\.webm$/i.test(uri)) return "video/webm";
   return "video/mp4";
@@ -101,8 +104,13 @@ export default function Post() {
   const busy = phase.kind === "uploading";
 
   useEffect(() => {
-    if (creation.uri && !video) setVideo({ uri: creation.uri, name: "Recorded clip", type: typeFor(creation.uri), size: 0 });
-  }, [creation.uri, video]);
+    if (video) return;
+    if (creation.kind === "text" && creation.text) {
+      // A text post uploads its words; the media worker draws them.
+      const file = new Blob([creation.text], { type: "text/plain" });
+      setVideo({ uri: "", name: "Text post", type: "text/plain", size: file.size, file });
+    } else if (creation.uri) setVideo({ uri: creation.uri, name: creation.kind === "photo" ? "Photo" : "Recorded clip", type: typeFor(creation.uri), size: 0 });
+  }, [creation.uri, creation.kind, creation.text, video]);
 
   const insert = (t: string) => setCaption((c) => (c && !c.endsWith(" ") ? `${c} ${t}` : `${c}${t}`));
   function saveDraft() {
@@ -112,9 +120,10 @@ export default function Post() {
   }
 
   async function pick() {
-    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: false, quality: 1 });
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos", "images"], allowsEditing: false, quality: 1 });
     const a = r.canceled ? undefined : r.assets[0];
     if (!a) return;
+    setCreation({ kind: a.type === "image" ? "photo" : "video", edit: {}, text: undefined });
     setVideo({
       uri: a.uri,
       name: a.fileName ?? "video",
@@ -126,6 +135,8 @@ export default function Post() {
   }
 
   const look = lookForUpload(creation.look);
+  const edit = editForUpload(creation.edit);
+  const isVideo = !!video && video.type.startsWith("video/");
   async function post() {
     if (!video || !typeOk) return;
     try {
@@ -139,12 +150,13 @@ export default function Post() {
             size_bytes: body.size,
             ...(caption.trim() ? { caption: caption.trim() } : {}),
             ...(look ? { look: look as Schemas["CameraLook"] } : {}),
+            ...(edit ? { edit } : {}),
             ...(creation.sound?.id ? { sound_id: creation.sound.id } : {}),
             audience: AUDIENCE_VALUE[defaults.audience],
             allow_comments: defaults.comments,
             allow_duet: defaults.duet,
             ...(location.trim() ? { location: location.trim() } : {}),
-            ...(coverOpen ? { cover_ms: Math.round(coverMs) } : {}),
+            ...(coverOpen && isVideo ? { cover_ms: Math.round(coverMs) } : {}),
             ...(publishAt ? { publish_at: publishAt.toISOString() } : {}),
           },
         }),
@@ -152,7 +164,7 @@ export default function Post() {
       await putWithProgress(ticket.upload_url, body, ticket.required_headers, (pct) => setPhase({ kind: "uploading", pct }));
       unwrap(await api.POST("/videos/{video_id}/complete", { params: { path: { video_id: ticket.video_id } } }));
       setPhase({ kind: "done" });
-      setCreation({ uri: null });
+      setCreation({ uri: null, edit: {}, kind: "video", text: undefined });
     } catch (e) {
       setPhase({ kind: "error", message: (e as Error).message });
     }
@@ -219,7 +231,7 @@ export default function Post() {
                 {video.name}
               </Text>
               <Text style={styles.fileMeta}>
-                {video.size ? `${(video.size / 1_000_000).toFixed(1)} MB · ` : ""}{typeOk ? video.type : "MP4, MOV or WebM only"}
+                {video.size ? `${(video.size / 1_000_000).toFixed(1)} MB · ` : ""}{typeOk ? video.type : "MP4, MOV, WebM, JPEG or PNG only"}
               </Text>
             </View>
           </View>
@@ -228,22 +240,22 @@ export default function Post() {
           <Group>
             <Row
               icon="auto-awesome"
-              label="Filters & effects"
-              value={look ? describeLook(look) : "None"}
+              label="Edit, filters & effects"
+              value={[look ? describeLook(look) : "", edit ? describeEdit(edit) : ""].filter(Boolean).join(" · ") || "None"}
               onPress={() => {
-                setCreation({ uri: video.uri });
+                if (video.uri) setCreation({ uri: video.uri });
                 router.push({ pathname: "/edit", params: { from: "post" } });
               }}
               last
             />
           </Group>
         ) : null}
-        {video && typeOk ? (
+        {video && typeOk && isVideo ? (
           <Group>
             <Row icon="image" label="Cover" value={coverOpen ? `${(coverMs / 1000).toFixed(1)} s` : "Auto"} onPress={() => setCoverOpen(!coverOpen)} last />
           </Group>
         ) : null}
-        {video && typeOk && coverOpen ? <CoverPicker uri={video.uri} ms={coverMs} onChange={setCoverMs} /> : null}
+        {video && typeOk && isVideo && coverOpen ? <CoverPicker uri={video.uri} ms={coverMs} onChange={setCoverMs} /> : null}
         <View style={styles.place}>
           <Icon name="location-on" size={20} tint={color.text2} />
           <TextInput

@@ -145,6 +145,15 @@ func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadReq
 		in.Look = b
 	}
 	in.SoundID = req.Body.SoundId
+	if ed := req.Body.Edit; ed != nil {
+		b, err := json.Marshal(ed)
+		if err != nil {
+			return nil, err
+		}
+		if string(b) != "{}" {
+			in.Edit = b
+		}
+	}
 	b := req.Body
 	if b.Audience != nil || b.AllowComments != nil || b.AllowDuet != nil || b.Location != nil || b.CoverMs != nil || b.PublishAt != nil {
 		o := content.DefaultOptions()

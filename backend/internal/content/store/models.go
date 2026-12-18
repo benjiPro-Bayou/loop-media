@@ -109,4 +109,5 @@ type ContentVideo struct {
 	Location      string
 	CoverMs       pgtype.Int4
 	PublishAt     *time.Time
+	Edit          []byte
 }

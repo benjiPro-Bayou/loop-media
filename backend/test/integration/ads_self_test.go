@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 
 	"github.com/benjipro-bayou/loop-media/backend/cmd/core-api/api"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"

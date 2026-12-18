@@ -214,7 +214,9 @@ func run(m *testing.M) int {
 	settings := users.SettingsReader(pool)
 	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
 	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
-		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) { return users.IDsByHandles(ctx, pool, h) }}
+		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {
+			return users.IDsByHandles(ctx, pool, h)
+		}}
 	// Short streams, so contract runs and tests never wait long on one.
 	liveHub = realtime.NewHub()
 	liveHub.MaxAge = 5 * time.Second

@@ -9435,8 +9435,13 @@ components:
       required: [content_type, size_bytes]
       properties:
         content_type:
+          description: >-
+            A video, a photo post (JPEG or PNG, up to 20 MB and 8192 x 8192
+            pixels) or a text post (UTF-8 text/plain, up to 4 KB). The
+            media pipeline turns photos and text into a short video
+            (ADR 0046).
           type: string
-          enum: [video/mp4, video/quicktime, video/webm]
+          enum: [video/mp4, video/quicktime, video/webm, image/jpeg, image/png, text/plain]
         size_bytes:
           type: integer
           format: int64
@@ -9445,12 +9450,15 @@ components:
           description: >-
             Exact size of the file. 2 GiB is the platform ceiling; an
             environment may set a lower limit, and a size above it returns
-            422 (upload-too-large).
+            422 (upload-too-large), as does a photo over 20 MB or a text
+            post over 4 KB.
         caption:
           type: string
           maxLength: 2200
         look:
           $ref: "#/components/schemas/CameraLook"
+        edit:
+          $ref: "#/components/schemas/VideoEdit"
         sound_id:
           description: >-
             A sound picked in the camera (ADR 0041). The media pipeline
@@ -9529,6 +9537,152 @@ components:
         effect:
           type: string
           enum: [vignette, grain, chroma, mirror, pixelate, glow]
+
+    VideoEdit:
+      type: object
+      additionalProperties: false
+      description: >-
+        What the creator did in the camera and the Edit screen (ADR 0046).
+        The media pipeline applies it before the renditions and the cover:
+        trim, then speed and the voice effect, then the camera look, then
+        text, stickers and captions on top. Times of text and captions are
+        on the edited clip's timeline (after trim and speed). A part the
+        pipeline cannot apply is left out rather than failing the video.
+      properties:
+        speed:
+          description: Playback speed recorded in the camera (0.25 to 4; 1 when left out).
+          type: number
+          format: double
+          minimum: 0.25
+          maximum: 4
+        trim_start_ms:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 600000
+        trim_end_ms:
+          description: End of the kept part; left out keeps the rest of the clip.
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 600000
+        voice:
+          description: Voice effect on the recorded audio.
+          type: string
+          enum: [chipmunk, deep, robot, echo, megaphone]
+        texts:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/EditText"
+        stickers:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/EditSticker"
+        captions:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/EditCaption"
+        duration_ms:
+          description: How long a photo or text post plays (6 s when left out).
+          type: integer
+          format: int32
+          minimum: 3000
+          maximum: 15000
+        background:
+          description: Background colour of a text post.
+          type: string
+          enum: [night, lime, coral, sky, sand, violet]
+
+    EditText:
+      type: object
+      additionalProperties: false
+      required: [text, x, y]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 100
+        x:
+          description: Centre, as a fraction of the frame width.
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        y:
+          description: Centre, as a fraction of the frame height.
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        size:
+          description: Font height as a fraction of the frame height (0.06 when left out).
+          type: number
+          format: double
+          minimum: 0.02
+          maximum: 0.2
+        color:
+          type: string
+          pattern: "^#[0-9A-Fa-f]{6}$"
+        box:
+          description: Draw the text on a dark box.
+          type: boolean
+        start_ms:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 600000
+        end_ms:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 600000
+
+    EditSticker:
+      type: object
+      additionalProperties: false
+      required: [kind, x, y]
+      properties:
+        kind:
+          type: string
+          enum: [wow, lol, omg, love, yum, new, hot, follow]
+        x:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        scale:
+          type: number
+          format: double
+          minimum: 0.5
+          maximum: 3
+
+    EditCaption:
+      type: object
+      additionalProperties: false
+      required: [text, start_ms, end_ms]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 120
+        start_ms:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 600000
+        end_ms:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 600000
 
     UploadTicket:
       type: object
