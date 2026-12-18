@@ -94,6 +94,21 @@ for client in web-client mobile-client loop-dev-cli; do
   done
 done
 
+# "Continue with Google" (decision D4, ADR 0053): a Google identity
+# provider when an OAuth client is configured (secrets google-client-id and
+# google-client-secret, from Google Cloud console, redirect URI
+# <issuer>/broker/google/endpoint). The apps send kc_idp_hint=google.
+# Google verifies the address, so Keycloak trusts it and links an existing
+# account with the same email after the person signs in to it once.
+if [ -s "$S/google-client-id" ] && [ -s "$S/google-client-secret" ]; then
+  idp="{\"alias\":\"google\",\"providerId\":\"google\",\"enabled\":true,\"trustEmail\":true,\"storeToken\":false,\"firstBrokerLoginFlowAlias\":\"first broker login\",\"config\":{\"clientId\":\"$(cat "$S/google-client-id")\",\"clientSecret\":\"$(cat "$S/google-client-secret")\",\"defaultScope\":\"openid email profile\",\"syncMode\":\"IMPORT\",\"hideOnLoginPage\":\"false\"}}"
+  if "$KC" get identity-provider/instances/google "${CFG[@]}" -r loop >/dev/null 2>&1; then
+    "$KC" update identity-provider/instances/google "${CFG[@]}" -r loop -b "$idp"
+  else
+    "$KC" create identity-provider/instances "${CFG[@]}" -r loop -b "$idp"
+  fi
+fi
+
 user() { # name password-file roles...
   local name=$1 pwfile=$2; shift 2
   local id
