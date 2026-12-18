@@ -5,6 +5,9 @@ import { Button, Icon, ProblemNotice, Toggle } from "@loop/ui";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
+
+// For You video languages (ADR 0056), in their own script.
+const VIDEO_LANGUAGES = [["am", "አማርኛ"], ["en", "English"], ["om", "Afaan Oromoo"], ["ti", "ትግርኛ"], ["so", "Soomaali"]] as const;
 import { useApi } from "@/lib/api";
 
 // Settings (phone screen 19 and its pages on the web): account, privacy,
@@ -218,6 +221,21 @@ export default function SettingsPage() {
                       ))}
                     </div>
                   ) : null}
+                  <Row label="Video languages" sub="For You shows videos in these languages first. None chosen: the usual languages where you live.">
+                    <div className="row" style={{ flexWrap: "wrap", gap: 8 }} role="group" aria-label="Video languages">
+                      {VIDEO_LANGUAGES.map(([code, name]) => {
+                        const langs = s.content.languages ?? [];
+                        const on = langs.includes(code);
+                        return (
+                          <button key={code} type="button" className="sc-pill" aria-pressed={on} lang={code}
+                            style={on ? { background: "var(--lp-text)", color: "var(--lp-bg)" } : undefined}
+                            onClick={() => set("content", { languages: on ? langs.filter((x) => x !== code) : [...langs, code] })}>
+                            {name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </Row>
                 </>
               ) : null}
               {section === "Screen time" ? (

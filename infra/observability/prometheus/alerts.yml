@@ -75,3 +75,70 @@ groups:
         annotations:
           summary: The ledger holds journal entries that do not balance
           runbook: docs/runbooks/ledger-unbalanced.md
+
+  # Launch SLOs (decision D9, ADR 0055), at 50,000 daily users:
+  # availability 99.5% of /v1 requests without a 5xx (30-day error budget
+  # 0.5%), feed p95 under 300 ms, video start p95 under 2 s. Availability
+  # uses multi-window burn rates (Google SRE workbook): a fast burn spends
+  # 2% of the month's budget in an hour and pages; a slow burn spends 5%
+  # in six hours and opens a ticket.
+  - name: loop-slo-recording
+    rules:
+      - record: slo:core_api_errors:ratio_rate5m
+        expr: |
+          sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*",code=~"5.."}[5m]))
+            / sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*"}[5m]))
+      - record: slo:core_api_errors:ratio_rate30m
+        expr: |
+          sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*",code=~"5.."}[30m]))
+            / sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*"}[30m]))
+      - record: slo:core_api_errors:ratio_rate1h
+        expr: |
+          sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*",code=~"5.."}[1h]))
+            / sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*"}[1h]))
+      - record: slo:core_api_errors:ratio_rate6h
+        expr: |
+          sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*",code=~"5.."}[6h]))
+            / sum(rate(loop_http_requests_total{job="core-api",route=~"/v1/.*"}[6h]))
+      - record: slo:feed_latency_seconds:p95_rate5m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(loop_http_request_duration_seconds_bucket{job="core-api",route=~"/v1/feed.*",method="GET"}[5m])))
+      - record: slo:video_start_seconds:p95_rate30m
+        expr: histogram_quantile(0.95, sum by (le) (rate(loop_video_start_seconds_bucket{job="core-api"}[30m])))
+
+  - name: loop-slo
+    rules:
+      - alert: AvailabilitySLOFastBurn
+        expr: slo:core_api_errors:ratio_rate1h > (14.4 * 0.005) and slo:core_api_errors:ratio_rate5m > (14.4 * 0.005)
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: The 99.5% availability budget is burning 14x too fast (2% of the month in an hour)
+          runbook: docs/runbooks/slo.md
+
+      - alert: AvailabilitySLOSlowBurn
+        expr: slo:core_api_errors:ratio_rate6h > (6 * 0.005) and slo:core_api_errors:ratio_rate30m > (6 * 0.005)
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: The 99.5% availability budget is burning 6x too fast (5% of the month in six hours)
+          runbook: docs/runbooks/slo.md
+
+      - alert: FeedLatencySLO
+        expr: slo:feed_latency_seconds:p95_rate5m > 0.3
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: Feed p95 latency is above the 300 ms SLO
+          runbook: docs/runbooks/slo.md
+
+      - alert: VideoStartSLO
+        expr: |
+          slo:video_start_seconds:p95_rate30m > 2
+            and sum(rate(loop_video_start_seconds_count{job="core-api"}[30m])) > 0.05
+        for: 30m
+        labels: { severity: ticket }
+        annotations:
+          summary: Video start p95 is above the 2 s SLO
+          runbook: docs/runbooks/slo.md

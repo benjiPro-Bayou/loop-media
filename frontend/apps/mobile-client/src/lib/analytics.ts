@@ -1,6 +1,7 @@
 import { unwrap, type Schemas } from "@loop/api-client";
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "./api";
+import { takeVideoStart } from "./videoStart";
 
 // Creator analytics (ADR 0021). The app reports a view when the viewer
 // leaves a video (at least a second on screen) and a profile view when a
@@ -19,7 +20,7 @@ export function useWatchTime(activeId: string | null, source: Source): void {
       if (!c || !me) return;
       const ms = Math.min(Date.now() - c.since, 3_600_000);
       if (ms >= MIN_WATCH_MS) {
-        void api.POST("/videos/{video_id}/views", { params: { path: { video_id: c.id } }, body: { source, watched_ms: ms } }).catch(() => undefined);
+        void api.POST("/videos/{video_id}/views", { params: { path: { video_id: c.id } }, body: { source, watched_ms: ms, start_ms: takeVideoStart(c.id) } }).catch(() => undefined);
       }
     };
     report();
@@ -31,7 +32,7 @@ export function useWatchTime(activeId: string | null, source: Source): void {
       const c = current.current;
       if (!c) return;
       const ms = Math.min(Date.now() - c.since, 3_600_000);
-      if (ms >= MIN_WATCH_MS) void api.POST("/videos/{video_id}/views", { params: { path: { video_id: c.id } }, body: { source, watched_ms: ms } }).catch(() => undefined);
+      if (ms >= MIN_WATCH_MS) void api.POST("/videos/{video_id}/views", { params: { path: { video_id: c.id } }, body: { source, watched_ms: ms, start_ms: takeVideoStart(c.id) } }).catch(() => undefined);
     },
     [api, source],
   );

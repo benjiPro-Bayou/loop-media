@@ -37,6 +37,7 @@ function describe(n: Notification): string {
     case "report_decided":
       return n.status === "action_taken" ? "We reviewed your report and took action. Thanks for keeping Loop safe." : "We reviewed your report and found no violation.";
     case "upload_rejected":
+      if (n.status === "blocked") return "Your upload can’t be published because it breaks Loop’s rules.";
       return n.status === "too_long" ? "Your upload is longer than 10 minutes." : "Your upload couldn’t be processed.";
     case "support_reply":
       return n.status === "solved" ? "Support answered and marked your request solved." : "Support replied to your request.";

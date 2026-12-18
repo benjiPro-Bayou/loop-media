@@ -6,10 +6,12 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CameraStage } from "../../components/CameraStage";
 import { Chip, Group, IconButton, Row, Tile, goBack } from "../../components/kit";
+import { BattleHost } from "../../components/Battle";
 import { LiveStage, liveFromPhone, type LiveHandle, type LiveState } from "../../components/LiveStage";
 import { LookPanel, type LookTab } from "../../components/LookPanel";
 import { Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
 import { useApi } from "../../lib/api";
+import { useBattle } from "../../lib/battle";
 import { setCreation, useCreation } from "../../lib/creation";
 import { isNeutral } from "../../lib/look";
 import { createLive, ELIGIBILITY_TEXT, endLive, useLiveEligibility, useLiveStream, type LiveSetup } from "../../lib/live";
@@ -224,6 +226,7 @@ function PhoneOnAir({ setup, state, kbps, onRetry, onStop, onOtherApp, onDone }:
       {failed ? (
         <Notice title="Your video isn’t reaching Loop" detail={state.detail || "The connection to the LIVE server failed."} />
       ) : null}
+      {stream.status === "live" ? <HostBattle streamId={stream.id} /> : null}
       {over ? (
         <Notice
           tone={stream.status === "ended" ? "ok" : "error"}
@@ -244,6 +247,12 @@ function PhoneOnAir({ setup, state, kbps, onRetry, onStop, onOtherApp, onDone }:
       )}
     </View>
   );
+}
+
+/** LIVE battle controls for the host (ADR 0058). */
+function HostBattle({ streamId }: { streamId: string }) {
+  const { battle, refresh } = useBattle(streamId, true);
+  return <BattleHost streamId={streamId} battle={battle} onChange={() => void refresh()} />;
 }
 
 /** After Go LIVE: encoder settings until it connects, then the LIVE status and End LIVE. */
@@ -305,6 +314,7 @@ function OnAir({ setup, onDone }: { setup: LiveSetup; onDone: () => void }) {
           </>
         ) : null}
         {stream.status === "live" ? <Text style={styles.onairText}>You’re LIVE. Viewers see your encoder’s video with a few seconds’ delay.</Text> : null}
+        {stream.status === "live" ? <HostBattle streamId={stream.id} /> : null}
         {over ? (
           <Notice
             tone={stream.status === "ended" ? "ok" : "error"}

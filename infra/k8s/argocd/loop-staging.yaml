@@ -1,0 +1,21 @@
+# Staging follows main automatically: every merge that passes CI is
+# deployed (image tag = commit SHA written by the release workflow).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: loop-staging
+  namespace: argocd
+spec:
+  project: loop
+  source:
+    repoURL: https://github.com/benjiPro-Bayou/loop-media.git
+    targetRevision: main
+    path: infra/k8s/charts/loop
+    helm:
+      valueFiles: [../../environments/staging.yaml]
+      parameters:
+        - { name: images.tag, value: main }
+  destination: { server: https://kubernetes.default.svc, namespace: loop }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=false, ServerSideApply=true]

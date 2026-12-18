@@ -67,7 +67,7 @@ flowchart LR
 | audit | `audit` | Append-only, hash-chained log of staff actions (ADR 0008) |
 | platform | `platform` | Shared: outbox and its relay to NATS, idempotency keys, HTTP middleware, auth, config, secrets |
 
-Not built yet: push notifications and real-time delivery (the apps poll).
+Push notifications go through Firebase Cloud Messaging (ADR 0031); LIVE chat and battles are polled by the apps.
 
 ## Main flows
 
@@ -151,9 +151,9 @@ on 127.0.0.1. Everything else is on the private compose network.
 | Vault agent | Vault | HTTP 8200 | Render secret files | AppRole |
 | Every service | secrets volume | file | Read its own folder | Read-only mount |
 
-Production changes this (not built): TLS everywhere, Linkerd mTLS between
-pods, NGINX ingress on RKE2, Vault HA with the agent injector (OQ-F2,
-T-011).
+Production changes this: TLS everywhere, Linkerd mTLS between pods, NGINX
+ingress on RKE2 and Ceph RGW in place of MinIO, Vault HA with the agent
+injector (ADR 0055, manifests in `infra/k8s/platform`).
 
 ## Data classification
 

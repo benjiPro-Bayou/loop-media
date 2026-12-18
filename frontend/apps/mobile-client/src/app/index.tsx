@@ -1,6 +1,6 @@
 import { Redirect, router } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Notice, Screen } from "../components/ui";
 import { useAuth } from "../lib/auth";
@@ -34,7 +34,9 @@ export default function Welcome() {
           <Text style={styles.tagline}>Short videos from people worth watching. Make your own in seconds.</Text>
           {error ? <Notice title="Could not sign in" detail={error} /> : null}
           <Button label="Use phone or email" icon="person" onPress={() => router.push("/signup")} />
-          <Button label="Continue with Apple" icon="apple" variant="secondary" onPress={() => void signIn({ idpHint: "apple" })} disabled={!ready} />
+          {Platform.OS === "ios" ? (
+            <Button label="Continue with Apple" icon="apple" variant="secondary" onPress={() => void signIn({ idpHint: "apple" })} disabled={!ready} />
+          ) : null}
           <Button label="Continue with Google" icon="language" variant="secondary" onPress={() => void signIn({ idpHint: "google" })} disabled={!ready} />
           <View style={styles.loginRow}>
             <Text style={styles.loginText}>Already have an account?</Text>

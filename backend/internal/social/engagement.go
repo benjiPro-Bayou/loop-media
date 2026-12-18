@@ -1,6 +1,8 @@
 package social
 
 import (
+	"time"
+
 	"context"
 	"errors"
 
@@ -177,4 +179,27 @@ func (s *service) Blocked(ctx context.Context, a, b uuid.UUID) (bool, error) {
 
 func (s *service) Follows(ctx context.Context, follower, followee uuid.UUID) (bool, error) {
 	return s.q.IsFollowing(ctx, store.IsFollowingParams{FollowerID: follower, FolloweeID: followee})
+}
+
+func (s *service) EngagementAsOf(ctx context.Context, ids []uuid.UUID, asOf time.Time) (map[uuid.UUID]Engagement, error) {
+	out := make(map[uuid.UUID]Engagement, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.EngagementAsOf(ctx, store.EngagementAsOfParams{VideoIds: ids, AsOf: asOf})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.VideoID] = Engagement{Likes: r.Likes, Comments: r.Comments, Saves: r.Saves}
+	}
+	return out, nil
+}
+
+func (s *service) FollowingAsOf(ctx context.Context, follower uuid.UUID, asOf time.Time) ([]uuid.UUID, error) {
+	return s.q.FollowingAsOf(ctx, store.FollowingAsOfParams{FollowerID: follower, AsOf: asOf})
+}
+
+func (s *service) BlockedIDs(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error) {
+	return s.q.BlockedEitherWayIDs(ctx, user)
 }

@@ -34,6 +34,15 @@ const (
 	SubjectAccountActioned = "account.actioned"
 	SubjectContentRemoved  = "content.removed"
 	SubjectAppealDecided   = "appeal.decided"
+	// SubjectSafetyMatched: an upload matched a child-abuse hash list; the
+	// moderation module opens a hotline case (ADR 0054).
+	SubjectSafetyMatched = "safety.matched"
+	// SubjectVideoHeld: automated moderation took a published video out
+	// of view for review (ADR 0057).
+	SubjectVideoHeld = "video.held"
+	// LIVE battles (ADR 0058).
+	SubjectBattleStarted = "battle.started"
+	SubjectBattleEnded   = "battle.ended"
 )
 
 // Subjects published by media-worker straight to JetStream (it has no
@@ -53,6 +62,9 @@ type MediaTranscoded struct {
 	Height     int32     `json:"height"`
 	// AudioKey is <prefix>/audio.m4a when the video has sound (ADR 0041).
 	AudioKey string `json:"audio_key,omitempty"`
+	// Labels are the visual classifier's top scores (ADR 0057), e.g.
+	// {"nudity": 0.91}; empty when no classifier ran.
+	Labels map[string]float64 `json:"labels,omitempty"`
 }
 
 // Reasons a media.rejected carries.
@@ -60,12 +72,26 @@ const (
 	RejectInfected   = "infected"   // the scanner found malware
 	RejectUnreadable = "unreadable" // not a video FFmpeg can decode
 	RejectTooLong    = "too_long"   // longer than the media worker's limit
+	// RejectBlocked: the upload matched a known child-abuse hash list
+	// (ADR 0054). The creator is told only that it cannot be published.
+	RejectBlocked = "blocked"
 )
 
 // MediaRejected is the media.rejected payload.
 type MediaRejected struct {
 	VideoID uuid.UUID `json:"video_id"`
 	Reason  string    `json:"reason"`
+	// Match describes a hash-list hit (RejectBlocked only).
+	Match *SafetyMatch `json:"match,omitempty"`
+}
+
+// SafetyMatch is a hash-list hit (ADR 0054): which list, how the upload
+// matched, and where in the video.
+type SafetyMatch struct {
+	Source   string `json:"source"`
+	Kind     string `json:"kind"` // pdq or md5
+	Distance int    `json:"distance"`
+	FrameMS  int32  `json:"frame_ms"`
 }
 
 // ResultID is the Nats-Msg-Id of a media result, the same on every retry

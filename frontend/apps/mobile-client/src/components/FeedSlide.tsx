@@ -58,7 +58,7 @@ export function Slide({ video, height, active, onComments, onShare, onLongPress 
       accessibilityState={video.playback ? { selected: !paused } : undefined}
       accessibilityHint={video.playback ? "Tap to pause or play. Long press for more options" : "Long press for more options"}
     >
-      {video.playback ? <FeedPlayer playback={video.playback} active={active} paused={paused} /> : <Text style={styles.placeholder}>PREPARING VIDEO</Text>}
+      {video.playback ? <FeedPlayer videoId={video.id} playback={video.playback} active={active} paused={paused} /> : <Text style={styles.placeholder}>PREPARING VIDEO</Text>}
       <View style={styles.rail}>
         <View style={{ marginBottom: 6 }}>
           <Avatar name={name} size={48} />

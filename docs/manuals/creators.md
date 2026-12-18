@@ -87,7 +87,13 @@ time on air and how many people are watching. Select **End LIVE** to stop.
   missing.
 - Turn on **Followers only** before you start to let only your followers
   watch and chat.
-- Streaming straight from the phone camera is not available yet.
+- Stream straight from the phone camera with your look (filters, beauty,
+  effects), or from OBS with the server and key shown.
+- **LIVE battles:** while you are LIVE, tap **Start a battle**, pick
+  another host who is LIVE and a length (1, 3 or 5 minutes). Once they
+  accept, viewers see you side by side; the coins of gifts sent to each
+  of you are the score, and the higher score wins. Gifts are paid to you
+  exactly as usual.
 
 ## Gifts and earnings
 

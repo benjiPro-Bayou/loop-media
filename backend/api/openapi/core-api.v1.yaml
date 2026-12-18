@@ -308,8 +308,11 @@ paths:
       tags: [feed]
       summary: Feed of published videos
       description: >-
-        Newest published videos first. Ranking is added by feed-service in a
-        later sprint; the contract does not change. Viewers 18 or older with
+        The caller's For You feed (ADR 0056): videos from the last 30 days
+        ranked for the viewer (engagement, watch time, age, follows,
+        interests and video languages), then older videos newest first. All
+        pages of one scroll rank the same list; a video published meanwhile
+        shows in the next scroll. Viewers 18 or older with
         a known country also get sponsored videos (with `promotion`), at most
         one after every 8 videos and each campaign at most 3 times a day;
         never next to a video with open reports or a hashtag the campaign
@@ -2406,6 +2409,104 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/safety-cases:
+    get:
+      operationId: listSafetyCases
+      tags: [moderation]
+      summary: Child-safety cases
+      description: >-
+        Uploads that matched a known child-abuse hash list (ADR 0054), newest
+        first. Each was blocked before publishing and its creator suspended.
+        The media is never shown here. Moderator role and step-up MFA
+        required.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Defaults to open.
+          schema:
+            type: string
+            enum: [open, reported, dismissed]
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of cases.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SafetyCasePage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/safety-cases/{case_id}/decision:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: decideSafetyCase
+      tags: [moderation]
+      summary: Record a hotline report or dismiss a false match
+      description: >-
+        `reported` records which hotline the case went to and its report
+        number; `dismissed` closes a false match with a note (reinstating
+        the account is a separate account action). A closed case is 409.
+        Moderator role and step-up MFA required; audited.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SafetyCaseDecision"
+            examples:
+              reported:
+                value: { status: reported, hotline: NCMEC CyberTipline, reference: "198765432" }
+      responses:
+        "200":
+          description: The case after the decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SafetyCase"
+              examples:
+                reported:
+                  $ref: "#/components/examples/SafetyCase"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -6498,6 +6599,144 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /live/streams/{stream_id}/battles:
+    parameters:
+      - $ref: "#/components/parameters/StreamId"
+    post:
+      operationId: inviteLiveBattle
+      tags: [live]
+      summary: Invite another LIVE host to a battle
+      description: >-
+        LIVE battles (ADR 0058). The caller's stream (`stream_id`, which must be
+        theirs and LIVE) invites another LIVE stream that everyone can watch.
+        The other host has 30 seconds to accept. 409 when either stream already
+        has a battle or an invite waiting.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveBattleInvite"
+            examples:
+              invite:
+                value:
+                  opponent_stream_id: 7e1f3a5c-9b2d-4e6f-8a0c-1d3e5f7a9b2c
+                  duration_s: 300
+      responses:
+        "201":
+          description: The invite.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveBattle"
+              examples:
+                invited:
+                  $ref: "#/components/examples/LiveBattleInvited"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /live/streams/{stream_id}/battle:
+    parameters:
+      - $ref: "#/components/parameters/StreamId"
+    get:
+      operationId: getLiveBattle
+      tags: [live]
+      summary: The battle on a LIVE
+      description: >-
+        For viewers and both hosts: a waiting invite, the running battle (with
+        both playlists and live scores), or the result for a minute after it
+        ends. 404 when there is none. Poll every few seconds while watching.
+      responses:
+        "200":
+          description: The battle.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveBattle"
+              examples:
+                running:
+                  $ref: "#/components/examples/LiveBattleActive"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /live/battles/{battle_id}/answer:
+    parameters:
+      - name: battle_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: answerLiveBattle
+      tags: [live]
+      summary: Accept, decline or cancel a battle invite
+      description: >-
+        The invited host accepts or declines; the inviting host can cancel.
+        Accepting starts the battle at once. Repeating the same answer returns
+        the battle again; any other answer to a settled invite is 409.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveBattleAnswer"
+            examples:
+              accept:
+                value:
+                  answer: accept
+      responses:
+        "200":
+          description: The battle.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveBattle"
+              examples:
+                running:
+                  $ref: "#/components/examples/LiveBattleActive"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /live/streams/{stream_id}/gifts:
     parameters:
       - $ref: "#/components/parameters/StreamId"
@@ -9166,6 +9405,17 @@ components:
           items:
             type: string
             maxLength: 40
+        languages:
+          type: array
+          description: |
+            Languages the viewer wants in the For You feed (ADR 0056): Amharic,
+            English, Afaan Oromo, Tigrinya, Somali. Videos in these languages
+            rank higher; empty means the defaults for the viewer's country.
+          maxItems: 5
+          uniqueItems: true
+          items:
+            type: string
+            enum: [am, en, om, ti, so]
         topics:
           type: object
           description: Topic to level, 1 (less), 2 (default) or 3 (more).
@@ -9885,9 +10135,9 @@ components:
         playback:
           $ref: "#/components/schemas/Playback"
         reject_reason:
-          description: Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes.
+          description: Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes; blocked means it breaks the rules and cannot be published (ADR 0054, no more detail is given).
           type: string
-          enum: [infected, unreadable, too_long]
+          enum: [infected, unreadable, too_long, blocked]
         sound_id:
           description: The sound the video uses (its own original sound, or one picked in the camera).
           type: string
@@ -10098,7 +10348,7 @@ components:
           type: [string, "null"]
           format: uuid
         status:
-          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable or too_long); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty.
+          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty.
           type: string
         read: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -10377,6 +10627,64 @@ components:
             $ref: "#/components/schemas/Comment"
         next_cursor:
           type: [string, "null"]
+
+    SafetyCase:
+      type: object
+      required: [id, video_id, creator_id, source, kind, distance, frame_ms, status, hotline, reference, note, decided_by, created_at, decided_at]
+      properties:
+        id: { type: string, format: uuid }
+        video_id: { type: string, format: uuid }
+        creator_id: { type: string, format: uuid }
+        source:
+          type: string
+          description: The hash list that matched (for example ncmec).
+        kind:
+          type: string
+          enum: [pdq, md5]
+        distance:
+          type: integer
+          description: PDQ Hamming distance (0 to 31 counts as a match); 0 for MD5.
+        frame_ms:
+          type: integer
+          description: Where in the video the matching frame was.
+        status:
+          type: string
+          enum: [open, reported, dismissed]
+        hotline: { type: string }
+        reference: { type: string }
+        note: { type: string }
+        decided_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
+
+    SafetyCasePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SafetyCase"
+        next_cursor:
+          type: [string, "null"]
+
+    SafetyCaseDecision:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [reported, dismissed]
+        hotline:
+          type: string
+          maxLength: 80
+        reference:
+          type: string
+          maxLength: 120
+        note:
+          type: string
+          maxLength: 500
 
     CoinPack:
       type: object
@@ -12167,6 +12475,58 @@ components:
       type: string
       enum: [created, live, ended, stopped]
 
+    LiveBattleInvite:
+      type: object
+      additionalProperties: false
+      required: [opponent_stream_id]
+      properties:
+        opponent_stream_id: { type: string, format: uuid }
+        duration_s:
+          type: integer
+          enum: [60, 180, 300]
+          default: 300
+          description: Battle length in seconds.
+    LiveBattleAnswer:
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer:
+          type: string
+          enum: [accept, decline, cancel]
+    LiveBattleSide:
+      type: object
+      required: [stream_id, host_id, score]
+      properties:
+        stream_id: { type: string, format: uuid }
+        host_id: { type: string, format: uuid }
+        score:
+          type: integer
+          format: int64
+          description: Coins of gifts sent to this side during the battle.
+        hls_url:
+          type: string
+          format: uri
+          description: The side's LL-HLS playlist while the battle runs.
+    LiveBattle:
+      type: object
+      required: [id, status, duration_s, inviter, invitee, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [invited, active, ended, declined, cancelled, expired]
+        duration_s: { type: integer }
+        inviter: { $ref: "#/components/schemas/LiveBattleSide" }
+        invitee: { $ref: "#/components/schemas/LiveBattleSide" }
+        winner:
+          type: string
+          enum: [inviter, invitee, draw]
+          description: Set once the battle has ended.
+        created_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time }
     LiveStream:
       type: object
       required: [id, creator_id, title, topic, status, created_at, started_at, ended_at, stop_reason, viewers, peak_viewers, followers_only]
@@ -12341,6 +12701,14 @@ components:
           minimum: 0
           maximum: 3600000
           description: How long the viewer watched, in milliseconds.
+        start_ms:
+          type: integer
+          minimum: 0
+          maximum: 60000
+          description: >-
+            Time from the video becoming the one on screen to its first frame
+            playing, in milliseconds, when the app measured it. Feeds the
+            video-start SLO (under 2 s, ADR 0055); not stored per viewer.
 
     AnalyticsMetric:
       type: object
@@ -13090,6 +13458,48 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Appeal" }
   examples:
+    LiveBattleInvited:
+      value:
+        id: 2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d7f
+        status: invited
+        duration_s: 300
+        inviter: { stream_id: 4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e1f, host_id: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d, score: 0 }
+        invitee: { stream_id: 7e1f3a5c-9b2d-4e6f-8a0c-1d3e5f7a9b2c, host_id: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d, score: 0 }
+        created_at: "2026-12-18T18:00:00Z"
+    LiveBattleActive:
+      value:
+        id: 2b4d6f8a-0c1e-4a3b-9d5f-7a9c1e3b5d7f
+        status: active
+        duration_s: 300
+        inviter:
+          stream_id: 4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e1f
+          host_id: 9c8b7a6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+          score: 1200
+          hls_url: https://live.loop.example/app/4c6e8a0b-2d4f-4a6c-8e0a-2c4e6a8c0e1f/llhls.m3u8
+        invitee:
+          stream_id: 7e1f3a5c-9b2d-4e6f-8a0c-1d3e5f7a9b2c
+          host_id: 1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d
+          score: 800
+          hls_url: https://live.loop.example/app/7e1f3a5c-9b2d-4e6f-8a0c-1d3e5f7a9b2c/llhls.m3u8
+        created_at: "2026-12-18T18:00:00Z"
+        started_at: "2026-12-18T18:00:12Z"
+        ends_at: "2026-12-18T18:05:12Z"
+    SafetyCase:
+      value:
+        id: 3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b
+        video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        source: ncmec
+        kind: pdq
+        distance: 12
+        frame_ms: 4000
+        status: reported
+        hotline: NCMEC CyberTipline
+        reference: "198765432"
+        note: ""
+        decided_by: 9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4
+        created_at: "2026-12-18T09:00:00Z"
+        decided_at: "2026-12-18T09:40:00Z"
     Settings:
       value:
         privacy: { private_account: false, suggest_account: true, comments: everyone, mentions: everyone, duet: everyone, stitch: followers, downloads: true, direct_messages: friends, liked_videos_public: false }

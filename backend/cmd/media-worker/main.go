@@ -9,11 +9,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"syscall"
@@ -28,6 +30,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/secrets"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/telemetry"
+	"github.com/benjipro-bayou/loop-media/backend/internal/safety"
 )
 
 func main() {
@@ -107,6 +110,23 @@ func run() error {
 		WorkDir:    cfg.WorkDir,
 		JobTimeout: cfg.JobTimeout,
 	}
+	if cfg.HashListFile != "" {
+		list, err := loadHashList(cfg.HashListFile)
+		if err != nil {
+			return err
+		}
+		w.HashList = list
+		slog.Info("hash list loaded", "hashes", list.Len())
+	} else {
+		slog.Warn("no hash list configured; uploads are not matched against known abuse material (ADR 0054)")
+	}
+
+	if cfg.ClassifierURL != "" {
+		w.Classifier = safety.HTTPClassifier{URL: cfg.ClassifierURL}
+		slog.Info("visual classifier on", "url", cfg.ClassifierURL)
+	} else {
+		slog.Warn("no visual classifier configured; uploads are not scored (ADR 0057)")
+	}
 
 	var consuming atomic.Bool
 	mux := http.NewServeMux()
@@ -159,4 +179,14 @@ func envOr(k, def string) string {
 		return v
 	}
 	return def
+}
+
+// loadHashList reads the hash list file (ADR 0054).
+func loadHashList(path string) (*safety.List, error) {
+	f, err := os.Open(filepath.Clean(path)) // #nosec G304 -- operator-configured file
+	if err != nil {
+		return nil, fmt.Errorf("hash list: %w", err)
+	}
+	defer f.Close()
+	return safety.ParseList(f)
 }

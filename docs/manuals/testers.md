@@ -85,16 +85,23 @@ in birr and US dollars. Buying opens a test checkout page with **Pay
 (test)** and **Decline**; no money moves. In someone else's LIVE stream,
 tap a gift in the gift bar to send it.
 
-Parts with no server API yet (trends on Discover, sounds,
-screen time and family pairing) show the design's sample content in the
-test APK, marked with a **PREVIEW** label; the test APK also fills an empty
-inbox or activity list with sample content. Release builds show an empty
-state there instead. "Not interested" and settings are kept on the phone
-until their APIs exist. Recording uses the phone camera with live
-filters, beauty and effects; other editing tools (text, stickers, voice,
-captions, trim) and phone sign-up say they are not available yet.
-Streaming from the phone camera works on Android; iPhone shows the OBS
-server and key.
+The test APK fills an empty inbox or activity list with the design's
+sample content, marked with a **PREVIEW** label; release builds show an
+empty state there instead. Recording uses the phone camera with live
+filters, beauty, effects and AR masks, and the Edit screen has text,
+stickers, voice, captions and trim. Sign up with a phone number (+251):
+in the test stack the SMS code is not sent, it is printed in the core-api
+log (`LOOP_SMS_FAKE`). Streaming from the phone camera works on Android
+and iPhone. To try the newer features:
+
+- **For You and Amharic:** **Settings**, **Language** picks the app
+  language (English or አማርኛ) and the video languages For You prefers.
+- **Automated moderation:** five different testers reporting one video
+  within an hour take it out of view until a moderator decides it; the
+  same comment posted four times in ten minutes is refused.
+- **LIVE battles:** with two testers LIVE, one taps **Start a battle** on
+  the on-air screen and picks the other; viewers see both side by side
+  and gifts move the score bar.
 
 - Sign in, scroll the feed, open comments, add a comment, post a video.
 - Record a clip with **+**, play it back in Edit, and post it.

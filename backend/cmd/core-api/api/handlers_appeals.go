@@ -103,3 +103,47 @@ func (h *Handlers) DecideAppeal(ctx context.Context, req DecideAppealRequestObje
 	}
 	return DecideAppeal200JSONResponse(appealOut(a)), nil
 }
+
+func safetyCaseOut(c moderation.SafetyCase) SafetyCase {
+	return SafetyCase{Id: c.ID, VideoId: c.VideoID, CreatorId: c.CreatorID, Source: c.Source, Kind: SafetyCaseKind(c.Kind), Distance: c.Distance,
+		FrameMs: int(c.FrameMS), Status: SafetyCaseStatus(c.Status), Hotline: c.Hotline, Reference: c.Reference, Note: c.Note,
+		DecidedBy: c.DecidedBy, CreatedAt: c.CreatedAt, DecidedAt: c.DecidedAt}
+}
+
+func (h *Handlers) ListSafetyCases(ctx context.Context, req ListSafetyCasesRequestObject) (ListSafetyCasesResponseObject, error) {
+	after, err := httpx.DecodeCursor(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	status := ""
+	if req.Params.Status != nil {
+		status = string(*req.Params.Status)
+	}
+	page, err := h.S.Moderation.SafetyCases(ctx, status, after, httpx.PageSize(req.Params.Limit))
+	if err != nil {
+		return nil, err
+	}
+	out := ListSafetyCases200JSONResponse{Items: make([]SafetyCase, len(page.Items)), NextCursor: page.NextCursor}
+	for i, c := range page.Items {
+		out.Items[i] = safetyCaseOut(c)
+	}
+	return out, nil
+}
+
+func (h *Handlers) DecideSafetyCase(ctx context.Context, req DecideSafetyCaseRequestObject) (DecideSafetyCaseResponseObject, error) {
+	d := moderation.SafetyDecision{Status: string(req.Body.Status)}
+	if req.Body.Hotline != nil {
+		d.Hotline = *req.Body.Hotline
+	}
+	if req.Body.Reference != nil {
+		d.Reference = *req.Body.Reference
+	}
+	if req.Body.Note != nil {
+		d.Note = *req.Body.Note
+	}
+	c, err := h.S.Moderation.DecideSafetyCase(ctx, req.CaseId, d)
+	if err != nil {
+		return nil, err
+	}
+	return DecideSafetyCase200JSONResponse(safetyCaseOut(c)), nil
+}

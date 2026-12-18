@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type LiveBattle struct {
+	ID            uuid.UUID
+	InviterStream uuid.UUID
+	InviteeStream uuid.UUID
+	InviterID     uuid.UUID
+	InviteeID     uuid.UUID
+	Status        string
+	DurationS     int32
+	InviterScore  int64
+	InviteeScore  int64
+	Winner        *string
+	CreatedAt     time.Time
+	StartedAt     *time.Time
+	EndsAt        *time.Time
+	EndedAt       *time.Time
+}
+
 type LiveChatMessage struct {
 	ID        uuid.UUID
 	StreamID  uuid.UUID

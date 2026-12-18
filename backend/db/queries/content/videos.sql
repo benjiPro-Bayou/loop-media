@@ -123,3 +123,20 @@ RETURNING *;
 UPDATE content.videos SET state = 'published', published_at = publish_at
 WHERE state = 'scheduled' AND publish_at <= sqlc.arg(now)
 RETURNING *;
+
+-- name: RankPool :many
+-- Candidates for the For You feed (ADR 0056): published for everyone in
+-- (since, as_of], newest first.
+SELECT * FROM content.videos
+WHERE state = 'published' AND audience = 'everyone'
+  AND published_at > sqlc.arg(since_at)::timestamptz
+  AND published_at <= sqlc.arg(as_of)::timestamptz
+ORDER BY published_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: HoldPublished :one
+-- Automated moderation (ADR 0057) takes a published video out of view
+-- until a moderator releases it (ReleaseVideo) or removes it.
+UPDATE content.videos SET state = 'in_review', published_at = NULL
+WHERE id = sqlc.arg(id) AND state = 'published'
+RETURNING *;

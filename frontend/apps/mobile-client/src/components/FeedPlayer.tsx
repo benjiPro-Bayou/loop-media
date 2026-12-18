@@ -1,9 +1,10 @@
 import type { Video } from "@loop/api-client";
 import { useEvent } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { color } from "../lib/theme";
+import { recordVideoStart } from "../lib/videoStart";
 import { Icon } from "./ui";
 
 type Playback = NonNullable<Video["playback"]>;
@@ -11,11 +12,23 @@ type Playback = NonNullable<Video["playback"]>;
 // The feed's HLS player. Only the slide on screen plays; the others hold
 // their thumbnail and a paused player, so scrolling never stacks audio.
 // `paused` is the viewer's own tap-to-pause on the visible slide.
-export function FeedPlayer({ playback, active, paused }: { playback: Playback; active: boolean; paused: boolean }) {
+export function FeedPlayer({ videoId, playback, active, paused }: { videoId: string; playback: Playback; active: boolean; paused: boolean }) {
   const player = useVideoPlayer({ uri: playback.hls_url, contentType: "hls" }, (p) => {
     p.loop = true;
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });
+  const { isPlaying } = useEvent(player, "playingChange", { isPlaying: player.playing });
+  // Video start time (ADR 0055): from coming on screen to playing.
+  const shownAt = useRef<number | null>(null);
+  useEffect(() => {
+    shownAt.current = active ? Date.now() : null;
+  }, [active]);
+  useEffect(() => {
+    if (isPlaying && shownAt.current !== null) {
+      recordVideoStart(videoId, Date.now() - shownAt.current);
+      shownAt.current = null;
+    }
+  }, [isPlaying, videoId]);
 
   useEffect(() => {
     if (active && !paused) player.play();

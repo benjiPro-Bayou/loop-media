@@ -384,6 +384,42 @@ func (q *Queries) OpenReportsByReason(ctx context.Context) ([]OpenReportsByReaso
 	return items, nil
 }
 
+const recentReporters = `-- name: RecentReporters :one
+SELECT count(DISTINCT reporter_id)::bigint AS reporters,
+       count(DISTINCT reporter_id) FILTER (WHERE reason = ANY($1::text[]))::bigint AS severe
+FROM moderation.reports
+WHERE target_type = $2 AND target_id = $3 AND status = 'open'
+  AND reporter_id <> $4 AND created_at > $5::timestamptz
+`
+
+type RecentReportersParams struct {
+	Severe         []string
+	TargetType     string
+	TargetID       uuid.UUID
+	SystemReporter uuid.UUID
+	SinceAt        time.Time
+}
+
+type RecentReportersRow struct {
+	Reporters int64
+	Severe    int64
+}
+
+// Distinct people (not the safety filter) with an open report on a target
+// made since since_at, and how many of them chose a severe reason.
+func (q *Queries) RecentReporters(ctx context.Context, arg RecentReportersParams) (RecentReportersRow, error) {
+	row := q.db.QueryRow(ctx, recentReporters,
+		arg.Severe,
+		arg.TargetType,
+		arg.TargetID,
+		arg.SystemReporter,
+		arg.SinceAt,
+	)
+	var i RecentReportersRow
+	err := row.Scan(&i.Reporters, &i.Severe)
+	return i, err
+}
+
 const reportTotals = `-- name: ReportTotals :one
 SELECT
   count(*) FILTER (WHERE status = 'open')::bigint                                        AS open,
@@ -485,4 +521,32 @@ func (q *Queries) ReportsReceivedHourly(ctx context.Context, since time.Time) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const systemReportCleared = `-- name: SystemReportCleared :one
+SELECT EXISTS (
+    SELECT 1 FROM moderation.reports
+    WHERE reporter_id = $1 AND target_type = $2 AND target_id = $3
+      AND reason = $4 AND status = 'no_violation'
+)
+`
+
+type SystemReportClearedParams struct {
+	SystemReporter uuid.UUID
+	TargetType     string
+	TargetID       uuid.UUID
+	Reason         string
+}
+
+// Whether a moderator already cleared a system report with this reason.
+func (q *Queries) SystemReportCleared(ctx context.Context, arg SystemReportClearedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, systemReportCleared,
+		arg.SystemReporter,
+		arg.TargetType,
+		arg.TargetID,
+		arg.Reason,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

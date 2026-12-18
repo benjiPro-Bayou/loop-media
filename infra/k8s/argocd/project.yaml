@@ -1,0 +1,21 @@
+# Argo CD project for Loop (Gate A Q8, ADR 0055). Only this repository and
+# the loop namespace; platform services are separate projects.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: loop
+  namespace: argocd
+spec:
+  description: Loop application workloads
+  sourceRepos:
+    - https://github.com/benjiPro-Bayou/loop-media.git
+  destinations:
+    - { server: https://kubernetes.default.svc, namespace: loop }
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - { group: "*", kind: "*" }
+  roles:
+    - name: release-managers
+      description: May sync production
+      policies:
+        - p, proj:loop:release-managers, applications, sync, loop/loop-production, allow

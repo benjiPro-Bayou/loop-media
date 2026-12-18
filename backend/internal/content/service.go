@@ -117,6 +117,10 @@ type Service interface {
 	// moderators also see held (in_review) videos.
 	Get(ctx context.Context, id uuid.UUID) (Video, error)
 	ListPublished(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
+	// RankPool returns up to max videos published for everyone in
+	// (since, asOf], newest first: the For You feed's candidates
+	// (ADR 0056).
+	RankPool(ctx context.Context, since, asOf time.Time, max int) ([]Video, error)
 	// ListByCreator returns a creator's published videos, newest first;
 	// the creator also sees their own unpublished ones.
 	ListByCreator(ctx context.Context, creatorID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
@@ -402,6 +406,21 @@ func (s *service) ListPublished(ctx context.Context, after *httpx.Cursor, limit 
 	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} }), nil
 }
 
+func (s *service) RankPool(ctx context.Context, since, asOf time.Time, max int) ([]Video, error) {
+	if _, err := authz.FromContext(ctx); err != nil {
+		return nil, err
+	}
+	rows, err := s.q.RankPool(ctx, store.RankPoolParams{SinceAt: since, AsOf: asOf, RowLimit: int32(min(max, 5000))}) // #nosec G115 -- capped
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Video, len(rows))
+	for i, r := range rows {
+		out[i] = toVideo(r)
+	}
+	return out, nil
+}
+
 func (s *service) ListByCreator(ctx context.Context, creatorID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error) {
 	p, err := authz.FromContext(ctx)
 	if err != nil {
@@ -468,6 +487,22 @@ func Publish(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, at time.Time
 		_, err = events.Write(ctx, tx, publishedEvent(v))
 		return err
 	})
+}
+
+// HoldPublished takes a published video out of view (state in_review)
+// inside tx and writes video.held, for automated moderation (ADR 0057).
+// It reports whether the video was held; another state changes nothing.
+// No authorization check: event consumers only.
+func HoldPublished(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Video, bool, error) {
+	v, err := store.New(tx).HoldPublished(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Video{}, false, nil
+	}
+	if err != nil {
+		return Video{}, false, err
+	}
+	_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoHeld, Payload: map[string]any{"video_id": v.ID, "creator_id": v.CreatorID}})
+	return toVideo(v), err == nil, err
 }
 
 func publishedEvent(v store.ContentVideo) events.Event {

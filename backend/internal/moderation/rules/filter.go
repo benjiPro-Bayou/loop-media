@@ -309,10 +309,37 @@ func clip(s string, n int) string {
 
 var space = regexp.MustCompile(`\s+`)
 
-// Normalize lower-cases text and collapses runs of white space, so terms
-// match regardless of case and spacing.
+// Normalize lower-cases text, folds Amharic homophone letters and
+// collapses runs of white space, so terms match regardless of case,
+// spelling variant and spacing (ADR 0057).
 func Normalize(s string) string {
-	return space.ReplaceAllString(strings.ToLower(s), " ")
+	return space.ReplaceAllString(strings.Map(foldEthiopic, strings.ToLower(s)), " ")
+}
+
+// ethiopicFold maps the first letter of each Ge'ez homophone series to the
+// series written for it: ሐ and ኀ are said as ሀ, ሠ as ሰ, ዐ as አ, ፀ as ጸ.
+// Writers swap them freely, and so do people dodging a keyword list.
+var ethiopicFold = []struct {
+	from, to rune
+	n        rune // letters in the series
+}{
+	{'ሐ', 'ሀ', 8}, // U+1210 -> U+1200
+	{'ኀ', 'ሀ', 8}, // U+1280 -> U+1200
+	{'ሠ', 'ሰ', 8}, // U+1220 -> U+1230
+	{'ዐ', 'አ', 8}, // U+12D0 -> U+12A0
+	{'ፀ', 'ጸ', 8}, // U+1340 -> U+1338
+}
+
+func foldEthiopic(r rune) rune {
+	if r < 0x1200 || r > 0x137F {
+		return r
+	}
+	for _, f := range ethiopicFold {
+		if r >= f.from && r < f.from+f.n {
+			return f.to + (r - f.from)
+		}
+	}
+	return r
 }
 
 // TermsRegexp compiles a keyword list into one regular expression. Terms

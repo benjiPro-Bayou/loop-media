@@ -182,6 +182,39 @@ func (q *Queries) RecordVideoView(ctx context.Context, arg RecordVideoViewParams
 	return err
 }
 
+const seenBy = `-- name: SeenBy :many
+SELECT DISTINCT video_id FROM analytics.video_views
+WHERE viewer_id = $1
+  AND viewed_at > $2::timestamptz AND viewed_at <= $3::timestamptz
+`
+
+type SeenByParams struct {
+	ViewerID uuid.UUID
+	SinceAt  time.Time
+	AsOf     time.Time
+}
+
+// Videos a viewer watched in (since, as_of].
+func (q *Queries) SeenBy(ctx context.Context, arg SeenByParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, seenBy, arg.ViewerID, arg.SinceAt, arg.AsOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var video_id uuid.UUID
+		if err := rows.Scan(&video_id); err != nil {
+			return nil, err
+		}
+		items = append(items, video_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const topVideos = `-- name: TopVideos :many
 SELECT video_id, count(*)::bigint AS views, coalesce(avg(watched_ms), 0)::bigint AS avg_watch_ms
 FROM analytics.video_views
@@ -319,6 +352,45 @@ func (q *Queries) ViewSources(ctx context.Context, arg ViewSourcesParams) ([]Vie
 	for rows.Next() {
 		var i ViewSourcesRow
 		if err := rows.Scan(&i.Source, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const viewStatsAsOf = `-- name: ViewStatsAsOf :many
+SELECT video_id, count(*)::bigint AS views, coalesce(sum(watched_ms), 0)::bigint AS watched_ms
+FROM analytics.video_views
+WHERE video_id = ANY($1::uuid[]) AND viewed_at <= $2::timestamptz
+GROUP BY video_id
+`
+
+type ViewStatsAsOfParams struct {
+	VideoIds []uuid.UUID
+	AsOf     time.Time
+}
+
+type ViewStatsAsOfRow struct {
+	VideoID   uuid.UUID
+	Views     int64
+	WatchedMs int64
+}
+
+// Views and watch time up to as_of, for the For You feed (ADR 0056).
+func (q *Queries) ViewStatsAsOf(ctx context.Context, arg ViewStatsAsOfParams) ([]ViewStatsAsOfRow, error) {
+	rows, err := q.db.Query(ctx, viewStatsAsOf, arg.VideoIds, arg.AsOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ViewStatsAsOfRow
+	for rows.Next() {
+		var i ViewStatsAsOfRow
+		if err := rows.Scan(&i.VideoID, &i.Views, &i.WatchedMs); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

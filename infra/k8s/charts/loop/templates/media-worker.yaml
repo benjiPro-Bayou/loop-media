@@ -39,6 +39,12 @@ spec:
         vault.hashicorp.com/agent-inject-secret-nats-ca.crt: {{ .Values.vault.mediaWorkerNatsPath | quote }}
         vault.hashicorp.com/agent-inject-template-nats-ca.crt: |
           {{`{{- with secret "`}}{{ .Values.vault.mediaWorkerNatsPath }}{{`" }}{{ .Data.data.ca_crt }}{{ end }}`}}
+        {{- if .Values.mediaWorker.hashList }}
+        # Child-abuse hash list (ADR 0054): confidential, from the hotlines.
+        vault.hashicorp.com/agent-inject-secret-hash-list: {{ .Values.vault.mediaWorkerHashListPath | quote }}
+        vault.hashicorp.com/agent-inject-template-hash-list: |
+          {{`{{- with secret "`}}{{ .Values.vault.mediaWorkerHashListPath }}{{`" }}{{ .Data.data.list }}{{ end }}`}}
+        {{- end }}
     spec:
       serviceAccountName: media-worker
       {{- include "loop.podSecurity" . | nindent 6 }}
@@ -64,6 +70,12 @@ spec:
             - { name: LOOP_MEDIA_BUCKET, value: {{ .Values.platform.mediaBucket | quote }} }
             - { name: LOOP_CLAMD_ADDR, value: {{ .Values.platform.clamdAddr | quote }} }
             - { name: LOOP_JOB_TIMEOUT, value: {{ .Values.mediaWorker.jobTimeout | quote }} }
+            {{- if .Values.mediaWorker.hashList }}
+            - { name: LOOP_HASH_LIST_FILE, value: /vault/secrets/hash-list }
+            {{- end }}
+            {{- with .Values.mediaWorker.classifierURL }}
+            - { name: LOOP_CLASSIFIER_URL, value: {{ . | quote }} }
+            {{- end }}
             {{- with .Values.platform.otlpEndpoint }}
             - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: {{ . | quote }} }
             - { name: OTEL_TRACES_SAMPLER, value: {{ $.Values.platform.tracesSampler | quote }} }

@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -27,6 +28,80 @@ func (q *Queries) Block(ctx context.Context, arg BlockParams) error {
 	return err
 }
 
+const blockedEitherWayIDs = `-- name: BlockedEitherWayIDs :many
+SELECT (CASE WHEN b.blocker_id = $1 THEN b.blocked_id ELSE b.blocker_id END)::uuid AS user_id
+FROM social.blocks b
+WHERE b.blocker_id = $1 OR b.blocked_id = $1
+`
+
+func (q *Queries) BlockedEitherWayIDs(ctx context.Context, userID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, blockedEitherWayIDs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const engagementAsOf = `-- name: EngagementAsOf :many
+SELECT ids.video_id::uuid AS video_id,
+    (SELECT count(*) FROM social.likes l WHERE l.video_id = ids.video_id AND l.created_at <= $1::timestamptz)::bigint AS likes,
+    (SELECT count(*) FROM social.comments c WHERE c.video_id = ids.video_id AND c.created_at <= $1::timestamptz)::bigint AS comments,
+    (SELECT count(*) FROM social.saves s WHERE s.video_id = ids.video_id AND s.created_at <= $1::timestamptz)::bigint AS saves
+FROM unnest($2::uuid[]) AS ids(video_id)
+`
+
+type EngagementAsOfParams struct {
+	AsOf     time.Time
+	VideoIds []uuid.UUID
+}
+
+type EngagementAsOfRow struct {
+	VideoID  uuid.UUID
+	Likes    int64
+	Comments int64
+	Saves    int64
+}
+
+// Likes, comments and saves made up to as_of, for the For You feed
+// (ADR 0056). Counting only up to a fixed time keeps the ranking the same
+// on every page of one scroll.
+func (q *Queries) EngagementAsOf(ctx context.Context, arg EngagementAsOfParams) ([]EngagementAsOfRow, error) {
+	rows, err := q.db.Query(ctx, engagementAsOf, arg.AsOf, arg.VideoIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EngagementAsOfRow
+	for rows.Next() {
+		var i EngagementAsOfRow
+		if err := rows.Scan(
+			&i.VideoID,
+			&i.Likes,
+			&i.Comments,
+			&i.Saves,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const follow = `-- name: Follow :execrows
 INSERT INTO social.follows (follower_id, followee_id)
 VALUES ($1, $2)
@@ -44,6 +119,36 @@ func (q *Queries) Follow(ctx context.Context, arg FollowParams) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const followingAsOf = `-- name: FollowingAsOf :many
+SELECT followee_id FROM social.follows
+WHERE follower_id = $1 AND created_at <= $2::timestamptz
+`
+
+type FollowingAsOfParams struct {
+	FollowerID uuid.UUID
+	AsOf       time.Time
+}
+
+func (q *Queries) FollowingAsOf(ctx context.Context, arg FollowingAsOfParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, followingAsOf, arg.FollowerID, arg.AsOf)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var followee_id uuid.UUID
+		if err := rows.Scan(&followee_id); err != nil {
+			return nil, err
+		}
+		items = append(items, followee_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const isBlockedEitherWay = `-- name: IsBlockedEitherWay :one

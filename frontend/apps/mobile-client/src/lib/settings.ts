@@ -16,7 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
     downloads: true, direct_messages: "everyone", liked_videos_public: false,
   },
   notifications: { likes: true, comments: true, new_followers: true, mentions: true, direct_messages: true, live: true, quiet_hours: "off", weekly_summary: true },
-  content: { restricted_mode: false, keywords: [], topics: {} },
+  content: { restricted_mode: false, keywords: [], topics: {}, languages: [] },
   interests: [],
   wellbeing: { daily_limit_minutes: 0, sleep_reminder: false, break_reminder: false },
 };

@@ -207,7 +207,7 @@ func run() error {
 			return users.IDsByHandles(ctx, pool, h)
 		}}
 	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
-	streams, liveSecret, err := liveService(pool, cfg, stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
+	streams, liveSecret, err := liveService(pool, cfg, stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc, Blocks: soc})
 	if err != nil {
 		return err
 	}
@@ -254,9 +254,22 @@ func run() error {
 	go purgeExpired(ctx, pool, stats, filter, adServer)
 	go publishScheduled(ctx, pool)
 	go endDroppedLive(ctx, pool)
+	go finishBattles(ctx, streams)
 	go func() {
 		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, newAccountHold(pool, cfg.NewAccountHold), func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) })); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
+		}
+	}()
+	go func() {
+		// Child-safety hash-list matches: open a hotline case, suspend the creator (ADR 0054).
+		if err := events.Consume(ctx, js, "moderation-safety", moderation.SafetySubjects, moderation.SafetyHandler(pool)); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("safety matches consumer stopped", "err", err)
+		}
+	}()
+	go func() {
+		// Report surges hold a video for review (ADR 0057).
+		if err := events.Consume(ctx, js, "moderation-surge", moderation.SurgeSubjects, moderation.SurgeHandler(pool)); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("report surge consumer stopped", "err", err)
 		}
 	}()
 	deadLetters := admin.NewDeadLetters(pool, js, stepUp)
@@ -309,6 +322,10 @@ func run() error {
 	if err := startPushNotices(ctx, cfg, pool, js, audience); err != nil {
 		return err
 	}
+	phoneSignup, err := phoneSignupHandler(ctx, cfg, pool, directory, rdb)
+	if err != nil {
+		return err
+	}
 	payProvider, err := paymentProvider(cfg)
 	if err != nil {
 		return err
@@ -325,9 +342,10 @@ func run() error {
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
-			Users:         people,
-			Content:       videos,
-			Feed:          feed.New(videos, feed.Deps{Ads: adServer, Reports: standingCache}),
+			Users:   people,
+			Content: videos,
+			Feed: feed.New(videos, feed.Deps{Ads: adServer, Reports: standingCache,
+				Ranking: feedRanking(cfg, soc, stats, people)}),
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
@@ -358,6 +376,8 @@ func run() error {
 		Ready:           pool.Ping,
 		Observe:         func(h http.Handler) http.Handler { return telemetry.TraceMiddleware(metrics.Middleware(h)) },
 		PaymentWebhooks: coins.WebhookHandler(coinSales, payProvider),
+		PhoneSignup:     phoneSignup,
+		VideoStart:      metrics.ObserveVideoStart,
 	})
 	if err != nil {
 		return err
@@ -552,6 +572,46 @@ func paymentProvider(cfg config.CoreAPI) (coins.Provider, error) {
 	}
 	slog.Warn("payments: the FAKE payment provider is on; no real money is taken")
 	return coins.FakeProvider{Secret: []byte(s), CheckoutURL: cfg.PaymentsFakeCheckoutURL}, nil
+}
+
+// phoneSignupHandler serves phone sign-up (ADR 0052) when the staff
+// directory can create accounts and an SMS sender is configured.
+func phoneSignupHandler(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Pool, directory identity.Directory, rdb *redis.Client) (http.Handler, error) {
+	accounts, ok := directory.(identity.PhoneAccounts)
+	if !ok {
+		return nil, nil
+	}
+	var sms identity.SMSSender
+	switch {
+	case cfg.AfroMessageTokenFile != "":
+		tok, err := secrets.ReadFile(cfg.AfroMessageTokenFile)
+		if err != nil {
+			return nil, fmt.Errorf("afromessage token: %w", err)
+		}
+		sms = identity.AfroMessage{Token: tok, IdentifierID: cfg.AfroMessageIdentifierID, SenderName: cfg.AfroMessageSender}
+	case cfg.SMSFake:
+		slog.Warn("sms: the FAKE sender is on; sign-up codes are only logged")
+		sms = &identity.FakeSMS{}
+	default:
+		return nil, nil
+	}
+	svc := identity.NewPhoneSignup(pool, identity.PhoneSignupConfig{SMS: sms, Accounts: accounts, Prefixes: cfg.PhoneSignupPrefixes,
+		IPLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: 20, Window: time.Hour, Prefix: "rl:signup:"}})
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			if _, err := svc.Purge(ctx, time.Now()); err != nil {
+				slog.Error("phone codes purge failed", "err", err)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
+	return svc.Handler(), nil
 }
 
 // syncPlayVoided reverses refunded and charged back Play purchases hourly.
@@ -845,5 +905,36 @@ func pinTargets(videos content.Service, streams live.Service) shop.PinTargets {
 			s, err := streams.Get(ctx, id)
 			return s.CreatorID, err
 		},
+	}
+}
+
+// feedRanking is the For You ranking (ADR 0056); LOOP_FEED_RANKING=off
+// serves newest first instead.
+func feedRanking(cfg config.CoreAPI, soc social.Service, stats analytics.Service, people users.Service) *feed.Ranking {
+	if cfg.FeedRankingOff {
+		slog.Warn("For You ranking is off (LOOP_FEED_RANKING=off): the feed is newest first")
+		return nil
+	}
+	// ShareFor stays 0 so a post shows in the next scroll at once; raise it
+	// if the candidate queries become a load problem (ADR 0056).
+	return &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people)}
+}
+
+// finishBattles ends LIVE battles whose time is up and expires unanswered
+// invites (ADR 0058).
+func finishBattles(ctx context.Context, streams live.Service) {
+	t := time.NewTicker(2 * time.Second)
+	defer t.Stop()
+	for {
+		if n, err := streams.FinishBattles(ctx, time.Now()); err != nil {
+			slog.Error("finishing LIVE battles failed", "err", err)
+		} else if n > 0 {
+			slog.Info("LIVE battles finished", "battles", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 	}
 }

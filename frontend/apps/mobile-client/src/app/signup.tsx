@@ -7,13 +7,16 @@ import { Header, IconButton, PreviewTag, Tabs, goBack } from "../components/kit"
 import { Button, Notice, Screen } from "../components/ui";
 import { useAuth } from "../lib/auth";
 import { DEFAULT_COUNTRY, country, splitInternational, toE164 } from "../lib/countries";
+import { useCreatePhoneAccount, useSendCode } from "../lib/phoneSignup";
 import { preview } from "../lib/preview";
 import { color, font, radius } from "../lib/theme";
 
 // Screen 02 Sign up. Email sign-up opens Keycloak's registration form with
-// the address filled in; Keycloak verifies the address. Phone sign-up needs
-// an SMS provider, which is an open question, so the phone tab explains
-// that; test builds also show the design's code step (labelled Preview).
+// the address filled in; Keycloak verifies the address. Phone sign-up
+// (ADR 0052): Loop texts a 6-digit code, the person types it with their
+// name and a password, Loop creates the account (username = the number)
+// and the sign-in page opens with the number filled in. Offline preview
+// builds keep the design's code step without a server.
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const TABS = ["Phone", "Email"] as const;
 
@@ -25,6 +28,9 @@ export default function SignUp() {
   const [phone, setPhone] = useState("");
   const [iso, setIso] = useState(DEFAULT_COUNTRY);
   const [codeStep, setCodeStep] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | null>(null);
+  const sendCode = useSendCode();
   if (signedIn) return <Redirect href="/interests" />;
 
   const emailOk = EMAIL.test(email.trim());
@@ -40,7 +46,16 @@ export default function SignUp() {
   };
   const next = () => {
     if (tab === "Email" && emailOk) void signIn({ register: true, loginHint: email.trim() });
-    if (tab === "Phone" && phoneOk && preview) setCodeStep(true);
+    if (tab === "Phone" && phoneOk && e164) {
+      if (preview) return setCodeStep(true);
+      setSending(true);
+      setPhoneError(null);
+      void sendCode(e164).then((err) => {
+        setSending(false);
+        if (err) setPhoneError(err);
+        else setCodeStep(true);
+      });
+    }
   };
 
   return (
@@ -82,8 +97,10 @@ export default function SignUp() {
                 maxLength={20}
               />
             </View>
-            {preview && codeStep && e164 ? <CodeStep to={e164} /> : null}
-            {!preview ? <Notice title="Phone sign-up is not available yet" detail="Text-message codes need an SMS provider, which this server does not have yet. Use email for now." /> : null}
+            {codeStep && e164 ? (
+              <CodeStep to={e164} onResend={() => sendCode(e164)} onCreated={() => void signIn({ loginHint: e164 })} />
+            ) : null}
+            {phoneError ? <Notice title="Could not send the code" detail={phoneError} /> : null}
           </>
         )}
         {error ? <Notice title="Could not open sign-up" detail={error} /> : null}
@@ -93,27 +110,44 @@ export default function SignUp() {
         <Button
           label="Next"
           onPress={next}
-          disabled={!ready || (tab === "Email" ? !emailOk : !phoneOk || !preview || codeStep)}
-          variant={(tab === "Email" ? emailOk : phoneOk && preview && !codeStep) ? "primary" : "secondary"}
+          disabled={!ready || (tab === "Email" ? !emailOk : !phoneOk || codeStep || sending)}
+          variant={(tab === "Email" ? emailOk : phoneOk && !codeStep && !sending) ? "primary" : "secondary"}
         />
       </View>
     </Screen>
   );
 }
 
-function CodeStep({ to }: { to: string }) {
+function CodeStep({ to, onResend, onCreated }: { to: string; onResend: () => Promise<string | null>; onCreated: () => void }) {
   const [code, setCode] = useState("");
   const [left, setLeft] = useState(42);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const create = useCreatePhoneAccount();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(t);
   }, []);
+  const ok = code.length === 6 && firstName.trim() !== "" && lastName.trim() !== "" && password.length >= 8;
+  const submit = async () => {
+    if (!ok || busy) return;
+    if (preview) return setErr("This preview build has no server, so no account is created.");
+    setBusy(true);
+    setErr(null);
+    const e = await create({ phone: to, code, password, firstName, lastName });
+    setBusy(false);
+    if (e) setErr(e);
+    else onCreated();
+  };
   return (
     <View style={{ gap: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Text style={styles.hint}>We sent a 6-digit code to {to}.</Text>
-        <PreviewTag />
+        {preview ? <PreviewTag /> : null}
       </View>
       <Pressable style={styles.boxes} onPress={() => input.current?.focus()} accessibilityLabel="Verification code">
         {Array.from({ length: 6 }, (_, i) => {
@@ -142,11 +176,35 @@ function CodeStep({ to }: { to: string }) {
             Resend code in <Text style={{ fontFamily: font.uiBold, color: color.text }}>0:{String(left).padStart(2, "0")}</Text>
           </>
         ) : (
-          <Text style={{ fontFamily: font.uiBold, color: color.text }} onPress={() => setLeft(42)}>
+          <Text
+            style={{ fontFamily: font.uiBold, color: color.text }}
+            onPress={() => {
+              setLeft(42);
+              if (!preview) void onResend().then((e) => setErr(e));
+            }}
+          >
             Resend code
           </Text>
         )}
       </Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <TextInput style={[styles.field, { flex: 1 }]} value={firstName} onChangeText={setFirstName} placeholder="First name" placeholderTextColor={color.muted} accessibilityLabel="First name" autoComplete="given-name" maxLength={100} />
+        <TextInput style={[styles.field, { flex: 1 }]} value={lastName} onChangeText={setLastName} placeholder="Last name" placeholderTextColor={color.muted} accessibilityLabel="Last name" autoComplete="family-name" maxLength={100} />
+      </View>
+      <TextInput
+        style={styles.field}
+        value={password}
+        onChangeText={setPassword}
+        placeholder="Password (8 or more characters)"
+        placeholderTextColor={color.muted}
+        accessibilityLabel="Password"
+        secureTextEntry
+        autoComplete="new-password"
+        maxLength={128}
+        onSubmitEditing={() => void submit()}
+      />
+      {err ? <Notice title="Could not create your account" detail={err} /> : null}
+      <Button label={busy ? "Creating account…" : "Create account"} onPress={() => void submit()} disabled={!ok || busy} variant={ok && !busy ? "primary" : "secondary"} />
     </View>
   );
 }

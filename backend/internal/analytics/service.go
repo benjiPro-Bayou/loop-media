@@ -86,6 +86,17 @@ type Service interface {
 	// ViewCounts returns the views kept for each video (staff content
 	// list). Moderators only.
 	ViewCounts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]int64, error)
+	// ViewStatsAsOf returns each video's views and watch time up to asOf
+	// (For You feed, ADR 0056).
+	ViewStatsAsOf(ctx context.Context, ids []uuid.UUID, asOf time.Time) (map[uuid.UUID]ViewStats, error)
+	// SeenBy lists the videos viewer watched in (since, asOf].
+	SeenBy(ctx context.Context, viewer uuid.UUID, since, asOf time.Time) ([]uuid.UUID, error)
+}
+
+// ViewStats are a video's views and total watch time.
+type ViewStats struct {
+	Views     int64
+	WatchedMS int64
 }
 
 func New(pool *pgxpool.Pool, videos content.Service, people users.Service) Service {
@@ -288,4 +299,23 @@ func (s *service) ViewCounts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUI
 		out[r.VideoID] = r.Views
 	}
 	return out, nil
+}
+
+func (s *service) ViewStatsAsOf(ctx context.Context, ids []uuid.UUID, asOf time.Time) (map[uuid.UUID]ViewStats, error) {
+	out := make(map[uuid.UUID]ViewStats, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.ViewStatsAsOf(ctx, store.ViewStatsAsOfParams{VideoIds: ids, AsOf: asOf})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.VideoID] = ViewStats{Views: r.Views, WatchedMS: r.WatchedMs}
+	}
+	return out, nil
+}
+
+func (s *service) SeenBy(ctx context.Context, viewer uuid.UUID, since, asOf time.Time) ([]uuid.UUID, error) {
+	return s.q.SeenBy(ctx, store.SeenByParams{ViewerID: viewer, SinceAt: since, AsOf: asOf})
 }

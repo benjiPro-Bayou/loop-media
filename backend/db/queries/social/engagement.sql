@@ -55,3 +55,22 @@ SELECT
 
 -- name: IsFollowing :one
 SELECT EXISTS (SELECT 1 FROM social.follows WHERE follower_id = sqlc.arg(follower_id) AND followee_id = sqlc.arg(followee_id));
+
+-- name: EngagementAsOf :many
+-- Likes, comments and saves made up to as_of, for the For You feed
+-- (ADR 0056). Counting only up to a fixed time keeps the ranking the same
+-- on every page of one scroll.
+SELECT ids.video_id::uuid AS video_id,
+    (SELECT count(*) FROM social.likes l WHERE l.video_id = ids.video_id AND l.created_at <= sqlc.arg(as_of)::timestamptz)::bigint AS likes,
+    (SELECT count(*) FROM social.comments c WHERE c.video_id = ids.video_id AND c.created_at <= sqlc.arg(as_of)::timestamptz)::bigint AS comments,
+    (SELECT count(*) FROM social.saves s WHERE s.video_id = ids.video_id AND s.created_at <= sqlc.arg(as_of)::timestamptz)::bigint AS saves
+FROM unnest(sqlc.arg(video_ids)::uuid[]) AS ids(video_id);
+
+-- name: FollowingAsOf :many
+SELECT followee_id FROM social.follows
+WHERE follower_id = sqlc.arg(follower_id) AND created_at <= sqlc.arg(as_of)::timestamptz;
+
+-- name: BlockedEitherWayIDs :many
+SELECT (CASE WHEN b.blocker_id = sqlc.arg(user_id) THEN b.blocked_id ELSE b.blocker_id END)::uuid AS user_id
+FROM social.blocks b
+WHERE b.blocker_id = sqlc.arg(user_id) OR b.blocked_id = sqlc.arg(user_id);

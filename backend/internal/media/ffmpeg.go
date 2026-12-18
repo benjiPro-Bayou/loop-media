@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"time"
 	"strings"
 )
 
@@ -483,4 +484,43 @@ func firstLine(s string) string {
 		s = s[:200]
 	}
 	return s
+}
+
+// SampleFrames decodes one frame every interval (at most max frames),
+// scaled so the long side is at most 512 pixels, and passes each as packed
+// RGB to fn with its time. Used for hash-list matching (ADR 0054).
+func (f FFmpeg) SampleFrames(ctx context.Context, src string, p Probe, interval time.Duration, maxFrames int, fn func(ms int32, rgb []byte, w, h int)) error {
+	if p.Width < 2 || p.Height < 2 || interval <= 0 || maxFrames <= 0 {
+		return fmt.Errorf("%w: frame size %dx%d", ErrUnreadable, p.Width, p.Height)
+	}
+	w, h := int(p.Width), int(p.Height)
+	if long := max(w, h); long > 512 {
+		w, h = max(2, w*512/long), max(2, h*512/long)
+	}
+	fps := strconv.FormatFloat(float64(time.Second)/float64(interval), 'f', 6, 64)
+	// #nosec G204 -- operator-configured binary; fixed flags, numbers formatted here and a work-dir path
+	cmd := exec.CommandContext(ctx, f.bin(f.FFmpegPath, "ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
+		"-protocol_whitelist", "file", "-format_whitelist", allowedFormats, "-f", p.Format, "-i", src,
+		"-map", "0:v:0", "-vf", fmt.Sprintf("fps=%s,scale=%d:%d", fps, w, h), "-frames:v", strconv.Itoa(maxFrames),
+		"-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	frame := make([]byte, w*h*3)
+	for n := 0; ; n++ {
+		if _, err := io.ReadFull(out, frame); err != nil {
+			break
+		}
+		fn(int32(time.Duration(n)*interval/time.Millisecond), frame, w, h) // #nosec G115 -- at most maxFrames intervals
+	}
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("%w: %s", ErrUnreadable, firstLine(stderr.String()))
+	}
+	return nil
 }

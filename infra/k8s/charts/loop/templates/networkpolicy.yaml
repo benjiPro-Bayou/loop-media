@@ -112,10 +112,11 @@ spec:
       ports:
         - { port: {{ (splitList ":" .Values.platform.smtpAddr | last) | int }}, protocol: TCP }
 {{- end }}
-{{- if or .Values.platform.chapa.enabled .Values.platform.playPackage }}
+{{- if or .Values.platform.chapa.enabled .Values.platform.playPackage .Values.platform.sms.enabled }}
 ---
-# core-api to the payment providers' APIs over HTTPS (Chapa, Google Play
-# Developer API and Google's token endpoint; ADR 0051). Private ranges
+# core-api to the payment and SMS providers' APIs over HTTPS (Chapa,
+# Google Play Developer API and Google's token endpoint, ADR 0051;
+# AfroMessage, ADR 0052). Private ranges
 # stay closed.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
