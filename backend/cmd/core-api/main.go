@@ -259,6 +259,12 @@ func run() error {
 			slog.Error("media results consumer stopped", "err", err)
 		}
 	}()
+	go func() {
+		// Child-safety hash-list matches: open a hotline case, suspend the creator (ADR 0054).
+		if err := events.Consume(ctx, js, "moderation-safety", moderation.SafetySubjects, moderation.SafetyHandler(pool)); err != nil && !errors.Is(err, events.ErrStopped) {
+			slog.Error("safety matches consumer stopped", "err", err)
+		}
+	}()
 	deadLetters := admin.NewDeadLetters(pool, js, stepUp)
 	go func() {
 		if err := events.Consume(ctx, js, events.DeadLetterConsumer, []string{events.DeadLetterSubject}, deadLetters.Handle); err != nil && !errors.Is(err, events.ErrStopped) {

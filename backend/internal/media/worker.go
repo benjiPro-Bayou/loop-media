@@ -18,6 +18,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
+	"github.com/benjipro-bayou/loop-media/backend/internal/safety"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/storage"
 )
 
@@ -78,6 +79,9 @@ type Worker struct {
 	Buckets    Buckets
 	WorkDir    string        // scratch space; each job uses its own folder
 	JobTimeout time.Duration // default 30 minutes
+	// HashList, when set, blocks uploads that match known child sexual
+	// abuse hashes (ADR 0054): MD5 of the file and PDQ of sampled frames.
+	HashList *safety.List
 	// MaxDuration rejects longer videos (too_long); default 10 minutes
 	// (OQ-M2). Checked before transcoding.
 	MaxDuration time.Duration
@@ -166,6 +170,12 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 		return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
 	}
 
+	if m, ok, err := w.matchFile(dir, "original"); err != nil {
+		return fmt.Errorf("hash list: %w", err)
+	} else if ok {
+		return w.block(ctx, e, m)
+	}
+
 	var probe Probe
 	editor, _ := w.Transcoder.(Editor)
 	var edit Edit
@@ -181,6 +191,18 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 		src, probe, err = editor.RenderText(ctx, src, edit, dir)
 	default:
 		probe, err = w.Transcoder.Probe(ctx, src)
+	}
+	if err == nil {
+		// Frames are matched before any edit changes them.
+		m, ok, merr := w.matchFrames(ctx, src, probe)
+		switch {
+		case ok:
+			return w.block(ctx, e, m)
+		case errors.Is(merr, ErrUnreadable):
+			err = merr
+		case merr != nil:
+			return fmt.Errorf("hash list: %w", merr)
+		}
 	}
 	if err == nil && editor != nil && edit.Retimes() {
 		// Trim, speed and voice come before a picked sound replaces the
@@ -287,6 +309,67 @@ func (w *Worker) process(ctx context.Context, e uploaded) error {
 	log.Info("video transcoded", "renditions", len(out.Renditions), "duration_ms", probe.DurationMS)
 	// Last: the original leaves quarantine only once the result is sent.
 	return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Originals, e.ObjectKey)
+}
+
+// FrameSampler decodes frames for hash-list matching (FFmpeg does).
+type FrameSampler interface {
+	SampleFrames(ctx context.Context, src string, p Probe, interval time.Duration, maxFrames int, fn func(ms int32, rgb []byte, w, h int)) error
+}
+
+// Frames matched per upload: one a second, at most two minutes' worth.
+const (
+	safetyInterval  = time.Second
+	safetyMaxFrames = 120
+)
+
+func (w *Worker) matchFile(dir, name string) (safety.Match, bool, error) {
+	if w.HashList == nil {
+		return safety.Match{}, false, nil
+	}
+	f, err := os.Open(filepath.Join(dir, name)) // #nosec G304 -- a file this job wrote in its own work dir
+	if err != nil {
+		return safety.Match{}, false, err
+	}
+	defer f.Close()
+	return w.HashList.MatchFile(f)
+}
+
+func (w *Worker) matchFrames(ctx context.Context, src string, p Probe) (safety.Match, bool, error) {
+	sampler, ok := w.Transcoder.(FrameSampler)
+	if w.HashList == nil || !ok {
+		return safety.Match{}, false, nil
+	}
+	var hit safety.Match
+	found := false
+	err := sampler.SampleFrames(ctx, src, p, safetyInterval, safetyMaxFrames, func(ms int32, rgb []byte, fw, fh int) {
+		if found {
+			return
+		}
+		h, q := safety.HashRGB(rgb, fw, fh)
+		if q < safety.MinQuality {
+			return
+		}
+		if m, ok := w.HashList.MatchPDQ(h); ok {
+			m.FrameMS, hit, found = ms, m, true
+		}
+	})
+	if found {
+		return hit, true, nil
+	}
+	return safety.Match{}, false, err
+}
+
+// block keeps a matching upload out of the app: rejected without saying
+// why, the original moved to restricted storage as evidence, and the
+// match sent on so moderation opens a hotline case (ADR 0054).
+func (w *Worker) block(ctx context.Context, e uploaded, m safety.Match) error {
+	slog.Warn("upload matched a hash list; blocked", "video_id", e.VideoID, "source", m.Source, "kind", m.Kind, "distance", m.Distance)
+	if err := w.Publish(ctx, events.SubjectMediaRejected, events.ResultID(e.VideoID, events.SubjectMediaRejected),
+		events.MediaRejected{VideoID: e.VideoID, Reason: events.RejectBlocked,
+			Match: &events.SafetyMatch{Source: m.Source, Kind: m.Kind, Distance: m.Distance, FrameMS: m.FrameMS}}); err != nil {
+		return err
+	}
+	return w.Store.Move(ctx, w.Buckets.Quarantine, e.ObjectKey, w.Buckets.Restricted, e.ObjectKey)
 }
 
 func transcoded(id uuid.UUID, prefix string, p Probe, o Output) events.MediaTranscoded {

@@ -288,6 +288,9 @@ type MediaWorker struct {
 	FFprobePath      string
 	WorkDir          string
 	JobTimeout       time.Duration
+	// HashListFile is the child-abuse hash list (ADR 0054); empty skips
+	// matching, which production must not do.
+	HashListFile string
 }
 
 // LoadMediaWorker reads MediaWorker from the environment.
@@ -319,6 +322,7 @@ func LoadMediaWorker() (MediaWorker, error) {
 		FFmpegPath:       envOr("LOOP_FFMPEG", "ffmpeg"),
 		FFprobePath:      envOr("LOOP_FFPROBE", "ffprobe"),
 		WorkDir:          envOr("LOOP_WORK_DIR", os.TempDir()),
+		HashListFile:     os.Getenv("LOOP_HASH_LIST_FILE"),
 	}
 	var err error
 	if c.JobTimeout, err = time.ParseDuration(envOr("LOOP_JOB_TIMEOUT", "30m")); err != nil || c.JobTimeout <= 0 {

@@ -1048,6 +1048,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/moderation/safety-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Child-safety cases
+         * @description Uploads that matched a known child-abuse hash list (ADR 0054), newest first. Each was blocked before publishing and its creator suspended. The media is never shown here. Moderator role and step-up MFA required.
+         */
+        get: operations["listSafetyCases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/safety-cases/{case_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record a hotline report or dismiss a false match
+         * @description `reported` records which hotline the case went to and its report number; `dismissed` closes a false match with a note (reinstating the account is a separate account action). A closed case is 409. Moderator role and step-up MFA required; audited.
+         */
+        post: operations["decideSafetyCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/moderation/appeals": {
         parameters: {
             query?: never;
@@ -4181,10 +4223,10 @@ export interface components {
             published_at?: string;
             playback?: components["schemas"]["Playback"];
             /**
-             * @description Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes.
+             * @description Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes; blocked means it breaks the rules and cannot be published (ADR 0054, no more detail is given).
              * @enum {string}
              */
-            reject_reason?: "infected" | "unreadable" | "too_long";
+            reject_reason?: "infected" | "unreadable" | "too_long" | "blocked";
             /**
              * Format: uuid
              * @description The sound the video uses (its own original sound, or one picked in the camera).
@@ -4320,7 +4362,7 @@ export interface components {
              * @description The appeal, for appeal_decided.
              */
             appeal_id: string | null;
-            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable or too_long); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty. */
+            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty. */
             status: string;
             read: boolean;
             /** Format: date-time */
@@ -4464,6 +4506,44 @@ export interface components {
         CommentPage: {
             items: components["schemas"]["Comment"][];
             next_cursor: string | null;
+        };
+        SafetyCase: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            video_id: string;
+            /** Format: uuid */
+            creator_id: string;
+            /** @description The hash list that matched (for example ncmec). */
+            source: string;
+            /** @enum {string} */
+            kind: "pdq" | "md5";
+            /** @description PDQ Hamming distance (0 to 31 counts as a match); 0 for MD5. */
+            distance: number;
+            /** @description Where in the video the matching frame was. */
+            frame_ms: number;
+            /** @enum {string} */
+            status: "open" | "reported" | "dismissed";
+            hotline: string;
+            reference: string;
+            note: string;
+            /** Format: uuid */
+            decided_by: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            decided_at: string | null;
+        };
+        SafetyCasePage: {
+            items: components["schemas"]["SafetyCase"][];
+            next_cursor: string | null;
+        };
+        SafetyCaseDecision: {
+            /** @enum {string} */
+            status: "reported" | "dismissed";
+            hotline?: string;
+            reference?: string;
+            note?: string;
         };
         CoinPack: {
             /** Format: uuid */
@@ -8155,6 +8235,78 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSafetyCases: {
+        parameters: {
+            query?: {
+                /** @description Defaults to open. */
+                status?: "open" | "reported" | "dismissed";
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of cases. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SafetyCasePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    decideSafetyCase: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SafetyCaseDecision"];
+            };
+        };
+        responses: {
+            /** @description The case after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SafetyCase"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

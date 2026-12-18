@@ -128,6 +128,11 @@ type Service interface {
 	DecideAppeal(ctx context.Context, id uuid.UUID, outcome, note string) (Appeal, error)
 	// AppealStats summarises the appeals queue. Moderators only.
 	AppealStats(ctx context.Context, now time.Time) (AppealStats, error)
+	// SafetyCases lists child-safety cases by status, newest first
+	// (moderator, step-up MFA; ADR 0054).
+	SafetyCases(ctx context.Context, status string, after *httpx.Cursor, limit int) (httpx.Page[SafetyCase], error)
+	// DecideSafetyCase records the hotline report or dismisses a false match.
+	DecideSafetyCase(ctx context.Context, id uuid.UUID, d SafetyDecision) (SafetyCase, error)
 }
 
 // SLA is the review target from report to decision (design: "actioned

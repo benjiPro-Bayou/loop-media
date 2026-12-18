@@ -131,6 +131,7 @@ vault:
   mediaWorkerRole: loop-media-worker
   mediaWorkerS3Path: kv/data/loop/media-worker/s3     # keys: access_key, secret_key
   mediaWorkerNatsPath: kv/data/loop/media-worker/nats # keys: password, ca_crt
+  mediaWorkerHashListPath: kv/data/loop/media-worker/hash-list # key: list, lines "pdq <hex> <source>" / "md5 <hex> <source>" (ADR 0054)
   dbHost: postgres-rw.data.svc:5432
   dbName: loop
 
@@ -152,6 +153,9 @@ mediaWorker:
   replicas: 2
   jobTimeout: 30m
   workDirSize: 8Gi # one job: a 2 GiB original plus its renditions
+  # Match uploads against the child-abuse hash list in
+  # vault.mediaWorkerHashListPath (ADR 0054). Must be true in production.
+  hashList: false
   resources:
     requests: { cpu: "1", memory: 512Mi }
     limits: { memory: 2Gi }

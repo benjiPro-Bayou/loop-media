@@ -230,6 +230,9 @@ func run(m *testing.M) int {
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
 	go func() {
+		_ = events.Consume(bg, js, "moderation-safety", moderation.SafetySubjects, moderation.SafetyHandler(pool))
+	}()
+	go func() {
 		_ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, testHold, func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) }))
 	}()
 	finder := search.New(searchClient, people, videos, soc)

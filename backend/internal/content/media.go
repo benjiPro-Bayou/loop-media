@@ -171,7 +171,7 @@ func (h *Hold) applies(ctx context.Context, q *store.Queries, v store.ContentVid
 }
 
 func applyRejected(ctx context.Context, pool *pgxpool.Pool, r events.MediaRejected) error {
-	if r.Reason != events.RejectInfected && r.Reason != events.RejectUnreadable && r.Reason != events.RejectTooLong {
+	if r.Reason != events.RejectInfected && r.Reason != events.RejectUnreadable && r.Reason != events.RejectTooLong && r.Reason != events.RejectBlocked {
 		return nil
 	}
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
@@ -183,11 +183,27 @@ func applyRejected(ctx context.Context, pool *pgxpool.Pool, r events.MediaReject
 		if err != nil {
 			return err
 		}
-		_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoRejected, Payload: map[string]any{
+		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoRejected, Payload: map[string]any{
 			"video_id": v.ID, "creator_id": v.CreatorID, "reason": reason,
+		}}); err != nil {
+			return err
+		}
+		if r.Reason != events.RejectBlocked || r.Match == nil {
+			return nil
+		}
+		// A hash-list hit goes to moderation for a hotline report (ADR 0054).
+		_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectSafetyMatched, Payload: SafetyMatched{
+			VideoID: v.ID, CreatorID: v.CreatorID, SafetyMatch: *r.Match,
 		}})
 		return err
 	})
+}
+
+// SafetyMatched is the safety.matched payload (ADR 0054).
+type SafetyMatched struct {
+	VideoID   uuid.UUID `json:"video_id"`
+	CreatorID uuid.UUID `json:"creator_id"`
+	events.SafetyMatch
 }
 
 func ptr[T any](v T) *T { return &v }

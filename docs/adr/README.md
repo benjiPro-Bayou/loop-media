@@ -58,6 +58,7 @@ lists the same decisions by D-number; this table links the two.
 | [0051](0051-real-payments.md) | Real payments: Chapa and Google Play | Accepted | OQ-PAY1, OQ-PAY2, OQ-PAY3 |
 | [0052](0052-phone-signup.md) | Phone sign-up by SMS code | Accepted | OQ-PH1, OQ-PH2 |
 | [0053](0053-google-sign-in.md) | Continue with Google | Accepted | OQ-GO1 |
+| [0054](0054-child-safety-hash-matching.md) | Child-safety hash matching and hotline cases | Accepted | OQ-CS1..OQ-CS4 |
 
 ## How to add one
 

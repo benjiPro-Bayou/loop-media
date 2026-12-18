@@ -43,6 +43,7 @@ const REJECT_LABEL: Record<NonNullable<Video["reject_reason"]>, string> = {
   infected: "Not published · failed the safety scan",
   unreadable: "Not published · file could not be read",
   too_long: "Not published · longer than 10 minutes",
+  blocked: "Not published · breaks Loop’s rules",
 };
 
 export function CaptionBlock({ video }: { video: Video }) {

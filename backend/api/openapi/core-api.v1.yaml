@@ -2411,6 +2411,104 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /moderation/safety-cases:
+    get:
+      operationId: listSafetyCases
+      tags: [moderation]
+      summary: Child-safety cases
+      description: >-
+        Uploads that matched a known child-abuse hash list (ADR 0054), newest
+        first. Each was blocked before publishing and its creator suspended.
+        The media is never shown here. Moderator role and step-up MFA
+        required.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Defaults to open.
+          schema:
+            type: string
+            enum: [open, reported, dismissed]
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of cases.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SafetyCasePage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/safety-cases/{case_id}/decision:
+    parameters:
+      - name: case_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: decideSafetyCase
+      tags: [moderation]
+      summary: Record a hotline report or dismiss a false match
+      description: >-
+        `reported` records which hotline the case went to and its report
+        number; `dismissed` closes a false match with a note (reinstating
+        the account is a separate account action). A closed case is 409.
+        Moderator role and step-up MFA required; audited.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SafetyCaseDecision"
+            examples:
+              reported:
+                value: { status: reported, hotline: NCMEC CyberTipline, reference: "198765432" }
+      responses:
+        "200":
+          description: The case after the decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SafetyCase"
+              examples:
+                reported:
+                  $ref: "#/components/examples/SafetyCase"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /moderation/appeals:
     get:
       operationId: listAppeals
@@ -9885,9 +9983,9 @@ components:
         playback:
           $ref: "#/components/schemas/Playback"
         reject_reason:
-          description: Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes.
+          description: Why the media pipeline refused the upload (state rejected). Shown to the creator only. too_long is a video over 10 minutes; blocked means it breaks the rules and cannot be published (ADR 0054, no more detail is given).
           type: string
-          enum: [infected, unreadable, too_long]
+          enum: [infected, unreadable, too_long, blocked]
         sound_id:
           description: The sound the video uses (its own original sound, or one picked in the camera).
           type: string
@@ -10098,7 +10196,7 @@ components:
           type: [string, "null"]
           format: uuid
         status:
-          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable or too_long); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty.
+          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty.
           type: string
         read: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -10377,6 +10475,64 @@ components:
             $ref: "#/components/schemas/Comment"
         next_cursor:
           type: [string, "null"]
+
+    SafetyCase:
+      type: object
+      required: [id, video_id, creator_id, source, kind, distance, frame_ms, status, hotline, reference, note, decided_by, created_at, decided_at]
+      properties:
+        id: { type: string, format: uuid }
+        video_id: { type: string, format: uuid }
+        creator_id: { type: string, format: uuid }
+        source:
+          type: string
+          description: The hash list that matched (for example ncmec).
+        kind:
+          type: string
+          enum: [pdq, md5]
+        distance:
+          type: integer
+          description: PDQ Hamming distance (0 to 31 counts as a match); 0 for MD5.
+        frame_ms:
+          type: integer
+          description: Where in the video the matching frame was.
+        status:
+          type: string
+          enum: [open, reported, dismissed]
+        hotline: { type: string }
+        reference: { type: string }
+        note: { type: string }
+        decided_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+        decided_at: { type: [string, "null"], format: date-time }
+
+    SafetyCasePage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SafetyCase"
+        next_cursor:
+          type: [string, "null"]
+
+    SafetyCaseDecision:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [reported, dismissed]
+        hotline:
+          type: string
+          maxLength: 80
+        reference:
+          type: string
+          maxLength: 120
+        note:
+          type: string
+          maxLength: 500
 
     CoinPack:
       type: object
@@ -13090,6 +13246,22 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Appeal" }
   examples:
+    SafetyCase:
+      value:
+        id: 3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b
+        video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+        creator_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        source: ncmec
+        kind: pdq
+        distance: 12
+        frame_ms: 4000
+        status: reported
+        hotline: NCMEC CyberTipline
+        reference: "198765432"
+        note: ""
+        decided_by: 9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4
+        created_at: "2026-12-18T09:00:00Z"
+        decided_at: "2026-12-18T09:40:00Z"
     Settings:
       value:
         privacy: { private_account: false, suggest_account: true, comments: everyone, mentions: everyone, duet: everyone, stitch: followers, downloads: true, direct_messages: friends, liked_videos_public: false }
