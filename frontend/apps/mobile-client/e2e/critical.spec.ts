@@ -95,7 +95,8 @@ test("creator edits their bio and link, and finds Discover, sound and LIVE searc
   await field.fill("original sound");
   await field.press("Enter");
   await page.getByRole("tab", { name: "Sounds" }).click();
-  await expect(page.getByText(/original sound|No sounds for/).first()).toBeVisible();
+  // Discover (hidden under this screen) also lists "original sound" rows.
+  await expect(page.getByText(/original sound|No sounds for/).filter({ visible: true }).first()).toBeVisible();
   await page.getByRole("tab", { name: "LIVE" }).click();
-  await expect(page.getByText(/No one is LIVE for this search|watching/).first()).toBeVisible();
+  await expect(page.getByText(/No one is LIVE for this search|watching/).filter({ visible: true }).first()).toBeVisible();
 });
