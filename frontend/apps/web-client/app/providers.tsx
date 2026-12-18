@@ -24,7 +24,12 @@ export function Providers({ children }: { children: ReactNode }) {
     }),
   );
   return (
-    <AuthProvider manager={manager} onReturn={(path) => router.replace(path)}>
+    <AuthProvider
+      manager={manager}
+      onReturn={(path) => router.replace(path)}
+      // /signup opens Keycloak's registration form instead of sign-in.
+      extraParams={() => (window.location.pathname === "/signup" ? { prompt: "create" } : undefined)}
+    >
       <Gate>{children}</Gate>
     </AuthProvider>
   );

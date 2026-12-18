@@ -118,6 +118,30 @@ func (q *Queries) GetAdvertiser(ctx context.Context, id uuid.UUID) (AdsAdvertise
 	return i, err
 }
 
+const getAdvertiserByAccount = `-- name: GetAdvertiserByAccount :one
+SELECT id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at, licence_number FROM ads.advertisers WHERE account_id = $1
+`
+
+func (q *Queries) GetAdvertiserByAccount(ctx context.Context, accountID uuid.UUID) (AdsAdvertiser, error) {
+	row := q.db.QueryRow(ctx, getAdvertiserByAccount, accountID)
+	var i AdsAdvertiser
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Category,
+		&i.Country,
+		&i.AccountID,
+		&i.KybStatus,
+		&i.KybNote,
+		&i.KybDecidedBy,
+		&i.KybDecidedAt,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.LicenceNumber,
+	)
+	return i, err
+}
+
 const getAdvertiserForUpdate = `-- name: GetAdvertiserForUpdate :one
 SELECT id, name, category, country, account_id, kyb_status, kyb_note, kyb_decided_by, kyb_decided_at, created_by, created_at, licence_number FROM ads.advertisers WHERE id = $1 FOR UPDATE
 `

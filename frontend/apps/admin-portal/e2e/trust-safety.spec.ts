@@ -49,6 +49,9 @@ test("moderator reviews a report from the overview to a decision, and admin-only
   // 01 Overview
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   await expect(page.getByText("Open reports")).toBeVisible();
+  // Incidents and system health (ADR 0043).
+  await expect(page.getByRole("heading", { name: "Incidents" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /database Up/ })).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expectAccessible(page, "admin-overview");
   await expect(page.getByRole("link", { name: "Connectors" })).toHaveCount(0); // staff is not an admin

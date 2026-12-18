@@ -83,6 +83,39 @@ func New(pool *pgxpool.Pool, people users.Service, soc social.Service, filter ru
 // Option configures the service.
 type Option func(*service)
 
+// WithSettings enforces "who can message me" and a parent's DMs-off
+// control (ADR 0042).
+func WithSettings(f users.SettingsFunc) Option { return func(s *service) { s.settings = f } }
+
+var errDMRestricted = httpx.Unprocessable("messages-restricted", "Messages are limited",
+	"this account only takes messages from some people, or direct messages are off")
+
+// mayMessage applies the sender's and the recipient's message settings.
+func (s *service) mayMessage(ctx context.Context, from, to uuid.UUID) error {
+	if s.settings == nil {
+		return nil
+	}
+	mine, err := s.settings(ctx, from)
+	if err != nil {
+		return err
+	}
+	if mine.Privacy.DirectMessages == users.NoOne {
+		return errDMRestricted
+	}
+	theirs, err := s.settings(ctx, to)
+	if err != nil {
+		return err
+	}
+	ok, err := users.Reaches(ctx, theirs.Privacy.DirectMessages, to, from, s.social.Follows)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errDMRestricted
+	}
+	return nil
+}
+
 // WithNotifier tells both members' open apps about each new message
 // (ADR 0032).
 func WithNotifier(n realtime.Notifier) Option {
@@ -94,12 +127,13 @@ func WithNotifier(n realtime.Notifier) Option {
 }
 
 type service struct {
-	pool   *pgxpool.Pool
-	q      *store.Queries
-	users  users.Service
-	social social.Service
-	filter rules.Filter
-	live   realtime.Notifier
+	pool     *pgxpool.Pool
+	q        *store.Queries
+	users    users.Service
+	social   social.Service
+	filter   rules.Filter
+	live     realtime.Notifier
+	settings users.SettingsFunc
 }
 
 func pair(a, b uuid.UUID) (uuid.UUID, uuid.UUID) {
@@ -133,6 +167,9 @@ func (s *service) Open(ctx context.Context, userID uuid.UUID) (Conversation, err
 		return Conversation{}, err
 	} else if blocked {
 		return Conversation{}, errBlocked
+	}
+	if err := s.mayMessage(ctx, p.UserID, userID); err != nil {
+		return Conversation{}, err
 	}
 	a, b := pair(p.UserID, userID)
 	var c store.MessagesConversation
@@ -229,6 +266,9 @@ func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message,
 		return Message{}, err
 	} else if blocked {
 		return Message{}, errBlocked
+	}
+	if err := s.mayMessage(ctx, p.UserID, to); err != nil {
+		return Message{}, err
 	}
 	verdict, err := s.filter.Screen(ctx, rules.SurfaceMessage, p.UserID, body)
 	if err != nil {

@@ -20,6 +20,7 @@ const (
 	ContentVideoStateUploaded       ContentVideoState = "uploaded"
 	ContentVideoStateProcessing     ContentVideoState = "processing"
 	ContentVideoStateInReview       ContentVideoState = "in_review"
+	ContentVideoStateScheduled      ContentVideoState = "scheduled"
 	ContentVideoStatePublished      ContentVideoState = "published"
 	ContentVideoStateRejected       ContentVideoState = "rejected"
 	ContentVideoStateRemoved        ContentVideoState = "removed"
@@ -84,22 +85,31 @@ type ContentSound struct {
 }
 
 type ContentVideo struct {
-	ID           uuid.UUID
-	CreatorID    uuid.UUID
-	State        ContentVideoState
-	Caption      string
-	ContentType  string
-	SizeBytes    int64
-	ObjectKey    string
-	CreatedAt    time.Time
-	UploadedAt   *time.Time
-	PublishedAt  *time.Time
-	MediaToken   string
-	MediaPrefix  *string
-	DurationMs   pgtype.Int4
-	Width        pgtype.Int4
-	Height       pgtype.Int4
-	RejectReason *string
-	Look         []byte
-	SoundID      uuid.NullUUID
+	ID            uuid.UUID
+	CreatorID     uuid.UUID
+	State         ContentVideoState
+	Caption       string
+	ContentType   string
+	SizeBytes     int64
+	ObjectKey     string
+	CreatedAt     time.Time
+	UploadedAt    *time.Time
+	PublishedAt   *time.Time
+	MediaToken    string
+	MediaPrefix   *string
+	DurationMs    pgtype.Int4
+	Width         pgtype.Int4
+	Height        pgtype.Int4
+	RejectReason  *string
+	Look          []byte
+	SoundID       uuid.NullUUID
+	Audience      string
+	AllowComments bool
+	AllowDuet     bool
+	Location      string
+	CoverMs       pgtype.Int4
+	PublishAt     *time.Time
+	Edit          []byte
+	RemixOf       uuid.NullUUID
+	Remix         []byte
 }

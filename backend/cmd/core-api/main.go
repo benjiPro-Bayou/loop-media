@@ -191,10 +191,21 @@ func run() error {
 	go metrics.Watch(ctx, healthChecks(pool)...)
 
 	filter := rules.NewEngine(pool, rules.TTL)
-	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL, Filter: filter})
+	var soc social.Service // set below; content asks it about friends (ADR 0045)
+	settings := users.SettingsReader(pool)
+	videos := content.New(pool, objects, content.Config{Bucket: cfg.UploadBucket, MaxBytes: cfg.UploadMaxBytes, URLTTL: cfg.UploadURLTTL, Filter: filter, Friends: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
+		return friends(ctx, soc, a, b)
+	}, Settings: settings, Blocked: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
+		return soc.Blocked(ctx, a, b)
+	}})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
 	people := users.New(pool, users.WithFilter(filter))
-	soc := social.New(pool, videos, people, filter)
+	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
+	// Who may be @mentioned and which pushes users want (ADR 0042).
+	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
+		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {
+			return users.IDsByHandles(ctx, pool, h)
+		}}
 	standingCache := moderation.NewStandingCache(pool, moderation.StandingTTL)
 	streams, liveSecret, err := liveService(pool, cfg, stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc})
 	if err != nil {
@@ -207,7 +218,7 @@ func run() error {
 		return fmt.Errorf("realtime subscribe: %w", err)
 	}
 	notifier := realtime.NATSNotifier{Conn: nc}
-	notes := notifications.New(pool, notifications.WithNotifier(notifier))
+	notes := notifications.New(pool, notifications.WithNotifier(notifier), notifications.WithAudience(audience))
 	searchCfg := search.ClientConfig{URL: cfg.SearchURL, User: cfg.SearchUser, CAFile: cfg.SearchCAFile}
 	if cfg.SearchUser != "" {
 		if searchCfg.Password, err = secrets.ReadFile(cfg.SearchPassFile); err != nil {
@@ -241,6 +252,8 @@ func run() error {
 	}()
 	adServer := ads.NewServer(pool)
 	go purgeExpired(ctx, pool, stats, filter, adServer)
+	go publishScheduled(ctx, pool)
+	go endDroppedLive(ctx, pool)
 	go func() {
 		if err := events.Consume(ctx, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, newAccountHold(pool, cfg.NewAccountHold), func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) })); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("media results consumer stopped", "err", err)
@@ -256,6 +269,32 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	healthChecker, err := admin.NewHealth(admin.PrometheusConfig{URL: cfg.PrometheusURL, CAFile: cfg.PrometheusCAFile}, []admin.Probe{
+		admin.DatabaseProbe(pool),
+		{Name: "event bus", Check: func(ctx context.Context) (string, bool, error) {
+			info, err := js.AccountInfo(ctx)
+			if err != nil {
+				return "", false, err
+			}
+			return fmt.Sprintf("%d streams, %d consumers", info.Streams, info.Consumers), false, nil
+		}},
+		admin.OutboxProbe(pool),
+		admin.DeadLetterProbe(pool),
+		{Name: "search", Check: func(ctx context.Context) (string, bool, error) {
+			st, err := searchClient.Health(ctx)
+			if err != nil {
+				return "", false, err
+			}
+			// A single-node cluster is yellow (no replica copies) and fine.
+			return "cluster " + st, st == "red", nil
+		}},
+		{Name: "object storage", Check: func(ctx context.Context) (string, bool, error) {
+			return "bucket " + cfg.UploadBucket, false, objects.Ping(ctx, cfg.UploadBucket)
+		}},
+	})
+	if err != nil {
+		return err
+	}
 	var directory identity.Directory
 	if cfg.DirectoryURL != "" {
 		secret, err := identity.ReadSecret(cfg.DirectorySecretFile)
@@ -267,7 +306,7 @@ func run() error {
 	if err := startEmailNotices(ctx, cfg, pool, js, directory); err != nil {
 		return err
 	}
-	if err := startPushNotices(ctx, cfg, pool, js); err != nil {
+	if err := startPushNotices(ctx, cfg, pool, js, audience); err != nil {
 		return err
 	}
 	payProvider, err := paymentProvider(cfg)
@@ -285,10 +324,11 @@ func run() error {
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
-			Messages:      messages.New(pool, people, soc, filter, messages.WithNotifier(notifier)),
+			Messages:      messages.New(pool, people, soc, filter, messages.WithNotifier(notifier), messages.WithSettings(settings)),
 			Events:        hub,
 			Rules:         rules.NewAdmin(filter, stepUp),
 			Logs:          logs,
+			Health:        healthChecker,
 			DeadLetters:   deadLetters,
 			Roles:         identity.New(pool, directory, stepUp),
 			Search:        finder,
@@ -355,6 +395,52 @@ func run() error {
 	return srv.Shutdown(shutdown)
 }
 
+// friends says whether a and b follow each other (ADR 0045).
+func friends(ctx context.Context, soc social.Service, a, b uuid.UUID) (bool, error) {
+	ab, err := soc.Follows(ctx, a, b)
+	if err != nil || !ab {
+		return false, err
+	}
+	return soc.Follows(ctx, b, a)
+}
+
+// publishScheduled publishes scheduled posts once a minute (ADR 0045).
+func publishScheduled(ctx context.Context, pool *pgxpool.Pool) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for {
+		if n, err := content.PublishDue(ctx, pool, time.Now()); err != nil {
+			slog.Error("scheduled posts publish failed", "err", err)
+		} else if n > 0 {
+			slog.Info("scheduled posts published", "videos", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// endDroppedLive ends LIVE streams whose encoder did not come back within
+// the reconnect grace (ADR 0048).
+func endDroppedLive(ctx context.Context, pool *pgxpool.Pool) {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	for {
+		if n, err := live.EndDropped(ctx, pool, time.Now(), live.ReconnectGrace); err != nil {
+			slog.Error("ending dropped LIVE streams failed", "err", err)
+		} else if n > 0 {
+			slog.Info("dropped LIVE streams ended", "streams", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 // newAccountHold is the new-account hold (ADR 0015); maxAge 0 turns it off.
 func newAccountHold(pool *pgxpool.Pool, maxAge time.Duration) *content.Hold {
 	if maxAge <= 0 {
@@ -381,6 +467,11 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 			slog.Error("rule hits purge failed", "err", err)
 		} else if n > 0 {
 			slog.Info("rule hits purged", "rows", n)
+		}
+		if n, err := users.PurgeScreenTime(ctx, pool, time.Now()); err != nil {
+			slog.Error("screen time purge failed", "err", err)
+		} else if n > 0 {
+			slog.Info("screen time purged", "days", n)
 		}
 		if n, err := notifications.Purge(ctx, pool, time.Now()); err != nil {
 			slog.Error("notifications purge failed", "err", err)
@@ -672,7 +763,7 @@ func (a directoryAddresses) Email(ctx context.Context, id uuid.UUID) (string, er
 
 // startPushNotices runs the "push-notices" consumer when FCM credentials
 // are configured (ADR 0031).
-func startPushNotices(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Pool, js jetstream.JetStream) error {
+func startPushNotices(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Pool, js jetstream.JetStream, audience notifications.Audience) error {
 	if cfg.FCMCredentialsFile == "" {
 		return nil
 	}
@@ -680,7 +771,7 @@ func startPushNotices(ctx context.Context, cfg config.CoreAPI, pool *pgxpool.Poo
 	if err != nil {
 		return err
 	}
-	pusher := notifications.NewPusher(pool, sender)
+	pusher := notifications.NewPusher(pool, sender).WithAudience(audience)
 	go func() {
 		if err := events.ConsumeWith(ctx, js, "push-notices", notifications.PushSubjects, pusher.Handle, events.Options{NewOnly: true}); err != nil && !errors.Is(err, events.ErrStopped) {
 			slog.Error("push notices consumer stopped", "err", err)

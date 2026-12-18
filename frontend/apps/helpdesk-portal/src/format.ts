@@ -46,3 +46,18 @@ export function slaLabel(t: Pick<Ticket, "sla_due_at" | "first_response_at" | "s
 
 export const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+
+/** An amount in a currency's minor units, e.g. 999 USD → "$9.99". */
+export function money(minor: number, currency: string): string {
+  let digits = 2;
+  try {
+    digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    // unknown currency code: two digits
+  }
+  try {
+    return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(minor / 10 ** digits);
+  } catch {
+    return `${(minor / 10 ** digits).toFixed(digits)} ${currency}`;
+  }
+}

@@ -20,6 +20,15 @@
     { "id": "chroma", "name": "RGB split" },
     { "id": "mirror", "name": "Mirror" },
     { "id": "pixelate", "name": "Pixelate" },
-    { "id": "glow", "name": "Dreamy glow" }
+    { "id": "glow", "name": "Dreamy glow" },
+    { "id": "snow", "name": "Snowfall", "animated": true },
+    { "id": "hearts", "name": "Floating hearts", "animated": true },
+    { "id": "sparkle", "name": "Sparkles", "animated": true }
+  ],
+  "masks": [
+    { "id": "glasses", "name": "Glasses" },
+    { "id": "crown", "name": "Crown" },
+    { "id": "cat", "name": "Cat ears" },
+    { "id": "blush", "name": "Blush" }
   ]
 }

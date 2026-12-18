@@ -201,10 +201,24 @@ func run(m *testing.M) int {
 	}
 	// TTL 0: tests see rule changes at once.
 	filter := rules.NewEngine(pool, 0)
-	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute, Filter: filter})
+	var soc social.Service // set below; content asks it about friends (ADR 0045)
+	settings := users.SettingsReader(pool)
+	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute, Filter: filter, Friends: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
+		ab, err := soc.Follows(ctx, a, b)
+		if err != nil || !ab {
+			return false, err
+		}
+		return soc.Follows(ctx, b, a)
+	}, Settings: settings, Blocked: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
+		return soc.Blocked(ctx, a, b)
+	}})
 	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
 	people := users.New(pool, users.WithFilter(filter))
-	soc := social.New(pool, videos, people, filter)
+	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
+	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
+		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {
+			return users.IDsByHandles(ctx, pool, h)
+		}}
 	// Short streams, so contract runs and tests never wait long on one.
 	liveHub = realtime.NewHub()
 	liveHub.MaxAge = 5 * time.Second
@@ -212,7 +226,7 @@ func run(m *testing.M) int {
 		panic(err)
 	}
 	notifier := realtime.NATSNotifier{Conn: conn}
-	notes := notifications.New(pool, notifications.WithNotifier(notifier))
+	notes := notifications.New(pool, notifications.WithNotifier(notifier), notifications.WithAudience(audience))
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
 	go func() {
@@ -239,11 +253,12 @@ func run(m *testing.M) int {
 			Social:        soc,
 			Moderation:    moderation.New(pool, videos, people, soc, stepUp, standingCache),
 			Notifications: notes,
-			Messages:      messages.New(pool, people, soc, filter, messages.WithNotifier(notifier)),
+			Messages:      messages.New(pool, people, soc, filter, messages.WithNotifier(notifier), messages.WithSettings(settings)),
 			Events:        liveHub,
 			Rules:         rules.NewAdmin(filter, stepUp),
 			DeadLetters:   deadLetters,
 			Logs:          mustLogs(admin.NewLogs(admin.LokiConfig{URL: httptest.NewServer(loki.handler()).URL}, stepUp)),
+			Health:        mustHealth(admin.NewHealth(admin.PrometheusConfig{URL: httptest.NewServer(fakeProm()).URL}, healthProbes(searchClient))),
 			Payments:      payments.New(pool, stepUp),
 			Coins: coins.New(pool, stepUp, fakePay, coins.WithStreams(streams), coins.WithEarningsHold(giftHold), coins.WithOtherCheckouts(shop.CoinsWebhooks(market)),
 				coins.WithNewAccountLimit(coins.DefaultNewAccountAge, coins.DefaultNewAccountCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {

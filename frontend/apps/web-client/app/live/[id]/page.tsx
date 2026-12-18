@@ -140,6 +140,11 @@ export default function LivePage() {
             ) : (
               <span className="live-stage-note">{stream ? "This LIVE has ended." : error ? "" : "Connecting…"}</span>
             )}
+            {live && stream.reconnecting ? (
+              <span className="live-stage-note live-reconnecting" role="status">
+                The host&rsquo;s connection dropped. Reconnecting…
+              </span>
+            ) : null}
             {live ? (
               <div className="live-top">
                 <span className="live-badge">LIVE</span>

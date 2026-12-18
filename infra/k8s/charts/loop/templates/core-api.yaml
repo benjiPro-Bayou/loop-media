@@ -132,6 +132,9 @@ spec:
             {{- with .Values.platform.lokiTenant }}
             - { name: LOOP_LOKI_TENANT, value: {{ . | quote }} }
             {{- end }}
+            {{- with .Values.platform.prometheusURL }}
+            - { name: LOOP_PROMETHEUS_URL, value: {{ . | quote }} }
+            {{- end }}
             {{- if .Values.platform.rolesScreen }}
             - { name: LOOP_KEYCLOAK_ADMIN_URL, value: {{ .Values.platform.keycloakInternalURL | quote }} }
             - { name: LOOP_DIRECTORY_SECRET_FILE, value: /vault/secrets/keycloak-directory-secret }

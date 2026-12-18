@@ -117,6 +117,8 @@ func TestLiveStreamLifecycle(t *testing.T) {
 	}
 }
 
+// A dropped encoder gets ReconnectGrace to come back with the same key
+// (ADR 0048); after that the stream ends.
 func TestLiveEncoderDisconnectEndsTheStream(t *testing.T) {
 	creator := signedUp(t)
 	admit := liveSvc(authz.StepUpPolicy{}, live.Deps{})
@@ -131,9 +133,36 @@ func TestLiveEncoderDisconnectEndsTheStream(t *testing.T) {
 	if _, err := admit.Admit(ctx, live.Admission{Direction: "incoming", Status: "closing", URL: "rtmp://ome:1935/app/" + setup.Stream.Id.String()}); err != nil {
 		t.Fatal(err)
 	}
-	s := liveCall[api.LiveStream](t, req{method: "GET", path: "/v1/live/streams/" + setup.Stream.Id.String(), as: &creator}, 200)
-	if s.Status != "ended" || s.EndedAt == nil {
+	get := func() api.LiveStream {
+		return liveCall[api.LiveStream](t, req{method: "GET", path: "/v1/live/streams/" + setup.Stream.Id.String(), as: &creator}, 200)
+	}
+	if s := get(); s.Status != "live" || s.Reconnecting == nil || !*s.Reconnecting {
 		t.Fatalf("after disconnect = %+v", s)
+	}
+	// The phone comes back within the grace with the same key.
+	if v, _ := admit.Admit(ctx, live.Admission{Direction: "incoming", Status: "opening", URL: url}); !v.Allowed {
+		t.Fatal("reconnect not admitted")
+	}
+	if s := get(); s.Status != "live" || s.Reconnecting != nil {
+		t.Fatalf("after reconnect = %+v", s)
+	}
+	// A sweep inside the grace changes nothing.
+	if _, err := admit.Admit(ctx, live.Admission{Direction: "incoming", Status: "closing", URL: "rtmp://ome:1935/app/" + setup.Stream.Id.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := live.EndDropped(ctx, pool, time.Now(), live.ReconnectGrace); err != nil || get().Status != "live" {
+		t.Fatalf("early sweep ended %d streams, %v", n, err)
+	}
+	// Past the grace, it ends.
+	if _, err := live.EndDropped(ctx, pool, time.Now().Add(live.ReconnectGrace+time.Second), live.ReconnectGrace); err != nil {
+		t.Fatal(err)
+	}
+	if s := get(); s.Status != "ended" || s.EndedAt == nil {
+		t.Fatalf("after grace = %+v", s)
+	}
+	var ends int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM platform.outbox WHERE subject = 'live.ended' AND payload->>'stream_id' = $1`, setup.Stream.Id.String()).Scan(&ends); err != nil || ends != 1 {
+		t.Fatalf("live.ended events = %d, %v", ends, err)
 	}
 	// Ending again is harmless; a new stream can be set up.
 	liveCall[api.LiveStream](t, req{method: "POST", path: "/v1/live/streams/" + setup.Stream.Id.String() + "/end", as: &creator}, 200)

@@ -13,7 +13,9 @@ ffmpeg -loglevel error -f lavfi -i "testsrc2=size=720x1280:rate=30" -t "${RTMP_C
   -c:v libx264 -profile:v baseline -g 60 -bf 0 -x264-params aud=1 -bsf:v h264_mp4toannexb -f h264 "$work/v.h264"
 ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:sample_rate=44100" -t "${RTMP_CHECK_SECONDS:-6}" -ac 1 -c:a aac -b:a 128k -f adts "$work/a.aac"
 
-javac -d "$work/classes" "$src/Flv.java" "$src/Amf0.java" "$src/RtmpPublisher.java" "$here/modules/loop-live/test/RtmpPublishCheck.java"
+javac -d "$work/classes" "$src/Flv.java" "$src/Amf0.java" "$src/RtmpPublisher.java" "$src/Bitrate.java" \
+  "$here/modules/loop-live/test/RtmpPublishCheck.java" "$here/modules/loop-live/test/BitrateCheck.java"
+java -cp "$work/classes" expo.modules.looplive.BitrateCheck
 
 url="${1:-}"
 if [ -z "$url" ]; then

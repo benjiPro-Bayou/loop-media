@@ -23,8 +23,8 @@ for (const f of ["look", "lookShader"]) {
     .replace('from "./look"', 'from "./look.mjs"');
   writeFileSync(join(out, `${f}.mjs`), ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText);
 }
-const { EFFECTS, FILTERS } = await import(pathToFileURL(join(out, "look.mjs")).href);
-const { LOOK_GLSL, LOOK_SKSL, LOOK_UNIFORMS, liveLook, lookParams, lookUniforms } = await import(pathToFileURL(join(out, "lookShader.mjs")).href);
+const { EFFECTS, FILTERS, MASKS } = await import(pathToFileURL(join(out, "look.mjs")).href);
+const { LOOK_GLSL, LOOK_GLSL_PLAIN, LOOK_SKSL, LOOK_UNIFORMS, liveLook, lookParams, lookUniforms } = await import(pathToFileURL(join(out, "lookShader.mjs")).href);
 const ckDir = dirname(require.resolve("canvaskit-wasm/bin/full/canvaskit.js"));
 const ck = await require("canvaskit-wasm/bin/full/canvaskit.js")({ locateFile: (f) => join(ckDir, f) });
 const skEffect = ck.RuntimeEffect.Make(LOOK_SKSL);
@@ -136,6 +136,12 @@ test("the GLSL takes the same uniforms as the SkSL", () => {
   const l = liveLook({ filter: "mono", slim: 0.5 });
   assert.equal(l.values.length, l.sizes.reduce((s, n) => s + n, 0));
   assert.ok(l.slim);
+  assert.ok(liveLook({ mask: "crown" }).slim, "masks need the encoder to track faces");
+  // Looks without animated effects or masks get the lighter shader.
+  assert.equal(liveLook({ filter: "mono" }).glsl, LOOK_GLSL_PLAIN);
+  assert.ok(LOOK_GLSL_PLAIN.length < LOOK_GLSL.length - 1000);
+  assert.equal(liveLook({ effect: "snow" }).glsl, LOOK_GLSL);
+  assert.equal(liveLook({ mask: "cat" }).glsl, LOOK_GLSL);
 });
 
 test("GLSL looks match the preview shader", async () => {
@@ -159,4 +165,16 @@ test("face slimming warps like the preview", async () => {
   assert.ok(meanDiff(slimmed, plain) > 0.3, "the face is slimmed");
   const d = meanDiff(slimmed, skia(look, faces));
   assert.ok(d < 2, `slimmed face differs from the preview by ${d.toFixed(2)}/255`);
+});
+
+test("AR masks draw like the preview", async () => {
+  const faces = [36, 64, 34, 0.26, 0.966];
+  const plain = skia({});
+  for (const m of MASKS) {
+    const look = { mask: m.id };
+    const drawn = await gl(look, faces);
+    assert.ok(meanDiff(drawn, plain) > 0.05, `${m.id} draws something`);
+    const d = meanDiff(drawn, skia(look, faces));
+    assert.ok(d < 2, `${m.id} differs from the preview by ${d.toFixed(2)}/255`);
+  }
 });

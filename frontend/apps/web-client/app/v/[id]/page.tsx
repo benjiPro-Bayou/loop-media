@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { PinnedProduct } from "@/components/PinnedProduct";
+import { CreatorLink } from "@/components/CreatorLink";
 import { VideoFrame, creatorLabel, renderCaption } from "@/components/VideoCard";
 import { useWatchTime } from "@/lib/analytics";
 import { useApi } from "@/lib/api";
@@ -86,11 +87,22 @@ export default function VideoPage() {
               <div className="row">
                 <Avatar name={creatorLabel(video.creator_id)} size={44} />
                 <div>
-                  <strong>{creatorLabel(video.creator_id)}</strong>
+                  <CreatorLink id={video.creator_id} />
                   <div className="muted small">{timeAgo(video.published_at ?? video.created_at)}</div>
                 </div>
               </div>
               {video.caption ? <p>{renderCaption(video.caption)}</p> : null}
+              {video.remix ? (
+                <p className="muted small row">
+                  <Icon name={video.remix.kind === "stitch" ? "content_cut" : "view_column"} size={16} />
+                  <Link href={`/v/${video.remix.video_id}`}>{video.remix.kind === "stitch" ? "Stitched from the original" : "Duet with the original"}</Link>
+                </p>
+              ) : null}
+              {video.location ? (
+                <p className="muted small row">
+                  <Icon name="location_on" size={16} /> {video.location}
+                </p>
+              ) : null}
             </div>
             <PinnedProduct target="videos" id={video.id} mine={video.creator_id === me?.id} />
             <div className="copy-link">
@@ -130,23 +142,27 @@ export default function VideoPage() {
                 </li>
               ) : null}
             </ul>
-            <form className="comment-input" onSubmit={post}>
-              {postError ? <ProblemNotice title="Comment not posted" detail={postError.message} /> : null}
-              <div className="row">
-                <input
-                  className="lp-input lp-field"
-                  placeholder="Add comment…"
-                  aria-label="Add comment"
-                  maxLength={2000}
-                  value={draft}
-                  disabled={video.state !== "published"}
-                  onChange={(e) => setDraft(e.target.value)}
-                />
-                <button type="submit" className="link-btn" disabled={posting || !draft.trim() || video.state !== "published"}>
-                  Post
-                </button>
-              </div>
-            </form>
+            {video.allow_comments === false && video.creator_id !== me?.id ? (
+              <p className="muted small comment-input">The creator turned comments off for this video.</p>
+            ) : (
+              <form className="comment-input" onSubmit={post}>
+                {postError ? <ProblemNotice title="Comment not posted" detail={postError.message} /> : null}
+                <div className="row">
+                  <input
+                    className="lp-input lp-field"
+                    placeholder="Add comment…"
+                    aria-label="Add comment"
+                    maxLength={2000}
+                    value={draft}
+                    disabled={video.state !== "published"}
+                    onChange={(e) => setDraft(e.target.value)}
+                  />
+                  <button type="submit" className="link-btn" disabled={posting || !draft.trim() || video.state !== "published"}>
+                    Post
+                  </button>
+                </div>
+              </form>
+            )}
           </>
         ) : null}
         {!video && !error ? <div className="lp-empty">Loading…</div> : null}

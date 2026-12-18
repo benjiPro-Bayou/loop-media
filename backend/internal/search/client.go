@@ -90,3 +90,13 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any, ok 
 	}
 	return res.StatusCode, nil
 }
+
+// Health returns the cluster status (green, yellow or red), for the admin
+// health panel.
+func (c *Client) Health(ctx context.Context) (string, error) {
+	var out struct {
+		Status string `json:"status"`
+	}
+	_, err := c.do(ctx, http.MethodGet, "/_cluster/health", nil, &out)
+	return out.Status, err
+}

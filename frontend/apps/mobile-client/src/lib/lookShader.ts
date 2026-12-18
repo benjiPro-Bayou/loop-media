@@ -1,4 +1,4 @@
-import { EFFECT_INDEX, cleanLook, lookColour, smoothSigmaR, type Look } from "./look";
+import { EFFECT_INDEX, MASK_INDEX, cleanLook, lookColour, smoothSigmaR, type Look } from "./look";
 
 // The live look shader (SkSL, ADR 0039). One pass does what the media
 // worker's FFmpeg chain does, in the same order: geometry effects (mirror,
@@ -6,6 +6,8 @@ import { EFFECT_INDEX, cleanLook, lookColour, smoothSigmaR, type Look } from "./
 // `bilateral`), the colour transform (FFmpeg applies it as a 3D LUT), then
 // vignette (FFmpeg `vignette` formula), grain or glow. Face slimming
 // warps every sample first (the server warps frames in Go before FFmpeg).
+// Animated effects and AR masks are drawn last, on the finished colour
+// (decorate(), the same maths as backend/internal/media/decorate.go).
 // Coordinates are in
 // pixels of the source image; `axis` is the display's x direction in it,
 // because camera frames arrive rotated.
@@ -32,6 +34,7 @@ uniform float4 face0;
 uniform float2 down0;
 uniform float4 face1;
 uniform float2 down1;
+uniform float mask;
 
 // Face slimming, in display pixels (q): face.xy centre, face.z width,
 // face.w 1 when present, dn the eyes-to-chin direction. Same maths as
@@ -89,6 +92,119 @@ float3 grade(float3 c) {
 
 float hash(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
 
+// Animated effects and AR masks (ADR 0050), in display pixels, drawn on
+// the finished colour. Particles sit at golden-ratio (R2) positions (no random
+// numbers), number for number as backend/internal/media/decorate.go.
+float3 mixA(float3 c, float3 to, float a) { return a <= 0.0 ? c : c + (to - c) * a; }
+
+float heartA(float u, float v) {
+  float w = v + 0.25;
+  float a = u * u + w * w - 1.0;
+  float f = a * a * a - u * u * w * w * w;
+  return 1.0 - smoothstep(-0.02, 0.02, f);
+}
+
+float sparkA(float2 d) {
+  if (abs(d.x) > 3.0 || abs(d.y) > 3.0) { return 0.0; }
+  return exp(-dot(d, d) * 8.0) + 0.7 * exp(-d.x * d.x * 200.0 - d.y * d.y * 2.0) + 0.7 * exp(-d.y * d.y * 200.0 - d.x * d.x * 2.0);
+}
+
+// u across the face and v from eyes to chin, in face widths.
+float3 maskAt(float3 c, float u, float v) {
+  if (mask == 1.0) {
+    for (int i = 0; i < 2; i++) {
+      float s = float(i * 2 - 1);
+      float d = length(float2(u - s * 0.21, v + 0.08));
+      if (d < 0.12) { c = mixA(c, float3(0.05, 0.05, 0.08), 0.35); }
+      c = mixA(c, float3(0.08, 0.08, 0.1), 1.0 - smoothstep(0.012, 0.022, abs(d - 0.12)));
+    }
+    if (abs(v + 0.1) < 0.015 && abs(u) < 0.09) { c = float3(0.08, 0.08, 0.1); }
+  } else if (mask == 2.0) {
+    float3 gold = float3(1.0, 0.78, 0.2);
+    if (abs(u) < 0.36 && v >= -0.78 && v <= -0.66) { c = gold; }
+    for (int i = 0; i < 3; i++) {
+      float k = float(i - 1);
+      if (v <= -0.78 && v >= -0.98 && abs(u - k * 0.24) <= 0.1 * (v + 0.98) / 0.2) { c = gold; }
+    }
+    if (length(float2(u, v + 0.72)) < 0.03) { c = float3(0.85, 0.1, 0.2); }
+  } else if (mask == 3.0) {
+    for (int i = 0; i < 2; i++) {
+      float s = float(i * 2 - 1);
+      if (v >= -0.98 && v <= -0.62 && abs(u - s * 0.33) <= 0.17 * (v + 0.98) / 0.36) {
+        c = float3(0.25, 0.2, 0.18);
+        if (v >= -0.9 && abs(u - s * 0.33) <= 0.09 * (v + 0.9) / 0.28) { c = float3(1.0, 0.6, 0.7); }
+      }
+    }
+    float nu = u / 0.05;
+    float nv = (v - 0.12) / 0.035;
+    if (nu * nu + nv * nv < 1.0) { c = float3(0.95, 0.45, 0.55); }
+  } else if (mask == 4.0) {
+    for (int i = 0; i < 2; i++) {
+      float s = float(i * 2 - 1);
+      float du = (u - s * 0.27) / 0.11;
+      float dv = (v - 0.12) / 0.07;
+      c = mixA(c, float3(1.0, 0.45, 0.5), 0.4 * exp(-(du * du + dv * dv) * 1.5));
+    }
+  }
+  return c;
+}
+
+float3 maskFace(float3 c, float2 q, float4 f, float2 dn) {
+  if (f.w < 0.5 || f.z < 4.0) { return c; }
+  float2 r = q - f.xy;
+  if (abs(r.x) > 1.25 * f.z || abs(r.y) > 1.25 * f.z) { return c; }
+  float2 a = float2(-dn.y, dn.x);
+  return maskAt(c, dot(r, a) / f.z, dot(r, dn) / f.z);
+}
+
+float3 decorate(float3 c, float2 xy) {
+  if (effect < 7.0 && mask <= 0.0) { return c; }
+  float2 q = float2(dot(tm0.xy, xy) + tm0.z, dot(tm1.xy, xy) + tm1.z);
+  float2 dsz = abs(axis.x) > 0.5 ? size : size.yx;
+  float m = min(dsz.x, dsz.y);
+  if (effect == 7.0) {
+    for (int k = 1; k <= 40; k++) {
+      float fk = float(k);
+      float kk = fk * fk;
+      float r = m * (0.004 + 0.006 * fract(kk * 0.3819660113));
+      float x = fract(0.5 + fk * 0.7548776662) * dsz.x + 0.02 * m * sin(6.2831853 * (time * 0.25 + fract(kk * 0.5698402910)));
+      float y = fract(fract(0.5 + fk * 0.5698402910) + time * (0.05 + 0.05 * fract(kk * 0.6180339887))) * (dsz.y + 2.0 * r) - r;
+      c = mixA(c, float3(1.0), (1.0 - smoothstep(r * 0.5, r, length(q - float2(x, y)))) * 0.9);
+    }
+  } else if (effect == 8.0) {
+    for (int k = 1; k <= 12; k++) {
+      float fk = float(k);
+      float kk = fk * fk;
+      float r = m * (0.03 + 0.02 * fract(kk * 0.3819660113));
+      float prog = fract(fract(0.5 + fk * 0.5698402910) + time * (0.08 + 0.06 * fract(kk * 0.6180339887)));
+      float y = dsz.y + r - prog * (dsz.y + 2.0 * r);
+      float x = fract(0.5 + fk * 0.7548776662) * dsz.x + 0.04 * m * sin(6.2831853 * (time * 0.3 + fract(kk * 0.7548776662)));
+      float alpha = 0.9 * (1.0 - smoothstep(0.7, 1.0, prog));
+      float2 d = q - float2(x, y);
+      if (abs(d.x) <= 1.6 * r && abs(d.y) <= 1.6 * r) {
+        c = mixA(c, float3(1.0, 0.36, 0.55), alpha * heartA(d.x / r, -d.y / r));
+      }
+    }
+  } else if (effect == 9.0) {
+    for (int k = 1; k <= 18; k++) {
+      float fk = float(k);
+      float kk = fk * fk;
+      float2 at = float2(fract(0.5 + fk * 0.7548776662) * dsz.x, fract(0.5 + fk * 0.5698402910) * dsz.y);
+      float r = m * (0.02 + 0.02 * fract(kk * 0.3819660113));
+      float b = pow(max(0.0, sin(6.2831853 * (time * (0.4 + 0.6 * fract(kk * 0.6180339887)) + fract(kk * 0.5698402910)))), 4.0);
+      if (b > 0.0) {
+        float s = b * sparkA((q - at) / r);
+        c = min(c + s * float3(1.0, 0.95, 0.8), 1.0);
+      }
+    }
+  }
+  if (mask > 0.0) {
+    c = maskFace(c, q, face0, down0);
+    c = maskFace(c, q, face1, down1);
+  }
+  return c;
+}
+
 half4 main(float2 xy) {
   float2 p = xy;
   float t = dot(p, axis);
@@ -133,9 +249,13 @@ half4 main(float2 xy) {
     b /= wsum;
     c = 1.0 - (1.0 - c) * (1.0 - b * 0.45);
   }
+  c = decorate(c, xy);
   return half4(half3(c), 1.0);
 }
 `;
+
+// decorate() draws effect numbers from here on (snow, hearts, sparkle).
+const ANIMATED_EFFECT = 7;
 
 /** Size-independent shader parameters, computed once per look change. */
 export interface LookParams {
@@ -145,6 +265,9 @@ export interface LookParams {
   rows: number[]; // r0, r1, r2 (12 numbers)
   effect: number;
   slim: number;
+  mask: number;
+  /** Faces are needed: slimming or an AR mask. */
+  faces: boolean;
 }
 
 export function lookParams(l: Look): LookParams {
@@ -153,8 +276,8 @@ export function lookParams(l: Look): LookParams {
   const rows: number[] = [];
   for (let i = 0; i < 3; i++) rows.push(a.m[i * 3]!, a.m[i * 3 + 1]!, a.m[i * 3 + 2]!, a.o[i]!);
   const s = c.smooth ?? 0;
-  const neutral = !s && !c.slim && (c.effect === undefined) && rows.every((v, i) => Math.abs(v - [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0][i]!) < 1e-6);
-  return { neutral, radiusK: s ? (1 + 2 * s) / 360 : 0, sigR: smoothSigmaR(s), rows, effect: c.effect ? EFFECT_INDEX[c.effect]! : 0, slim: c.slim ?? 0 };
+  const neutral = !s && !c.slim && !c.mask && (c.effect === undefined) && rows.every((v, i) => Math.abs(v - [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0][i]!) < 1e-6);
+  return { neutral, radiusK: s ? (1 + 2 * s) / 360 : 0, sigR: smoothSigmaR(s), rows, effect: c.effect ? EFFECT_INDEX[c.effect]! : 0, slim: c.slim ?? 0, mask: c.mask ? MASK_INDEX[c.mask]! : 0, faces: !!c.slim || !!c.mask };
 }
 
 /**
@@ -191,6 +314,7 @@ export function lookUniforms(p: LookParams, w: number, h: number, ax: number, ay
     ...inv,
     f0[0]!, f0[1]!, f0[2]!, f0[3]!, f0[4]!, f0[5]!,
     f1[0]!, f1[1]!, f1[2]!, f1[3]!, f1[4]!, f1[5]!,
+    p.mask,
   ];
 }
 
@@ -218,6 +342,19 @@ export const LOOK_GLSL = (() => {
   );
 })();
 
+/**
+ * LOOK_GLSL without animated effects and masks: decorate() returns the
+ * colour unchanged. Software GPUs (the CI emulator's SwiftShader) run every
+ * branch of a fragment shader, so the particle loops would cost every look
+ * even when unused; looks without them get this lighter shader.
+ */
+export const LOOK_GLSL_PLAIN = (() => {
+  const start = LOOK_GLSL.indexOf("vec3 decorate(vec3 c, vec2 xy) {");
+  const end = LOOK_GLSL.indexOf("\nvec4 lookMain(", start);
+  if (start < 0 || end < 0) throw new Error("lookShader: decorate() not found in LOOK_GLSL");
+  return LOOK_GLSL.slice(0, start) + "vec3 decorate(vec3 c, vec2 xy) { return c; }\n" + LOOK_GLSL.slice(end);
+})();
+
 /** The shader's float uniforms in declaration order (lookUniforms() order). */
 export const LOOK_UNIFORMS: { name: string; size: number }[] = [...LOOK_SKSL.matchAll(/^uniform float([234]?) (\w+);/gm)].map((m) => ({ name: m[2]!, size: Number(m[1] || 1) }));
 
@@ -233,10 +370,11 @@ export function liveLook(l: Look): { glsl: string; names: string[]; sizes: numbe
   const p = lookParams(l);
   if (p.neutral) return { glsl: "", names: [], sizes: [], values: [], slim: false };
   return {
-    glsl: LOOK_GLSL,
+    glsl: p.effect >= ANIMATED_EFFECT || p.mask > 0 ? LOOK_GLSL : LOOK_GLSL_PLAIN,
     names: LOOK_UNIFORMS.map((u) => u.name),
     sizes: LOOK_UNIFORMS.map((u) => u.size),
     values: lookUniforms(p, LIVE_SIZE.width, LIVE_SIZE.height, 1, 0, 0),
-    slim: p.slim > 0,
+    // The encoder tracks faces for slimming and for AR masks alike.
+    slim: p.faces,
   };
 }

@@ -61,10 +61,13 @@ export function AuthProvider({
   manager,
   required = true,
   onReturn,
+  extraParams,
   children,
 }: {
   manager: UserManager;
   required?: boolean;
+  /** Extra authorization request parameters for the automatic sign-in, e.g. { prompt: "create" } to open registration. */
+  extraParams?: () => Record<string, string> | undefined;
   /** Called after sign-in with the path the user started from (use the app's router). */
   onReturn?: (path: string) => void;
   children: ReactNode;
@@ -95,7 +98,8 @@ export function AuthProvider({
         if (u && !u.expired) {
           if (live) setUser(u);
         } else if (required) {
-          await manager.signinRedirect({ state: window.location.pathname + window.location.search });
+          const extraQueryParams = extraParams?.();
+          await manager.signinRedirect({ state: window.location.pathname + window.location.search, ...(extraQueryParams ? { extraQueryParams } : {}) });
           return;
         }
       }

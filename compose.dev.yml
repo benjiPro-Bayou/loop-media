@@ -388,6 +388,7 @@ services:
       LOOP_NATS_CA_FILE: /run/secrets/nats-ca.crt
       LOOP_SEARCH_URL: http://opensearch:9200 # private network only; see ADR 0014
       LOOP_LOKI_URL: http://loki:3100 # private network only; see ADR 0025
+      LOOP_PROMETHEUS_URL: http://prometheus:9090 # incidents and targets on the admin Overview (ADR 0043)
       OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318 # traces, private network (ADR 0028)
       # Roles & access (ADR 0026): Keycloak admin API via a service account.
       LOOP_KEYCLOAK_ADMIN_URL: http://keycloak:8080/auth

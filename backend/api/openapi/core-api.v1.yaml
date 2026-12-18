@@ -200,7 +200,11 @@ paths:
       operationId: getVideo
       tags: [videos]
       summary: Get a video
-      description: Published videos are visible to every signed-in user. Unpublished videos are visible only to their creator.
+      description: >-
+        Published videos are visible to every signed-in user their audience
+        allows (everyone; friends = people the creator follows who follow
+        back; only me). Unpublished and scheduled videos are visible only
+        to their creator. Anything else is a 404.
       responses:
         "200":
           description: The video.
@@ -215,6 +219,49 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateVideoOptions
+      tags: [videos]
+      summary: Change a video's post options
+      description: >-
+        The creator changes who can watch, whether comments and Duet or
+        Stitch are on, and the location label of their own video (ADR
+        0045). Fields left out stay as they are. Search drops a video that
+        is no longer for everyone. Someone else's video is a 404. Safe to
+        repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoOptionsPatch"
+            examples:
+              friends:
+                value:
+                  audience: friends
+                  allow_comments: false
+      responses:
+        "200":
+          description: The video.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Video"
+              examples:
+                published:
+                  $ref: "#/components/examples/PublishedVideo"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -339,7 +386,7 @@ paths:
       operationId: createComment
       tags: [comments]
       summary: Add a comment
-      description: Only published videos accept comments. Emits `comment.created` through the outbox.
+      description: Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -1320,6 +1367,49 @@ paths:
                     next_cursor: null
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/health:
+    get:
+      operationId: getSystemHealth
+      tags: [admin]
+      summary: System health and incidents
+      description: >-
+        For the admin Overview (ADR 0043): alerts firing or pending in
+        Prometheus as incidents, Prometheus scrape targets, and core-api's
+        own checks of the database, event bus and relay, dead letters,
+        search and object storage. Checked at most every 10 seconds;
+        monitoring is false when Prometheus did not answer (then only
+        core-api's checks are listed). Admin or moderator role required.
+      responses:
+        "200":
+          description: The current picture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemHealth"
+              examples:
+                incident:
+                  value:
+                    checked_at: "2026-12-13T09:00:00Z"
+                    monitoring: true
+                    incidents:
+                      - name: CoreAPIHighLatency
+                        severity: ticket
+                        state: firing
+                        summary: core-api p95 latency above 500 ms
+                        runbook: docs/runbooks/core-api-latency.md
+                        since: "2026-12-13T08:51:00Z"
+                    components:
+                      - { name: database, status: up, detail: 3 of 20 connections in use, latency_ms: 1 }
+                      - { name: event relay, status: degraded, detail: "412 events waiting, oldest 2m10s", latency_ms: 2 }
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -3106,7 +3196,7 @@ paths:
       operationId: openConversation
       tags: [messages]
       summary: Open a conversation with a user
-      description: Returns the existing conversation with that user, or creates it. Refused when either user has blocked the other, or for yourself.
+      description: Returns the existing conversation with that user, or creates it. Refused when either user has blocked the other, or for yourself, and with 422 messages-restricted when the other user's message setting leaves the caller out or the caller's direct messages are off.
       x-loop-idempotency: natural
       requestBody:
         required: true
@@ -3188,7 +3278,7 @@ paths:
       operationId: sendMessage
       tags: [messages]
       summary: Send a message
-      description: Members only. Refused when either user has blocked the other. Emits `message.sent` (without the text) through the outbox.
+      description: Members only. Refused when either user has blocked the other, and with 422 messages-restricted under the same message settings as opening. Emits `message.sent` (without the text) through the outbox.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -4589,6 +4679,210 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/me:
+    get:
+      operationId: getMyAdvertiser
+      tags: [ads]
+      summary: Your advertiser account
+      description: >-
+        Advertiser self-service (ADR 0044): the business the caller's Loop
+        account advertises as, with its verification (KYB) status. 404 when
+        the account has not applied. Any account, with step-up MFA.
+      responses:
+        "200":
+          description: The advertiser.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Advertiser"
+              examples:
+                advertiser:
+                  $ref: "#/components/examples/Advertiser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: applyAdvertiser
+      tags: [ads]
+      summary: Apply to advertise
+      description: >-
+        Makes the caller's account an advertiser, pending verification by
+        ads ops. Adults only, with a birth date on the account (422
+        advertiser-age); banned categories are 422; an account that already
+        advertises is 409. Any account, with step-up MFA.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdvertiserApplication"
+            examples:
+              advertiser:
+                value:
+                  name: Northwind Coffee
+                  category: food
+                  country: US
+      responses:
+        "201":
+          description: The advertiser, KYB pending.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Advertiser"
+              examples:
+                advertiser:
+                  $ref: "#/components/examples/Advertiser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/me/campaigns:
+    get:
+      operationId: listMyCampaigns
+      tags: [ads]
+      summary: Your campaigns
+      description: The caller's campaigns, newest first. 404 when the account is not an advertiser. Step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of campaigns.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createMyCampaign
+      tags: [ads]
+      summary: Submit your campaign for review
+      description: >-
+        Promotes one of the caller's own published videos; ads ops review
+        it before it runs, and only once the business is verified. Rejected
+        businesses get 422 advertiser-rejected. Step-up MFA required.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MyCampaignRequest"
+            examples:
+              campaign:
+                value:
+                  name: Winter blend launch
+                  format: spark
+                  video_id: 7d9f1b3c-5e6a-4c8e-9a0b-1c3e5a7c9e2b
+                  landing_url: https://northwind.example/winter
+                  countries: [US, CA]
+                  min_age: 18
+                  budget:
+                    currency: USD
+                    minor_units: 500000
+                  starts_on: "2026-12-15"
+                  ends_on: "2027-01-15"
+      responses:
+        "201":
+          description: The campaign, in review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+              examples:
+                campaign:
+                  $ref: "#/components/examples/Campaign"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /ads/me/billing:
+    get:
+      operationId: getMyBilling
+      tags: [ads]
+      summary: Your ad money
+      description: Funds, credit, reserved and spent budget per currency for the caller's advertiser. 404 when not an advertiser. Step-up MFA required.
+      responses:
+        "200":
+          description: The billing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdvertiserBilling"
+              examples:
+                billing:
+                  value:
+                    advertiser_id: 3c5e7a9b-1d2f-4a6c-8e0b-2d4f6a8c0e1a
+                    currencies:
+                      - currency: USD
+                        funds: 250000
+                        credit_limit: 0
+                        reserved: 120000
+                        spent: 30000
+                        available: 130000
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -8165,6 +8459,338 @@ paths:
           $ref: "#/components/responses/Error"
 
 
+  /settings:
+    get:
+      operationId: getSettings
+      tags: [users]
+      summary: Your settings
+      description: >-
+        The caller's privacy, notification, content and screen-time settings
+        as they chose them, what the server enforces (effective: with a
+        paired parent's controls on top) and the parent, if any. Users who
+        never changed anything get the defaults.
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSettings"
+              examples:
+                defaults:
+                  $ref: "#/components/examples/AccountSettings"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putSettings
+      tags: [users]
+      summary: Save your settings
+      description: >-
+        Replaces the caller's whole settings document. Keywords and
+        interests are trimmed, lower-cased and de-duplicated. Comments,
+        mentions and direct messages are enforced by the server; a parent's
+        controls stay on top. Safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Settings"
+            examples:
+              defaults:
+                $ref: "#/components/examples/Settings"
+      responses:
+        "200":
+          description: The settings now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountSettings"
+              examples:
+                saved:
+                  $ref: "#/components/examples/AccountSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /wellbeing/usage:
+    get:
+      operationId: getScreenTime
+      tags: [users]
+      summary: Your screen time
+      description: The caller's time in the app for each of the last 14 UTC days (oldest first), with daily averages for the last 7 days and the 7 before. Kept for 90 days.
+      responses:
+        "200":
+          description: Screen time.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScreenTime"
+              examples:
+                week:
+                  $ref: "#/components/examples/ScreenTime"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /wellbeing/usage/{day}:
+    parameters:
+      - name: day
+        in: path
+        required: true
+        description: The UTC day, yesterday, today or tomorrow (for clocks across midnight); other days return 422.
+        schema:
+          type: string
+          format: date
+    put:
+      operationId: recordScreenTime
+      tags: [users]
+      summary: Report screen time
+      description: The app's running total of seconds in the app for one UTC day. The server keeps the largest total it was sent, so repeats and late reports are safe.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScreenTimeReport"
+            examples:
+              half_hour:
+                value:
+                  seconds: 1800
+      responses:
+        "204":
+          description: Stored.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/invites:
+    post:
+      operationId: createFamilyInvite
+      tags: [users]
+      summary: Make a family pairing code
+      description: >-
+        A one-time code, valid for 15 minutes, that a teen enters on their
+        phone to be paired with the caller as their parent. Making a new
+        code cancels the caller's older one. An account managed by a parent
+        cannot make codes (422 family-teen).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "201":
+          description: The code.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FamilyInvite"
+              examples:
+                code:
+                  value:
+                    code: K7QM-4XRT
+                    expires_at: "2026-12-13T10:15:00Z"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/links:
+    get:
+      operationId: getFamily
+      tags: [users]
+      summary: Your family pairing
+      description: The teens the caller manages and the caller's own parent, if any.
+      responses:
+        "200":
+          description: The family.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Family"
+              examples:
+                parent:
+                  value:
+                    teens:
+                      - parent_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        teen_id: 7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f
+                        controls:
+                          daily_limit_minutes: 60
+                          restricted_mode: true
+                          direct_messages_off: false
+                          search_limited: false
+                        created_at: "2026-12-13T10:02:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: joinFamily
+      tags: [users]
+      summary: Pair with a parent
+      description: >-
+        Redeems a parent's code: the caller becomes a managed account and
+        the parent can set their controls and see their screen time. Wrong
+        or expired codes return 422 family-code-invalid; an account that is
+        already paired, manages others, or a full family (5 accounts) also
+        return 422.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FamilyJoinRequest"
+            examples:
+              code:
+                value:
+                  code: K7QM-4XRT
+      responses:
+        "201":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FamilyLink"
+              examples:
+                link:
+                  $ref: "#/components/examples/FamilyLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/links/{teen_id}:
+    parameters:
+      - $ref: "#/components/parameters/TeenId"
+    delete:
+      operationId: unpairFamily
+      tags: [users]
+      summary: Unpair
+      description: Removes a family link. The parent or the teen may do it; anyone else gets 404.
+      responses:
+        "204":
+          description: Unpaired.
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/links/{teen_id}/controls:
+    parameters:
+      - $ref: "#/components/parameters/TeenId"
+    put:
+      operationId: setFamilyControls
+      tags: [users]
+      summary: Set a teen's controls
+      description: The parent's controls for a paired teen. They override the teen's own settings. Anyone but the teen's parent gets 404. Safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FamilyControls"
+            examples:
+              strict:
+                value:
+                  daily_limit_minutes: 60
+                  restricted_mode: true
+                  direct_messages_off: true
+                  search_limited: false
+      responses:
+        "200":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FamilyLink"
+              examples:
+                link:
+                  $ref: "#/components/examples/FamilyLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /family/links/{teen_id}/usage:
+    parameters:
+      - $ref: "#/components/parameters/TeenId"
+    get:
+      operationId: getTeenScreenTime
+      tags: [users]
+      summary: A teen's screen time
+      description: A paired teen's screen time, for their parent. Anyone else gets 404.
+      responses:
+        "200":
+          description: Screen time.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScreenTime"
+              examples:
+                week:
+                  $ref: "#/components/examples/ScreenTime"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -8188,6 +8814,14 @@ components:
         type: integer
 
   parameters:
+    TeenId:
+      name: teen_id
+      in: path
+      required: true
+      description: The paired teen's user ID.
+      schema:
+        type: string
+        format: uuid
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -8351,6 +8985,279 @@ components:
         format: uuid
 
   schemas:
+    SystemHealth:
+      type: object
+      required: [checked_at, monitoring, incidents, components]
+      properties:
+        checked_at:
+          type: string
+          format: date-time
+        monitoring:
+          type: boolean
+          description: Whether Prometheus answered.
+        incidents:
+          type: array
+          items:
+            $ref: "#/components/schemas/Incident"
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/HealthComponent"
+    Incident:
+      type: object
+      required: [name, severity, state, summary, runbook, since]
+      properties:
+        name:
+          type: string
+        severity:
+          type: string
+          description: page (wake someone) or ticket (next working day).
+        state:
+          type: string
+          enum: [firing, pending]
+        summary:
+          type: string
+        runbook:
+          type: string
+          description: The runbook to follow, a path in docs/runbooks or a URL.
+        since:
+          type: string
+          format: date-time
+    HealthComponent:
+      type: object
+      required: [name, status, detail, latency_ms]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [up, degraded, down]
+        detail:
+          type: string
+        latency_ms:
+          type: integer
+          format: int64
+    Audience:
+      type: string
+      description: Who may do something. friends = you follow each other.
+      enum: [everyone, followers, friends, no_one, only_me]
+    PrivacySettings:
+      type: object
+      additionalProperties: false
+      required: [private_account, suggest_account, comments, mentions, duet, stitch, downloads, direct_messages, liked_videos_public]
+      properties:
+        private_account:
+          type: boolean
+          description: Only followers see the profile's videos and playlists.
+        suggest_account:
+          type: boolean
+        comments:
+          $ref: "#/components/schemas/Audience"
+        mentions:
+          type: string
+          enum: [everyone, friends, no_one]
+        duet:
+          $ref: "#/components/schemas/Audience"
+        stitch:
+          $ref: "#/components/schemas/Audience"
+        downloads:
+          type: boolean
+        direct_messages:
+          type: string
+          enum: [everyone, friends, no_one]
+        liked_videos_public:
+          type: boolean
+    NotificationSettings:
+      type: object
+      additionalProperties: false
+      description: Which pushes the user wants. Activity in the app always lists everything.
+      required: [likes, comments, new_followers, mentions, direct_messages, live, quiet_hours, weekly_summary]
+      properties:
+        likes:
+          type: boolean
+        comments:
+          type: boolean
+        new_followers:
+          type: boolean
+        mentions:
+          type: boolean
+        direct_messages:
+          type: boolean
+        live:
+          type: boolean
+        quiet_hours:
+          type: string
+          enum: ["off", "22-07", "23-08"]
+        weekly_summary:
+          type: boolean
+    ContentSettings:
+      type: object
+      additionalProperties: false
+      required: [restricted_mode, keywords, topics]
+      properties:
+        restricted_mode:
+          type: boolean
+        keywords:
+          type: array
+          description: Videos whose caption contains one of these are left out of the feed.
+          maxItems: 200
+          items:
+            type: string
+            maxLength: 40
+        topics:
+          type: object
+          description: Topic to level, 1 (less), 2 (default) or 3 (more).
+          maxProperties: 30
+          propertyNames:
+            minLength: 1
+            maxLength: 40
+          additionalProperties:
+            type: integer
+            minimum: 1
+            maximum: 3
+    WellbeingSettings:
+      type: object
+      additionalProperties: false
+      required: [daily_limit_minutes, sleep_reminder, break_reminder]
+      properties:
+        daily_limit_minutes:
+          type: integer
+          description: 0 is off.
+          enum: [0, 30, 45, 60, 90, 120]
+        sleep_reminder:
+          type: boolean
+        break_reminder:
+          type: boolean
+    Settings:
+      type: object
+      additionalProperties: false
+      required: [privacy, notifications, content, interests, wellbeing]
+      properties:
+        privacy:
+          $ref: "#/components/schemas/PrivacySettings"
+        notifications:
+          $ref: "#/components/schemas/NotificationSettings"
+        content:
+          $ref: "#/components/schemas/ContentSettings"
+        interests:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            maxLength: 40
+        wellbeing:
+          $ref: "#/components/schemas/WellbeingSettings"
+    FamilyControls:
+      type: object
+      additionalProperties: false
+      required: [daily_limit_minutes, restricted_mode, direct_messages_off, search_limited]
+      properties:
+        daily_limit_minutes:
+          type: integer
+          description: 0 leaves the teen's own limit.
+          enum: [0, 30, 45, 60, 90, 120]
+        restricted_mode:
+          type: boolean
+        direct_messages_off:
+          type: boolean
+        search_limited:
+          type: boolean
+          description: No people or LIVE search.
+    AccountSettings:
+      type: object
+      required: [settings, effective]
+      properties:
+        settings:
+          $ref: "#/components/schemas/Settings"
+        effective:
+          $ref: "#/components/schemas/Settings"
+        managed_by:
+          type: string
+          format: uuid
+          description: The paired parent, if any.
+        controls:
+          $ref: "#/components/schemas/FamilyControls"
+    ScreenTimeDay:
+      type: object
+      required: [day, seconds]
+      properties:
+        day:
+          type: string
+          format: date
+        seconds:
+          type: integer
+          format: int32
+    ScreenTime:
+      type: object
+      required: [days, this_week_average, last_week_average, daily_limit_minutes]
+      properties:
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScreenTimeDay"
+        this_week_average:
+          type: integer
+          format: int32
+          description: Seconds per day over the last 7 days.
+        last_week_average:
+          type: integer
+          format: int32
+        daily_limit_minutes:
+          type: integer
+          description: The limit in force, 0 if none.
+    ScreenTimeReport:
+      type: object
+      additionalProperties: false
+      required: [seconds]
+      properties:
+        seconds:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 86400
+    FamilyInvite:
+      type: object
+      required: [code, expires_at]
+      properties:
+        code:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    FamilyJoinRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 20
+    FamilyLink:
+      type: object
+      required: [parent_id, teen_id, controls, created_at]
+      properties:
+        parent_id:
+          type: string
+          format: uuid
+        teen_id:
+          type: string
+          format: uuid
+        controls:
+          $ref: "#/components/schemas/FamilyControls"
+        created_at:
+          type: string
+          format: date-time
+    Family:
+      type: object
+      required: [teens]
+      properties:
+        teens:
+          type: array
+          items:
+            $ref: "#/components/schemas/FamilyLink"
+        parent:
+          $ref: "#/components/schemas/FamilyLink"
     Problem:
       type: object
       description: RFC 9457 problem details.
@@ -8528,8 +9435,13 @@ components:
       required: [content_type, size_bytes]
       properties:
         content_type:
+          description: >-
+            A video, a photo post (JPEG or PNG, up to 20 MB and 8192 x 8192
+            pixels) or a text post (UTF-8 text/plain, up to 4 KB). The
+            media pipeline turns photos and text into a short video
+            (ADR 0046).
           type: string
-          enum: [video/mp4, video/quicktime, video/webm]
+          enum: [video/mp4, video/quicktime, video/webm, image/jpeg, image/png, text/plain]
         size_bytes:
           type: integer
           format: int64
@@ -8538,12 +9450,17 @@ components:
           description: >-
             Exact size of the file. 2 GiB is the platform ceiling; an
             environment may set a lower limit, and a size above it returns
-            422 (upload-too-large).
+            422 (upload-too-large), as does a photo over 20 MB or a text
+            post over 4 KB.
         caption:
           type: string
           maxLength: 2200
         look:
           $ref: "#/components/schemas/CameraLook"
+        edit:
+          $ref: "#/components/schemas/VideoEdit"
+        remix:
+          $ref: "#/components/schemas/RemixRequest"
         sound_id:
           description: >-
             A sound picked in the camera (ADR 0041). The media pipeline
@@ -8551,6 +9468,81 @@ components:
             An unknown or unlisted sound returns 422 (sound-unavailable).
           type: string
           format: uuid
+        audience:
+          $ref: "#/components/schemas/VideoAudience"
+        allow_comments:
+          description: Comments on (default) or off.
+          type: boolean
+        allow_duet:
+          description: Duet and Stitch on (default) or off.
+          type: boolean
+        location:
+          description: A place name shown under the caption; empty for none.
+          type: string
+          maxLength: 60
+        cover_ms:
+          description: >-
+            The frame, in milliseconds from the start, used as the cover
+            (thumbnail). Past the end of the video, or left out, the cover
+            is taken at 1 second.
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 600000
+        publish_at:
+          description: >-
+            Schedule the post: it is published at this time instead of when
+            processing ends. Must be 15 minutes to 30 days ahead, else 422
+            (schedule-out-of-range).
+          type: string
+          format: date-time
+
+    RemixRequest:
+      type: object
+      additionalProperties: false
+      required: [video_id, kind]
+      description: >-
+        Make the upload a Duet or Stitch of another published video (ADR
+        0047). The media pipeline joins them: a Duet plays both at once
+        for the upload's length, a Stitch plays the start of the other
+        video and then the upload. The other video must be for everyone,
+        have Duet and Stitch on, and its creator's privacy settings must
+        allow the caller, else 422 (remix-not-allowed); a video that does
+        not exist or is not published returns 422 (remix-unavailable).
+        Only video uploads can be remixes.
+      properties:
+        video_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [duet, stitch]
+        layout:
+          description: Duet layout; side by side when left out.
+          type: string
+          enum: [side, stack, react]
+        swap:
+          description: Duet only. Put the other video first (left, top, or full screen with the upload small).
+          type: boolean
+        stitch_ms:
+          description: Stitch only. How much of the other video plays first; 5 seconds when left out.
+          type: integer
+          format: int32
+          minimum: 1000
+          maximum: 5000
+
+    RemixRef:
+      type: object
+      additionalProperties: false
+      required: [video_id, kind]
+      description: The video a Duet or Stitch answers. It may since have been removed.
+      properties:
+        video_id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [duet, stitch]
 
     CameraLook:
       type: object
@@ -8558,7 +9550,7 @@ components:
       description: >-
         The camera look picked on the phone (ADR 0039): one colour filter
         with its strength, beauty smoothing, brightening and face slimming,
-        and one effect. The phone previews it live; the media pipeline bakes the
+        one effect and one AR mask. The phone previews it live; the media pipeline bakes the
         same look into every rendition and the thumbnail. Leave a field
         out for none.
       properties:
@@ -8593,7 +9585,163 @@ components:
             pipeline finds faces in every frame and applies the same warp.
         effect:
           type: string
-          enum: [vignette, grain, chroma, mirror, pixelate, glow]
+          enum: [vignette, grain, chroma, mirror, pixelate, glow, snow, hearts, sparkle]
+          description: >-
+            snow, hearts and sparkle are animated (ADR 0050): particles at
+            fixed golden-ratio positions moving with the video's time.
+        mask:
+          type: string
+          enum: [glasses, crown, cat, blush]
+          description: >-
+            AR mask (ADR 0050) that follows up to two faces. The phone tracks
+            faces live; the media pipeline finds faces in the frames and
+            draws the same mask.
+
+    VideoEdit:
+      type: object
+      additionalProperties: false
+      description: >-
+        What the creator did in the camera and the Edit screen (ADR 0046).
+        The media pipeline applies it before the renditions and the cover:
+        trim, then speed and the voice effect, then the camera look, then
+        text, stickers and captions on top. Times of text and captions are
+        on the edited clip's timeline (after trim and speed). A part the
+        pipeline cannot apply is left out rather than failing the video.
+      properties:
+        speed:
+          description: Playback speed recorded in the camera (0.25 to 4; 1 when left out).
+          type: number
+          format: double
+          minimum: 0.25
+          maximum: 4
+        trim_start_ms:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 600000
+        trim_end_ms:
+          description: End of the kept part; left out keeps the rest of the clip.
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 600000
+        voice:
+          description: Voice effect on the recorded audio.
+          type: string
+          enum: [chipmunk, deep, robot, echo, megaphone]
+        texts:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/EditText"
+        stickers:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/EditSticker"
+        captions:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/EditCaption"
+        duration_ms:
+          description: How long a photo or text post plays (6 s when left out).
+          type: integer
+          format: int32
+          minimum: 3000
+          maximum: 15000
+        background:
+          description: Background colour of a text post.
+          type: string
+          enum: [night, lime, coral, sky, sand, violet]
+
+    EditText:
+      type: object
+      additionalProperties: false
+      required: [text, x, y]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 100
+        x:
+          description: Centre, as a fraction of the frame width.
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        y:
+          description: Centre, as a fraction of the frame height.
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        size:
+          description: Font height as a fraction of the frame height (0.06 when left out).
+          type: number
+          format: double
+          minimum: 0.02
+          maximum: 0.2
+        color:
+          type: string
+          pattern: "^#[0-9A-Fa-f]{6}$"
+        box:
+          description: Draw the text on a dark box.
+          type: boolean
+        start_ms:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 600000
+        end_ms:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 600000
+
+    EditSticker:
+      type: object
+      additionalProperties: false
+      required: [kind, x, y]
+      properties:
+        kind:
+          type: string
+          enum: [wow, lol, omg, love, yum, new, hot, follow]
+        x:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        y:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        scale:
+          type: number
+          format: double
+          minimum: 0.5
+          maximum: 3
+
+    EditCaption:
+      type: object
+      additionalProperties: false
+      required: [text, start_ms, end_ms]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 120
+        start_ms:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 600000
+        end_ms:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 600000
 
     UploadTicket:
       type: object
@@ -8620,9 +9768,34 @@ components:
       description: >-
         in_review is the new-account hold: one of the first 3 videos of an
         account under 24 hours old waits for a moderator, visible only to
-        its creator and moderators.
+        its creator and moderators. scheduled is a processed video waiting
+        for its publish_at time.
       type: string
-      enum: [awaiting_upload, uploaded, processing, in_review, published, rejected, removed]
+      enum: [awaiting_upload, uploaded, processing, in_review, scheduled, published, rejected, removed]
+
+    VideoAudience:
+      description: >-
+        Who can watch (ADR 0045): everyone (default), friends (the creator
+        and people who follow each other with them) or only_me. Only
+        videos for everyone appear in For You, search, sounds and
+        playlists, and only they can be promoted.
+      type: string
+      enum: [everyone, friends, only_me]
+
+    VideoOptionsPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        audience:
+          $ref: "#/components/schemas/VideoAudience"
+        allow_comments:
+          type: boolean
+        allow_duet:
+          type: boolean
+        location:
+          type: string
+          maxLength: 60
 
     Video:
       type: object
@@ -8657,6 +9830,21 @@ components:
           description: The sound the video uses (its own original sound, or one picked in the camera).
           type: string
           format: uuid
+        audience:
+          $ref: "#/components/schemas/VideoAudience"
+        allow_comments:
+          type: boolean
+        allow_duet:
+          type: boolean
+        location:
+          description: Place name shown under the caption; left out when none.
+          type: string
+        publish_at:
+          description: The scheduled publish time; shown to the creator only.
+          type: string
+          format: date-time
+        remix:
+          $ref: "#/components/schemas/RemixRef"
 
     Playback:
       description: Where to stream a published video. Present once the media pipeline has transcoded it.
@@ -8727,6 +9915,9 @@ components:
           type: string
         link:
           type: [string, "null"]
+        private_account:
+          type: boolean
+          description: Only followers see this account's videos and playlists; for anyone else those lists are empty.
 
     VideoStats:
       type: object
@@ -8820,7 +10011,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided]
+      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention]
 
     Notification:
       type: object
@@ -10567,6 +11758,75 @@ components:
           description: The advertiser's https page ("Learn more").
           type: string
 
+    MyCampaignRequest:
+      type: object
+      additionalProperties: false
+      required: [name, format, video_id, landing_url, countries, budget, starts_on, ends_on]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+        format: { $ref: "#/components/schemas/CampaignFormat" }
+        video_id:
+          description: A published video of the advertiser's own account.
+          type: string
+          format: uuid
+        landing_url:
+          type: string
+          format: uri
+          pattern: "^https://"
+          maxLength: 500
+        countries:
+          description: ISO 3166-1 alpha-2 codes.
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+            pattern: "^[A-Z]{2}$"
+        min_age:
+          description: Youngest audience. Ads never target anyone under 18.
+          type: integer
+          minimum: 18
+          maximum: 99
+          default: 18
+        budget: { $ref: "#/components/schemas/Money" }
+        starts_on: { type: string, format: date }
+        ends_on:
+          description: On or after starts_on.
+          type: string
+          format: date
+        excluded_tags:
+          description: Brand safety. Hashtags (without #) the ad must never appear next to in the feed.
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 51
+
+    AdvertiserApplication:
+      type: object
+      additionalProperties: false
+      required: [name, category, country]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+          pattern: "[^\t\n\v\f\r \u0085   -     　]" # not only whitespace; the server trims
+        category: { $ref: "#/components/schemas/AdvertiserCategory" }
+        country:
+          description: ISO 3166-1 alpha-2 code.
+          type: string
+          pattern: "^[A-Z]{2}$"
+        licence_number:
+          description: The regulator's licence number; required for financial services, checked at KYB.
+          type: string
+          maxLength: 60
+
     CampaignRequest:
       type: object
       additionalProperties: false
@@ -10851,6 +12111,12 @@ components:
         playback:
           description: Present while LIVE. For a followers-only stream, only in a single-stream response to someone allowed to watch; the URL then carries a 10-minute playback ticket.
           $ref: "#/components/schemas/LivePlayback"
+        reconnecting:
+          description: >-
+            The creator's encoder dropped and the stream is waiting for it
+            to come back (up to 30 seconds, ADR 0048). Viewers see a
+            "reconnecting" note; the stream ends if it does not return.
+          type: boolean
 
     LivePlayback:
       type: object
@@ -11742,6 +13008,43 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Appeal" }
   examples:
+    Settings:
+      value:
+        privacy: { private_account: false, suggest_account: true, comments: everyone, mentions: everyone, duet: everyone, stitch: followers, downloads: true, direct_messages: friends, liked_videos_public: false }
+        notifications: { likes: true, comments: true, new_followers: true, mentions: true, direct_messages: true, live: true, quiet_hours: "22-07", weekly_summary: true }
+        content: { restricted_mode: false, keywords: [spoiler], topics: { cooking: 3, gaming: 1 } }
+        interests: [cooking, travel]
+        wellbeing: { daily_limit_minutes: 60, sleep_reminder: true, break_reminder: false }
+    AccountSettings:
+      value:
+        settings:
+          privacy: { private_account: false, suggest_account: true, comments: everyone, mentions: everyone, duet: everyone, stitch: followers, downloads: true, direct_messages: friends, liked_videos_public: false }
+          notifications: { likes: true, comments: true, new_followers: true, mentions: true, direct_messages: true, live: true, quiet_hours: "22-07", weekly_summary: true }
+          content: { restricted_mode: false, keywords: [spoiler], topics: { cooking: 3, gaming: 1 } }
+          interests: [cooking, travel]
+          wellbeing: { daily_limit_minutes: 0, sleep_reminder: true, break_reminder: false }
+        effective:
+          privacy: { private_account: false, suggest_account: true, comments: everyone, mentions: everyone, duet: everyone, stitch: followers, downloads: true, direct_messages: no_one, liked_videos_public: false }
+          notifications: { likes: true, comments: true, new_followers: true, mentions: true, direct_messages: true, live: true, quiet_hours: "22-07", weekly_summary: true }
+          content: { restricted_mode: true, keywords: [spoiler], topics: { cooking: 3, gaming: 1 } }
+          interests: [cooking, travel]
+          wellbeing: { daily_limit_minutes: 60, sleep_reminder: true, break_reminder: false }
+        managed_by: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        controls: { daily_limit_minutes: 60, restricted_mode: true, direct_messages_off: true, search_limited: false }
+    ScreenTime:
+      value:
+        days:
+          - { day: "2026-12-12", seconds: 3120 }
+          - { day: "2026-12-13", seconds: 1800 }
+        this_week_average: 2760
+        last_week_average: 3300
+        daily_limit_minutes: 60
+    FamilyLink:
+      value:
+        parent_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+        teen_id: 7c1e2d3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f
+        controls: { daily_limit_minutes: 60, restricted_mode: true, direct_messages_off: false, search_limited: false }
+        created_at: "2026-12-13T10:02:00Z"
     AccessRequest:
       value: { id: 9b2e7c41-0d3a-4f6e-8b15-2a7c9d4e6f80, user_id: 3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b, username: hana, role: finance, reason: Covers payouts while Lea is away, requested_by: 0e4d8a2b-6c1f-4b3a-9d7e-5f2a1c8b4e60, status: approved, decided_by: 7c3a9e1d-2b4f-4a6c-8e0d-1f5b3a7c9e24, decision_note: Confirmed with the CFO, created_at: "2026-12-10T08:15:00Z", decided_at: "2026-12-10T08:40:00Z" }
     Rule:

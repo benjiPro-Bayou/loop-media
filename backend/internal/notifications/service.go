@@ -30,11 +30,13 @@ const (
 	KindAccountAction  = "account_action"
 	KindVideoRemoved   = "video_removed"
 	KindAppealDecided  = "appeal_decided"
+	// KindMention: see mentions.go.
 )
 
 // Subjects are the events the consumer subscribes to.
 var Subjects = []string{events.SubjectUserFollowed, events.SubjectVideoLiked, events.SubjectCommentCreated, events.SubjectReportDecided, events.SubjectVideoRejected,
-	events.SubjectTicketReplied, events.SubjectAccountActioned, events.SubjectContentRemoved, events.SubjectAppealDecided}
+	events.SubjectTicketReplied, events.SubjectAccountActioned, events.SubjectContentRemoved, events.SubjectAppealDecided,
+	events.SubjectVideoPublished}
 
 // Notification is one item in a user's activity.
 type Notification struct {
@@ -97,6 +99,7 @@ type service struct {
 	pool *pgxpool.Pool
 	q    *store.Queries
 	live realtime.Notifier
+	aud  Audience
 }
 
 type payload struct {
@@ -115,6 +118,14 @@ type payload struct {
 	Requester  uuid.UUID `json:"requester_id"`
 	Action     string    `json:"action"`
 	AppealID   uuid.UUID `json:"appeal_id"`
+	// Body (comment.created) and Caption (video.published) carry @mentions.
+	Body        string     `json:"body"`
+	Caption     string     `json:"caption"`
+	PublishedAt *time.Time `json:"published_at"`
+	// Audience and Update (video.published, ADR 0045): a video only its
+	// creator sees, or a changed audience, mentions nobody.
+	Audience string `json:"audience"`
+	Update   bool   `json:"update"`
 }
 
 func ref(id uuid.UUID) uuid.NullUUID { return uuid.NullUUID{UUID: id, Valid: id != uuid.Nil} }
@@ -124,7 +135,19 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 	if err := json.Unmarshal(body, &p); err != nil {
 		return nil // malformed events are skipped, not retried forever
 	}
-	n := store.InsertNotificationParams{ID: id, CreatedAt: time.Now().UTC()}
+	now := time.Now().UTC()
+	mentions, err := s.aud.mentioned(ctx, id, subject, p, now)
+	if err != nil {
+		return err
+	}
+	for _, m := range mentions {
+		err := s.insert(ctx, store.InsertNotificationParams{ID: m.ID, UserID: m.UserID, Kind: KindMention, ActorID: ref(m.ActorID),
+			VideoID: ref(m.VideoID), CommentID: ref(m.Comment), CreatedAt: now})
+		if err != nil {
+			return err
+		}
+	}
+	n := store.InsertNotificationParams{ID: id, CreatedAt: now}
 	switch subject {
 	case events.SubjectUserFollowed:
 		n.UserID, n.Kind, n.ActorID = p.FolloweeID, KindFollow, ref(p.FollowerID)
@@ -151,10 +174,14 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 	if n.UserID == uuid.Nil || (n.ActorID.Valid && n.ActorID.UUID == n.UserID) {
 		return nil
 	}
+	return s.insert(ctx, n)
+}
+
+func (s *service) insert(ctx context.Context, n store.InsertNotificationParams) error {
 	if err := s.q.InsertNotification(ctx, n); err != nil {
 		return err
 	}
-	s.live.Notify(ctx, n.UserID, realtime.Frame{Type: realtime.TypeNotification, Data: map[string]string{"id": id.String(), "kind": n.Kind}})
+	s.live.Notify(ctx, n.UserID, realtime.Frame{Type: realtime.TypeNotification, Data: map[string]string{"id": n.ID.String(), "kind": n.Kind}})
 	return nil
 }
 

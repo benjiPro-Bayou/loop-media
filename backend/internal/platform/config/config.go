@@ -61,6 +61,10 @@ type CoreAPI struct {
 	LokiURL         string // Loki HTTP API for the admin Logs screen; empty turns it off
 	LokiCAFile      string
 	LokiTenant      string
+	// PrometheusURL is Prometheus's HTTP API for the admin Overview's
+	// incidents and scrape targets (ADR 0043); empty leaves them out.
+	PrometheusURL    string
+	PrometheusCAFile string
 	// Roles & access (ADR 0026): Keycloak admin API through a service
 	// account. An empty DirectoryURL turns the Roles screen off.
 	DirectoryURL          string // Keycloak base URL, e.g. http://keycloak:8080/auth
@@ -151,6 +155,8 @@ func LoadCoreAPI() (CoreAPI, error) {
 		LiveAPITokenFile:        os.Getenv("LOOP_LIVE_API_TOKEN_FILE"),
 		LokiURL:                 os.Getenv("LOOP_LOKI_URL"),
 		LokiCAFile:              os.Getenv("LOOP_LOKI_CA_FILE"),
+		PrometheusURL:           os.Getenv("LOOP_PROMETHEUS_URL"),
+		PrometheusCAFile:        os.Getenv("LOOP_PROMETHEUS_CA_FILE"),
 		LokiTenant:              os.Getenv("LOOP_LOKI_TENANT"),
 		DirectoryURL:            os.Getenv("LOOP_KEYCLOAK_ADMIN_URL"),
 		DirectoryRealm:          envOr("LOOP_KEYCLOAK_REALM", "loop"),

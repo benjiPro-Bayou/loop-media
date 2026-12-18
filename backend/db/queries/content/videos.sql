@@ -1,6 +1,8 @@
 -- name: InsertVideo :one
-INSERT INTO content.videos (id, creator_id, state, caption, content_type, size_bytes, object_key, look, sound_id)
-VALUES (sqlc.arg(id), sqlc.arg(creator_id), 'awaiting_upload', sqlc.arg(caption), sqlc.arg(content_type), sqlc.arg(size_bytes), sqlc.arg(object_key), sqlc.narg(look), sqlc.narg(sound_id))
+INSERT INTO content.videos (id, creator_id, state, caption, content_type, size_bytes, object_key, look, sound_id,
+                            audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix)
+VALUES (sqlc.arg(id), sqlc.arg(creator_id), 'awaiting_upload', sqlc.arg(caption), sqlc.arg(content_type), sqlc.arg(size_bytes), sqlc.arg(object_key), sqlc.narg(look), sqlc.narg(sound_id),
+        sqlc.arg(audience), sqlc.arg(allow_comments), sqlc.arg(allow_duet), sqlc.arg(location), sqlc.narg(cover_ms), sqlc.narg(publish_at), sqlc.narg(edit), sqlc.narg(remix_of), sqlc.narg(remix))
 RETURNING *;
 
 -- name: GetVideo :one
@@ -16,7 +18,7 @@ RETURNING *;
 
 -- name: ListPublished :many
 SELECT * FROM content.videos
-WHERE state = 'published'
+WHERE state = 'published' AND audience = 'everyone'
   AND (sqlc.narg(after_at)::timestamptz IS NULL
        OR (published_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
 ORDER BY published_at DESC, id DESC
@@ -34,11 +36,13 @@ WHERE id = sqlc.arg(id) AND state <> 'removed'
 RETURNING *;
 
 -- name: ListByCreator :many
--- Published videos, plus the creator's own unpublished ones when
--- include_own is set. Removed videos never appear.
+-- Published videos the viewer may watch (friend: they follow each
+-- other), plus all the creator's own videos when include_own is set.
+-- Removed videos never appear.
 SELECT * FROM content.videos
 WHERE creator_id = sqlc.arg(creator_id)
-  AND (state = 'published' OR (sqlc.arg(include_own)::boolean AND state <> 'removed'))
+  AND ((state = 'published' AND (audience = 'everyone' OR (audience = 'friends' AND sqlc.arg(friend)::boolean)))
+       OR (sqlc.arg(include_own)::boolean AND state <> 'removed'))
   AND (sqlc.narg(after_at)::timestamptz IS NULL
        OR (created_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
 ORDER BY created_at DESC, id DESC
@@ -46,7 +50,7 @@ LIMIT sqlc.arg(row_limit);
 
 -- name: ListPublishedAfter :many
 -- Keyset walk over published videos, for "core-api search-reindex".
-SELECT * FROM content.videos WHERE state = 'published' AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);
+SELECT * FROM content.videos WHERE state = 'published' AND audience = 'everyone' AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);
 
 -- name: MarkTranscoded :one
 -- The media pipeline finished. Only an uploaded video moves on, so a
@@ -91,7 +95,31 @@ SELECT count(*) FROM content.videos
 WHERE creator_id = sqlc.arg(creator_id) AND media_prefix IS NOT NULL AND id <> sqlc.arg(id);
 
 -- name: ReleaseVideo :one
--- A moderator cleared a held video (new-account hold).
-UPDATE content.videos SET state = 'published', published_at = now()
+-- A moderator cleared a held video (new-account hold). A video with a
+-- publish time still ahead waits for it.
+UPDATE content.videos
+SET state = CASE WHEN publish_at > now() THEN 'scheduled'::content.video_state ELSE 'published'::content.video_state END,
+    published_at = CASE WHEN publish_at > now() THEN NULL ELSE now() END
 WHERE id = sqlc.arg(id) AND state = 'in_review'
+RETURNING *;
+
+-- name: UpdatePostOptions :one
+UPDATE content.videos
+SET audience = coalesce(sqlc.narg(audience), audience),
+    allow_comments = coalesce(sqlc.narg(allow_comments), allow_comments),
+    allow_duet = coalesce(sqlc.narg(allow_duet), allow_duet),
+    location = coalesce(sqlc.narg(location), location)
+WHERE id = sqlc.arg(id) AND state <> 'removed'
+RETURNING *;
+
+-- name: ScheduleVideo :one
+-- After the media pipeline: publish later instead of now.
+UPDATE content.videos SET state = 'scheduled'
+WHERE id = sqlc.arg(id) AND state IN ('uploaded', 'in_review') AND publish_at > now()
+RETURNING *;
+
+-- name: PublishDue :many
+-- Scheduled videos whose time has come.
+UPDATE content.videos SET state = 'published', published_at = publish_at
+WHERE state = 'scheduled' AND publish_at <= sqlc.arg(now)
 RETURNING *;

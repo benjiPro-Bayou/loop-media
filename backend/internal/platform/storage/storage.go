@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -162,4 +163,14 @@ func (b Bucket) Put(ctx context.Context, key string, data []byte, contentType st
 // Remove deletes one object.
 func (b Bucket) Remove(ctx context.Context, key string) error {
 	return b.Store.Remove(ctx, b.Name, key)
+}
+
+// Ping checks that the object store answers and bucket exists, for the
+// admin health panel.
+func (m *MinIO) Ping(ctx context.Context, bucket string) error {
+	ok, err := m.client.BucketExists(ctx, bucket)
+	if err == nil && !ok {
+		err = fmt.Errorf("bucket %s missing", bucket)
+	}
+	return err
 }

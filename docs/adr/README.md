@@ -46,6 +46,15 @@ lists the same decisions by D-number; this table links the two.
 | [0039](0039-camera-looks.md) | Live camera filters, beauty and effects | Accepted | OQ-CL1, OQ-CL2 |
 | [0040](0040-phone-publishing.md) | Go LIVE from the phone (LIVE phase 2) | Accepted | OQ-P1, OQ-P2, OQ-P3 |
 | [0041](0041-discover-sounds-profiles.md) | Discover trends, sounds, LIVE search and profile extras | Accepted | OQ-SN1, OQ-SN2 |
+| [0042](0042-settings-family-mentions.md) | Settings on the server, screen time, family pairing and mentions | Accepted | OQ-ST1, OQ-ST2 |
+| [0043](0043-admin-health-helpdesk-coins.md) | Incidents and system health on the admin Overview; coins in the help desk | Accepted | OQ-HL1 |
+| [0044](0044-advertiser-self-service.md) | Advertiser self-service sign-in | Accepted | OQ-AS1 |
+| [0045](0045-post-options.md) | Post options: cover, location, audience, comments, schedule | Accepted | OQ-PO1, OQ-PO2 |
+| [0046](0046-edits-photo-text-posts.md) | Edit tools, camera speed, photo and text posts | Accepted | OQ-ED1, OQ-ED2 |
+| [0047](0047-duet-stitch.md) | Joining Duet and Stitch videos | Accepted | OQ-RX1, OQ-RX2 |
+| [0048](0048-live-reconnect-abr.md) | LIVE reconnect grace and adaptive bitrate | Accepted | |
+| [0049](0049-iphone-live.md) | Go LIVE from the iPhone camera | Accepted | OQ-IL1, OQ-IL2 |
+| [0050](0050-animated-ar-effects.md) | Animated effects and AR masks | Accepted | OQ-AR1, OQ-AR2 |
 
 ## How to add one
 

@@ -7,23 +7,29 @@ import { AdminShell } from "./Shell";
 
 // Admin 01 Overview (Trust & Safety monitor): queue KPIs, reports received
 // vs. actioned per hour, and the open queue by policy. Refreshes every 30 s
-// as in the design. Incidents and system health have no API yet; they live
-// in Prometheus and Alertmanager (ADR 0011).
+// as in the design. Incidents (alerts firing in Prometheus) and system
+// health come from /admin/health (ADR 0043).
 type Stats = Schemas["ModerationStats"];
+type Health = Schemas["SystemHealth"];
 
 export function OverviewPage() {
   const api = useApi();
   const [stats, setStats] = useState<Stats | null>(null);
   const [at, setAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const load = useCallback(async () => {
-    try {
-      setStats(unwrap(await api.GET("/moderation/stats")));
+    const [s, h] = await Promise.allSettled([api.GET("/moderation/stats").then(unwrap), api.GET("/admin/health").then(unwrap)]);
+    if (s.status === "fulfilled") {
+      setStats(s.value);
       setAt(new Date());
       setError(null);
-    } catch (e) {
-      setError((e as Error).message);
-    }
+    } else setError((s.reason as Error).message);
+    if (h.status === "fulfilled") {
+      setHealth(h.value);
+      setHealthError(null);
+    } else setHealthError((h.reason as Error).message);
   }, [api]);
   useEffect(() => {
     void load();
@@ -100,6 +106,7 @@ export function OverviewPage() {
           </div>
         </>
       ) : null}
+      <SystemHealth health={health} error={healthError} />
     </AdminShell>
   );
 }
@@ -164,5 +171,85 @@ function HourlyChart({ hourly }: { hourly: Stats["hourly"] }) {
         </tbody>
       </table>
     </figure>
+  );
+}
+
+const STATUS_LABEL: Record<Schemas["HealthComponent"]["status"], string> = { up: "Up", degraded: "Degraded", down: "Down" };
+const TONE: Record<Schemas["HealthComponent"]["status"], string | undefined> = { up: "ok", degraded: "warn", down: "bad" };
+
+function SystemHealth({ health, error }: { health: Health | null; error: string | null }) {
+  const down = health?.components.filter((c) => c.status !== "up").length ?? 0;
+  return (
+    <div className="op-grid ad-split">
+      <section className="op-card op-card-pad" aria-labelledby="incidents-h">
+        <div className="op-row">
+          <h2 id="incidents-h" className="op-h2">
+            Incidents
+          </h2>
+          <div className="op-grow" />
+          {health ? <span className="op-pill" data-tone={health.incidents.some((i) => i.state === "firing") ? "bad" : "ok"}>{health.incidents.length ? `${health.incidents.length} open` : "All clear"}</span> : null}
+        </div>
+        {error ? <OpsNotice>Could not load system health: {error}</OpsNotice> : null}
+        {health && !health.monitoring ? <p className="op-mu">Monitoring (Prometheus) did not answer, so alerts are not shown. The checks on the right still run.</p> : null}
+        {health && health.monitoring && health.incidents.length === 0 ? <p className="op-mu">No alerts are firing.</p> : null}
+        {health?.incidents.length ? (
+          <ul className="ad-incidents">
+            {health.incidents.map((i) => (
+              <li key={i.name + i.since}>
+                <div className="op-row">
+                  <span className="op-pill" data-tone={i.state === "firing" ? "bad" : "warn"}>
+                    {i.state === "firing" ? "Firing" : "Pending"}
+                  </span>
+                  <strong className="op-grow">{i.name}</strong>
+                  <span className="op-mono op-mu">{i.severity}</span>
+                </div>
+                <p className="op-mu">
+                  {i.summary || "No summary."} Since {new Date(i.since).toLocaleString()}.
+                  {i.runbook ? <> Runbook: <span className="op-mono">{i.runbook}</span></> : null}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+      <section className="op-card op-card-pad" aria-labelledby="health-h">
+        <div className="op-row">
+          <h2 id="health-h" className="op-h2">
+            System health
+          </h2>
+          <div className="op-grow" />
+          {health ? <span className="op-mu" style={{ fontSize: 12.5 }}>{down ? `${down} need attention` : "Everything up"} · checked {new Date(health.checked_at).toLocaleTimeString()}</span> : null}
+        </div>
+        {health ? (
+          <table className="op-table ad-health">
+            <caption className="ad-sr">Platform components</caption>
+            <thead>
+              <tr>
+                <th scope="col">Component</th>
+                <th scope="col">Status</th>
+                <th scope="col">Detail</th>
+                <th scope="col" className="op-num">ms</th>
+              </tr>
+            </thead>
+            <tbody>
+              {health.components.map((c) => (
+                <tr key={c.name}>
+                  <td>{c.name}</td>
+                  <td>
+                    <span className="op-pill" data-tone={TONE[c.status]}>
+                      {STATUS_LABEL[c.status]}
+                    </span>
+                  </td>
+                  <td className="op-mu">{c.detail}</td>
+                  <td className="op-num op-mono">{c.latency_ms}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : !error ? (
+          <p className="op-mu">Checking…</p>
+        ) : null}
+      </section>
+    </div>
   );
 }

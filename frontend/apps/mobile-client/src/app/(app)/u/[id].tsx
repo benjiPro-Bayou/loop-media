@@ -112,7 +112,7 @@ export default function CreatorProfile() {
         videos={videos}
         sample={sample ? grid.slice(0, 2) : undefined}
         loading={loading}
-        emptyText="No videos yet"
+        emptyText={profile?.private_account && !following && !videos.length ? "This account is private. Follow it to see its videos." : "No videos yet"}
       />
     </Screen>
   );

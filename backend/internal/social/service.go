@@ -57,19 +57,49 @@ type Service interface {
 // New returns the PostgreSQL-backed service.
 // New returns the PostgreSQL-backed service. filter screens comments
 // (ADR 0024); nil means no screening.
-func New(pool *pgxpool.Pool, videos content.Service, people users.Service, filter rules.Filter) Service {
+func New(pool *pgxpool.Pool, videos content.Service, people users.Service, filter rules.Filter, opts ...Option) Service {
 	if filter == nil {
 		filter = rules.None{}
 	}
-	return &service{pool: pool, q: store.New(pool), videos: videos, users: people, filter: filter}
+	s := &service{pool: pool, q: store.New(pool), videos: videos, users: people, filter: filter}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
+// Option configures the service.
+type Option func(*service)
+
+// WithSettings enforces creators' comment settings (ADR 0042).
+func WithSettings(f users.SettingsFunc) Option { return func(s *service) { s.settings = f } }
+
 type service struct {
-	pool   *pgxpool.Pool
-	q      *store.Queries
-	videos content.Service
-	users  users.Service
-	filter rules.Filter
+	pool     *pgxpool.Pool
+	q        *store.Queries
+	videos   content.Service
+	users    users.Service
+	filter   rules.Filter
+	settings users.SettingsFunc
+}
+
+// mayComment applies the creator's "who can comment" setting.
+func (s *service) mayComment(ctx context.Context, creator, author uuid.UUID) error {
+	if s.settings == nil {
+		return nil
+	}
+	st, err := s.settings(ctx, creator)
+	if err != nil {
+		return err
+	}
+	ok, err := users.Reaches(ctx, st.Privacy.Comments, creator, author, s.Follows)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return httpx.Unprocessable("comments-restricted", "Comments are limited", "the creator only takes comments from some people")
+	}
+	return nil
 }
 
 // publishedVideo returns a video that accepts likes and saves.
@@ -107,6 +137,12 @@ func (s *service) CreateComment(ctx context.Context, videoID uuid.UUID, body str
 	if v.State != content.StatePublished {
 		return Comment{}, httpx.Conflict("comments open when the video is published")
 	}
+	if !v.Options.AllowComments && v.CreatorID != p.UserID {
+		return Comment{}, httpx.Unprocessable("comments-off", "Comments are off", "the creator turned comments off for this video")
+	}
+	if err := s.mayComment(ctx, v.CreatorID, p.UserID); err != nil {
+		return Comment{}, err
+	}
 	verdict, err := s.filter.Screen(ctx, rules.SurfaceComment, p.UserID, body)
 	if err != nil {
 		return Comment{}, err
@@ -121,6 +157,8 @@ func (s *service) CreateComment(ctx context.Context, videoID uuid.UUID, body str
 		}
 		if _, err := events.Write(ctx, tx, events.Event{Subject: events.SubjectCommentCreated, Payload: map[string]any{
 			"comment_id": c.ID, "video_id": c.VideoID, "author_id": c.AuthorID, "creator_id": v.CreatorID,
+			// For @mentions (ADR 0042); consumers keep no copy of it.
+			"body": c.Body,
 		}}); err != nil {
 			return err
 		}

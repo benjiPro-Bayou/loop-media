@@ -98,6 +98,11 @@ function Room({ id }: { id: string }) {
     <Screen>
       <View style={styles.stream}>
         {live && stream.playback ? <LivePlayer url={stream.playback.hls_url} /> : <Text style={kit.overlayLabel}>{stream ? "LIVE HAS ENDED" : "CONNECTING…"}</Text>}
+        {live && stream.reconnecting ? (
+          <View style={styles.reconnecting} accessibilityLiveRegion="polite">
+            <Text style={kit.overlayLabel}>THE HOST'S CONNECTION DROPPED. RECONNECTING…</Text>
+          </View>
+        ) : null}
       </View>
       <View style={[styles.top, { paddingTop: insets.top + 6 }]}>
         <Pressable style={styles.host} onPress={() => stream && router.push(`/u/${stream.creator_id}`)} accessibilityRole="button" accessibilityLabel={handle ? `@${handle}` : "Host"}>
@@ -310,6 +315,7 @@ function SampleRoom() {
 }
 
 const styles = StyleSheet.create({
+  reconnecting: { position: "absolute", left: 0, right: 0, top: "45%", alignItems: "center", padding: 12, backgroundColor: "rgba(15,14,13,0.7)" },
   stream: { ...StyleSheet.absoluteFill, backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 10 },
   host: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "rgba(15,14,13,0.6)", borderRadius: radius.pill, padding: 4, paddingRight: 6 },

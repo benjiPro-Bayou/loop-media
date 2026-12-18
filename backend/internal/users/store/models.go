@@ -8,7 +8,34 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type UsersFamilyInvite struct {
+	CodeHash  string
+	ParentID  uuid.UUID
+	ExpiresAt time.Time
+	CreatedAt time.Time
+}
+
+type UsersFamilyLink struct {
+	TeenID    uuid.UUID
+	ParentID  uuid.UUID
+	Controls  []byte
+	CreatedAt time.Time
+}
+
+type UsersScreenTime struct {
+	UserID  uuid.UUID
+	Day     pgtype.Date
+	Seconds int32
+}
+
+type UsersSetting struct {
+	UserID    uuid.UUID
+	Doc       []byte
+	UpdatedAt time.Time
+}
 
 type UsersUser struct {
 	ID          uuid.UUID
