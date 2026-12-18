@@ -48,6 +48,16 @@ func WebhookHandler(svc Service, providers ...Provider) http.Handler {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
+		if c, ok := p.(Confirmer); ok && e.Type == EventCheckoutCompleted {
+			// Credit only what the provider's API confirms (ADR 0051).
+			v, err := c.Confirm(r.Context(), e.Ref)
+			if err != nil {
+				slog.WarnContext(r.Context(), "coins: payment not confirmed yet", "provider", p.Name(), "ref", e.Ref, "err", err)
+				http.Error(w, "try again", http.StatusServiceUnavailable)
+				return
+			}
+			e.Type, e.Currency, e.AmountMinor, e.Reason = v.Type, v.Currency, v.AmountMinor, v.Reason
+		}
 		if err := svc.HandleProviderEvent(r.Context(), p.Name(), e); err != nil {
 			// 5xx: the provider retries later.
 			slog.ErrorContext(r.Context(), "coins: webhook not applied", "provider", p.Name(), "event", e.ID, "err", err)

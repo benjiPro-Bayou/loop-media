@@ -161,3 +161,12 @@ WHERE user_id = sqlc.arg(user_id) AND created_at >= sqlc.arg(since) AND status <
 UPDATE coins.creator_totals
 SET diamonds = sqlc.arg(diamonds), held_minor = sqlc.arg(held_minor), updated_at = now()
 WHERE creator_id = sqlc.arg(creator_id);
+
+-- name: GetPurchaseByRef :one
+SELECT * FROM coins.purchases WHERE provider = sqlc.arg(provider) AND provider_ref = sqlc.arg(provider_ref);
+
+-- name: ActivePackByCoins :one
+SELECT * FROM coins.packs
+WHERE active AND coins = sqlc.arg(coins) AND currency = sqlc.arg(currency)
+ORDER BY created_at DESC
+LIMIT 1;

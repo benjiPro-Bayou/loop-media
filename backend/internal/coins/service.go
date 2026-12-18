@@ -55,6 +55,9 @@ type Pack struct {
 	PriceMinor int64
 	Active     bool
 	CreatedAt  time.Time
+	// PlayProductID is set when the Android app buys this pack through
+	// Google Play (ADR 0051): USD packs, when Play is configured.
+	PlayProductID string
 }
 
 // Purchase is a user buying one pack.
@@ -154,6 +157,13 @@ type Service interface {
 	CustomerCoins(ctx context.Context, user uuid.UUID) (CustomerCoins, error)
 	// GiftsReceived lists gifts sent to the caller, newest first.
 	GiftsReceived(ctx context.Context, after *httpx.Cursor, limit int) (httpx.Page[GiftSend], error)
+
+	// RedeemPlayPurchase credits a Google Play coin purchase to the caller
+	// once and consumes it (ADR 0051). Retrying is safe.
+	RedeemPlayPurchase(ctx context.Context, product, token string) (Purchase, error)
+	// SyncPlayVoided reverses Play purchases Google refunded or charged
+	// back. Run hourly; does nothing without Play.
+	SyncPlayVoided(ctx context.Context) (int, error)
 }
 
 type service struct {
@@ -165,6 +175,7 @@ type service struct {
 	hold     time.Duration
 	limit    *purchaseLimit
 	other    OtherCheckouts
+	play     PlayAPI
 	now      func() time.Time
 }
 
@@ -235,6 +246,9 @@ func (s *service) Packs(ctx context.Context, currency string) ([]Pack, error) {
 	out := make([]Pack, len(rows))
 	for i, r := range rows {
 		out[i] = toPack(r)
+		if s.play != nil && strings.TrimSpace(r.Currency) == PlayCurrency {
+			out[i].PlayProductID = PlayProductID(r.Coins)
+		}
 	}
 	return out, nil
 }

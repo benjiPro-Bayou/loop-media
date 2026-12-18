@@ -12,6 +12,34 @@ import (
 	"github.com/google/uuid"
 )
 
+const activePackByCoins = `-- name: ActivePackByCoins :one
+SELECT id, coins, currency, price_minor, active, created_by, created_at, retired_at FROM coins.packs
+WHERE active AND coins = $1 AND currency = $2
+ORDER BY created_at DESC
+LIMIT 1
+`
+
+type ActivePackByCoinsParams struct {
+	Coins    int64
+	Currency string
+}
+
+func (q *Queries) ActivePackByCoins(ctx context.Context, arg ActivePackByCoinsParams) (CoinsPack, error) {
+	row := q.db.QueryRow(ctx, activePackByCoins, arg.Coins, arg.Currency)
+	var i CoinsPack
+	err := row.Scan(
+		&i.ID,
+		&i.Coins,
+		&i.Currency,
+		&i.PriceMinor,
+		&i.Active,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.RetiredAt,
+	)
+	return i, err
+}
+
 const coinsBoughtSince = `-- name: CoinsBoughtSince :one
 SELECT COALESCE(sum(coins), 0)::bigint FROM coins.purchases
 WHERE user_id = $1 AND created_at >= $2 AND status <> 'failed'
@@ -187,6 +215,37 @@ SELECT id, user_id, pack_id, coins, currency, price_minor, provider, provider_re
 
 func (q *Queries) GetPurchase(ctx context.Context, id uuid.UUID) (CoinsPurchase, error) {
 	row := q.db.QueryRow(ctx, getPurchase, id)
+	var i CoinsPurchase
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.PackID,
+		&i.Coins,
+		&i.Currency,
+		&i.PriceMinor,
+		&i.Provider,
+		&i.ProviderRef,
+		&i.CheckoutUrl,
+		&i.Status,
+		&i.FailureReason,
+		&i.CreatedAt,
+		&i.CompletedAt,
+		&i.ReversedAt,
+	)
+	return i, err
+}
+
+const getPurchaseByRef = `-- name: GetPurchaseByRef :one
+SELECT id, user_id, pack_id, coins, currency, price_minor, provider, provider_ref, checkout_url, status, failure_reason, created_at, completed_at, reversed_at FROM coins.purchases WHERE provider = $1 AND provider_ref = $2
+`
+
+type GetPurchaseByRefParams struct {
+	Provider    string
+	ProviderRef *string
+}
+
+func (q *Queries) GetPurchaseByRef(ctx context.Context, arg GetPurchaseByRefParams) (CoinsPurchase, error) {
+	row := q.db.QueryRow(ctx, getPurchaseByRef, arg.Provider, arg.ProviderRef)
 	var i CoinsPurchase
 	err := row.Scan(
 		&i.ID,

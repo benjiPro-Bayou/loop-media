@@ -77,6 +77,16 @@ type CoreAPI struct {
 	// are not on sale.
 	PaymentsFakeSecretFile  string
 	PaymentsFakeCheckoutURL string // the fake provider's checkout page (cmd/dev-pay)
+	// Chapa (ADR 0051): ETB cards and mobile money for web coin packs and
+	// Shop orders. Takes over from the fake provider when its key is set.
+	ChapaSecretKeyFile     string
+	ChapaWebhookSecretFile string
+	ChapaBaseURL           string
+	ChapaCallbackURL       string // Loop's public /webhooks/payments/chapa URL
+	ChapaReturnURL         string // where payers land after paying
+	// Google Play Billing for coin packs on Android (ADR 0051).
+	PlayPackage            string
+	PlayServiceAccountFile string
 	// GiftEarningsHold: how long creators' gift earnings wait before they
 	// can be paid out (ADR 0035, default 7 days).
 	GiftEarningsHold time.Duration
@@ -151,6 +161,13 @@ func LoadCoreAPI() (CoreAPI, error) {
 		LiveWebhookSecretFile:   os.Getenv("LOOP_LIVE_WEBHOOK_SECRET_FILE"),
 		PaymentsFakeSecretFile:  os.Getenv("LOOP_PAYMENTS_FAKE_SECRET_FILE"),
 		PaymentsFakeCheckoutURL: os.Getenv("LOOP_PAYMENTS_FAKE_CHECKOUT_URL"),
+		ChapaSecretKeyFile:      os.Getenv("LOOP_CHAPA_SECRET_KEY_FILE"),
+		ChapaWebhookSecretFile:  os.Getenv("LOOP_CHAPA_WEBHOOK_SECRET_FILE"),
+		ChapaBaseURL:            os.Getenv("LOOP_CHAPA_BASE_URL"),
+		ChapaCallbackURL:        os.Getenv("LOOP_CHAPA_CALLBACK_URL"),
+		ChapaReturnURL:          os.Getenv("LOOP_CHAPA_RETURN_URL"),
+		PlayPackage:             os.Getenv("LOOP_PLAY_PACKAGE"),
+		PlayServiceAccountFile:  os.Getenv("LOOP_PLAY_SERVICE_ACCOUNT_FILE"),
 		LiveAPIURL:              os.Getenv("LOOP_LIVE_API_URL"),
 		LiveAPITokenFile:        os.Getenv("LOOP_LIVE_API_TOKEN_FILE"),
 		LokiURL:                 os.Getenv("LOOP_LOKI_URL"),

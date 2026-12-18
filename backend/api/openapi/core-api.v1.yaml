@@ -6152,6 +6152,68 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /coins/play-purchases:
+    post:
+      operationId: redeemPlayPurchase
+      tags: [coins]
+      x-loop-idempotency: natural
+      summary: Redeem a Google Play coin purchase
+      description: >-
+        The Android app buys coin packs with Google Play Billing (product id
+        `coins_<coins>`, obfuscated account id from the wallet) and sends the
+        purchase token here. Loop checks the purchase with Google, credits
+        the coins once at the USD price list and consumes the purchase.
+        Retrying with the same token is safe and returns the same purchase.
+        409 while Google still waits for the payment; 503 when Google does
+        not answer (retry later). 18 or older only (422 `coins-age`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayPurchaseRequest"
+            examples:
+              pack:
+                value:
+                  product_id: coins_1400
+                  purchase_token: opaque-token-from-google-play.AO-J1Ox
+      responses:
+        "200":
+          description: The purchase, credited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoinPurchase"
+              examples:
+                credited:
+                  value:
+                    id: 5c7e9a1b-3d5f-4b7a-9c1e-2b4d6f8a0c2f
+                    pack_id: 7c0a0001-0000-4000-8000-000000001400
+                    coins: 1400
+                    price: { currency: USD, minor_units: 1999 }
+                    provider: google_play
+                    status: completed
+                    checkout_url: null
+                    failure_reason: null
+                    created_at: "2026-12-18T09:00:00Z"
+                    completed_at: "2026-12-18T09:00:01Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /coins/purchases/{purchase_id}:
     parameters:
       - name: purchase_id
@@ -10335,6 +10397,12 @@ components:
         created_at:
           type: string
           format: date-time
+        play_product_id:
+          type: string
+          description: >-
+            The Google Play product the Android app buys this pack as
+            (ADR 0051). Present only when the server takes Play purchases;
+            redeem them with POST /coins/play-purchases.
 
     CoinPackList:
       type: object
@@ -10411,6 +10479,20 @@ components:
         pack_id:
           type: string
           format: uuid
+
+    PlayPurchaseRequest:
+      type: object
+      additionalProperties: false
+      required: [product_id, purchase_token]
+      properties:
+        product_id:
+          type: string
+          pattern: "^coins_[1-9][0-9]{0,6}$"
+        purchase_token:
+          type: string
+          minLength: 10
+          maxLength: 512
+          pattern: "^[A-Za-z0-9._-]+$"
 
     CoinPurchase:
       type: object
