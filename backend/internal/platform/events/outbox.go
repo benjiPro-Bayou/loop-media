@@ -51,6 +51,8 @@ type MediaTranscoded struct {
 	DurationMS int32     `json:"duration_ms"`
 	Width      int32     `json:"width"`
 	Height     int32     `json:"height"`
+	// AudioKey is <prefix>/audio.m4a when the video has sound (ADR 0041).
+	AudioKey string `json:"audio_key,omitempty"`
 }
 
 // Reasons a media.rejected carries.

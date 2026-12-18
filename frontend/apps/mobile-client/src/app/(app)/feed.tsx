@@ -1,20 +1,18 @@
 import { unwrap, type Video } from "@loop/api-client";
 import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Linking, type ListViewToken, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, type ListViewToken, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Caption } from "../../components/Caption";
 import { CommentsSheet } from "../../components/CommentsSheet";
-import { FeedPlayer } from "../../components/FeedPlayer";
+import { Slide } from "../../components/FeedSlide";
 import { Empty } from "../../components/kit";
 import { TabBar } from "../../components/TabBar";
-import { Avatar, Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
+import { Button, Icon, Notice, Screen } from "../../components/ui";
 import { OptionsSheet, ReportSheet, ShareSheet, type VideoRef } from "../../components/VideoSheets";
 import { useWatchTime } from "../../lib/analytics";
 import { useApi } from "../../lib/api";
 import { useEngagement } from "../../lib/engagement";
-import { compact, useProfile, useVideoStats } from "../../lib/videos";
-import { creatorLabel, timeAgo } from "../../lib/format";
+import { creatorLabel } from "../../lib/format";
 import { color, font } from "../../lib/theme";
 
 // Screen 04 Feed: full-screen vertical paging with cursor pagination, the
@@ -140,94 +138,7 @@ export default function Feed() {
   );
 }
 
-function RailButton({ icon, label, count, tint = color.text, onPress }: { icon: IconName; label: string; count?: string; tint?: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={count ? `${label}, ${count}` : label} style={styles.action} hitSlop={6}>
-      <Icon name={icon} size={34} tint={tint} />
-      {count ? <Text style={styles.count}>{count}</Text> : null}
-    </Pressable>
-  );
-}
-
 const VIEWABILITY = { itemVisiblePercentThreshold: 60 };
-
-function Slide({ video, height, active, onComments, onShare, onLongPress }: { video: Video; height: number; active: boolean; onComments: () => void; onShare: () => void; onLongPress: () => void }) {
-  const eng = useEngagement();
-  const [more, setMore] = useState(false);
-  const [paused, setPaused] = useState(false);
-  useEffect(() => {
-    if (!active) setPaused(false);
-  }, [active]);
-  const { profile } = useProfile(video.creator_id, { fresh: false });
-  const name = profile?.handle ?? creatorLabel(video.creator_id);
-  const liked = eng.has("like", video.id);
-  const saved = eng.has("save", video.id);
-  const following = eng.has("follow", video.creator_id);
-  const stats = useVideoStats(video.id);
-  const long = video.caption.length > 90;
-  return (
-    <Pressable
-      style={[styles.slide, { height }]}
-      onPress={video.playback ? () => setPaused((p) => !p) : undefined}
-      onLongPress={onLongPress}
-      delayLongPress={350}
-      accessibilityLabel={`Video by ${name}`}
-      accessibilityState={video.playback ? { selected: !paused } : undefined}
-      accessibilityHint={video.playback ? "Tap to pause or play. Long press for more options" : "Long press for more options"}
-    >
-      {video.playback ? <FeedPlayer playback={video.playback} active={active} paused={paused} /> : <Text style={styles.placeholder}>PREPARING VIDEO</Text>}
-      <View style={styles.rail}>
-        <View style={{ marginBottom: 6 }}>
-          <Avatar name={name} size={48} />
-          {/* Overlay so the button's name is not mixed with the avatar initials. */}
-          <Pressable onPress={() => router.push({ pathname: "/u/[id]", params: { id: video.creator_id } })} accessibilityRole="button" accessibilityLabel={`Open ${name}'s profile`} style={styles.avatarHit} />
-          {!following ? (
-            <Pressable onPress={() => void eng.toggle("follow", video.creator_id, true)} accessibilityRole="button" accessibilityLabel={`Follow ${name}`} style={styles.follow} hitSlop={8}>
-              <Icon name="add" size={14} tint={color.text} />
-            </Pressable>
-          ) : null}
-        </View>
-        <RailButton icon="favorite" label={liked ? "Unlike" : "Like"} count={stats ? compact(stats.likes) : undefined} tint={liked ? color.live : color.text} onPress={() => void eng.toggle("like", video.id)} />
-        <RailButton icon="chat-bubble" label="Comments" count={stats ? compact(stats.comments) : undefined} onPress={onComments} />
-        <RailButton icon="bookmark" label={saved ? "Remove from saved" : "Save"} count={stats ? compact(stats.saves) : undefined} tint={saved ? "#f2c14e" : color.text} onPress={() => void eng.toggle("save", video.id)} />
-        <RailButton icon="reply" label="Share" onPress={onShare} />
-        <View style={styles.disc} accessibilityRole="image" accessibilityLabel="Original sound">
-          <View style={styles.discInner} />
-        </View>
-      </View>
-      <View style={styles.caption}>
-        <Text style={styles.creator}>
-          {name}
-          <Text style={styles.time}> · {video.promotion ? "Sponsored" : timeAgo(video.published_at ?? video.created_at)}</Text>
-        </Text>
-        {video.promotion ? (
-          <Pressable
-            onPress={() => void Linking.openURL(video.promotion!.landing_url)}
-            accessibilityRole="link"
-            accessibilityLabel={`Learn more about ${video.promotion.advertiser_name}`}
-            style={styles.learn}
-            hitSlop={8}
-          >
-            <Text style={styles.learnText}>Learn more</Text>
-            <Icon name="open-in-new" size={14} />
-          </Pressable>
-        ) : null}
-        {video.caption ? (
-          <Text onPress={long ? () => setMore((m) => !m) : undefined}>
-            <Caption text={video.caption} style={styles.captionText} numberOfLines={more ? undefined : 2} />
-            {long && !more ? <Text style={styles.more}> more</Text> : null}
-          </Text>
-        ) : null}
-        <View style={styles.sound}>
-          <Icon name="music-note" size={16} />
-          <Text style={styles.soundText} numberOfLines={1}>
-            original sound — {name}
-          </Text>
-        </View>
-      </View>
-    </Pressable>
-  );
-}
 
 const styles = StyleSheet.create({
   top: { position: "absolute", left: 0, right: 0, top: 0, flexDirection: "row", alignItems: "center", paddingHorizontal: 14 },

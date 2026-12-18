@@ -203,7 +203,7 @@ func run(m *testing.M) int {
 	filter := rules.NewEngine(pool, 0)
 	videos := content.New(pool, objects, content.Config{Bucket: "quarantine", MaxBytes: 100 << 20, URLTTL: 15 * time.Minute, Filter: filter})
 	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
-	people := users.New(pool)
+	people := users.New(pool, users.WithFilter(filter))
 	soc := social.New(pool, videos, people, filter)
 	// Short streams, so contract runs and tests never wait long on one.
 	liveHub = realtime.NewHub()
@@ -216,7 +216,7 @@ func run(m *testing.M) int {
 	go (&events.Relay{Pool: pool, JS: js, Interval: 50 * time.Millisecond}).Run(bg)
 	go func() { _ = events.Consume(bg, js, "notifications", notifications.Subjects, notes.Handle) }()
 	go func() {
-		_ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, testHold))
+		_ = events.Consume(bg, js, "content-media", content.MediaSubjects, content.MediaHandler(pool, testHold, func(ctx context.Context, id uuid.UUID) (string, error) { return users.Handle(ctx, pool, id) }))
 	}()
 	finder := search.New(searchClient, people, videos, soc)
 	go func() { _ = events.Consume(bg, js, "search-indexer", search.Subjects, finder.Handle) }()

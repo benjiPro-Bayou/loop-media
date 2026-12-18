@@ -6,7 +6,9 @@ import type { Look } from "./look";
 // the user moves between them. The look stays for the next clip until the
 // creator resets it.
 export interface Creation {
-  sound: { t: string; a: string } | null;
+  // id is the picked sound on the server (ADR 0041); the media pipeline
+  // puts its audio under the clip.
+  sound: { id?: string; t: string; a: string } | null;
   uri: string | null;
   look: Look;
 }

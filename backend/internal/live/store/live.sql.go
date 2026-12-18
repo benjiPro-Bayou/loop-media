@@ -576,6 +576,67 @@ func (q *Queries) RaisePeak(ctx context.Context, arg RaisePeakParams) error {
 	return err
 }
 
+const searchLiveStreams = `-- name: SearchLiveStreams :many
+SELECT id, creator_id, title, topic, status, key_hash, created_at, started_at, ended_at, stopped_by, stop_reason, peak_viewers, followers_only FROM live.streams
+WHERE status = 'live'
+  AND (title ILIKE '%' || $1::text || '%' OR topic ILIKE '%' || $1::text || '%'
+       OR creator_id = ANY ($2::uuid[]))
+  AND ($3::timestamptz IS NULL
+       OR (started_at, id) < ($3::timestamptz, $4::uuid))
+ORDER BY started_at DESC, id DESC
+LIMIT $5
+`
+
+type SearchLiveStreamsParams struct {
+	Q          string
+	CreatorIds []uuid.UUID
+	AfterAt    *time.Time
+	AfterID    uuid.NullUUID
+	RowLimit   int32
+}
+
+// Streams live now whose title or topic contains q (case-insensitive), or
+// whose creator is one of creator_ids (found by name in search).
+func (q *Queries) SearchLiveStreams(ctx context.Context, arg SearchLiveStreamsParams) ([]LiveStream, error) {
+	rows, err := q.db.Query(ctx, searchLiveStreams,
+		arg.Q,
+		arg.CreatorIds,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveStream
+	for rows.Next() {
+		var i LiveStream
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatorID,
+			&i.Title,
+			&i.Topic,
+			&i.Status,
+			&i.KeyHash,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.EndedAt,
+			&i.StoppedBy,
+			&i.StopReason,
+			&i.PeakViewers,
+			&i.FollowersOnly,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const startStream = `-- name: StartStream :one
 UPDATE live.streams SET status = 'live', started_at = coalesce(started_at, now())
 WHERE id = $1

@@ -15,4 +15,6 @@ type UsersUser struct {
 	Handle      string
 	DisplayName string
 	CreatedAt   time.Time
+	Bio         string
+	Link        *string
 }

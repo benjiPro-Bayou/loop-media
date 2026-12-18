@@ -21,6 +21,7 @@ export default function Settings() {
               h: "Account",
               rows: [
                 { i: "person", n: "Account", go: go("/settings/account") },
+                { i: "edit", n: "Edit profile", sub: "Name, bio and link", go: go("/settings/profile") },
                 { i: "lock", n: "Privacy", sample: "Public", go: go("/settings/privacy") },
                 { i: "shield", n: "Security & permissions", go: go("/settings/security") },
                 { i: "monetization-on", n: "Coins", go: go("/coins") },

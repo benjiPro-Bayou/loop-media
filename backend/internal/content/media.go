@@ -49,7 +49,10 @@ const (
 // Hold; nil means no hold); a rejected one is marked rejected and its
 // creator is told. Both are idempotent: only a video still in state
 // uploaded changes.
-func MediaHandler(pool *pgxpool.Pool, hold *Hold) events.Handler {
+//
+// handles names creators in the titles of their original sounds (ADR
+// 0041); nil titles them "original sound".
+func MediaHandler(pool *pgxpool.Pool, hold *Hold, handles func(ctx context.Context, user uuid.UUID) (string, error)) events.Handler {
 	return func(ctx context.Context, _ uuid.UUID, subject string, body []byte) error {
 		switch subject {
 		case events.SubjectMediaTranscoded:
@@ -57,7 +60,7 @@ func MediaHandler(pool *pgxpool.Pool, hold *Hold) events.Handler {
 			if err := json.Unmarshal(body, &r); err != nil {
 				return nil // malformed: skip
 			}
-			return applyTranscoded(ctx, pool, hold, r)
+			return applyTranscoded(ctx, pool, hold, handles, r)
 		case events.SubjectMediaRejected:
 			var r events.MediaRejected
 			if err := json.Unmarshal(body, &r); err != nil {
@@ -69,7 +72,17 @@ func MediaHandler(pool *pgxpool.Pool, hold *Hold) events.Handler {
 	}
 }
 
-func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, r events.MediaTranscoded) error {
+func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, handles func(context.Context, uuid.UUID) (string, error), r events.MediaTranscoded) error {
+	title := "original sound"
+	if handles != nil && r.AudioKey != "" {
+		// Looked up before the transaction; a missing profile keeps the
+		// plain title.
+		if cur, err := store.New(pool).GetVideo(ctx, r.VideoID); err == nil {
+			if h, err := handles(ctx, cur.CreatorID); err == nil && h != "" {
+				title = "original sound - @" + h
+			}
+		}
+	}
 	return db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		cur, err := q.GetVideoForUpdate(ctx, r.VideoID)
@@ -107,6 +120,17 @@ func applyTranscoded(ctx context.Context, pool *pgxpool.Pool, hold *Hold, r even
 		}
 		if err != nil {
 			return err
+		}
+		// The extracted audio becomes the creator's original sound; a
+		// video recorded over a picked sound keeps that sound.
+		if r.AudioKey == prefix+"/audio.m4a" && !cur.SoundID.Valid {
+			if err := q.InsertSound(ctx, store.InsertSoundParams{ID: uuid.New(), OwnerID: v.CreatorID, SourceVideoID: v.ID,
+				Title: title, DurationMs: max(r.DurationMS, 0), AudioKey: r.AudioKey}); err != nil {
+				return err
+			}
+			if err := q.SetOwnSound(ctx, v.ID); err != nil {
+				return err
+			}
 		}
 		if held {
 			_, err = rules.FileReview(ctx, tx, rules.Target{Type: "video", ID: v.ID}, HoldReason, "First videos",
