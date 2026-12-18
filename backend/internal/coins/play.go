@@ -106,7 +106,7 @@ func (c *PlayClient) accessToken(ctx context.Context) (string, error) {
 		tokenURL = key.TokenURI
 	}
 	if tokenURL == "" {
-		tokenURL = "https://oauth2.googleapis.com/token"
+		tokenURL = "https://oauth2.googleapis.com/token" // #nosec G101 -- Google's public token endpoint, not a credential
 	}
 	pk, err := jwt.ParseRSAPrivateKeyFromPEM([]byte(key.PrivateKey))
 	if err != nil {

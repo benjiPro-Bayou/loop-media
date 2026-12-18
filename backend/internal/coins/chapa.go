@@ -106,7 +106,7 @@ func parseAmount(currency string, raw json.RawMessage) (int64, error) {
 func chapaTxRef(c Checkout) string { return "loop-" + c.PurchaseID.String() }
 
 func (c ChapaProvider) do(ctx context.Context, method, path string, body []byte, contentType string, out any) error {
-	req, err := http.NewRequestWithContext(ctx, method, c.base()+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, c.base()+path, bytes.NewReader(body)) // #nosec G704 -- operator-configured Chapa URL; refs are checked by validChapaRef and escaped
 	if err != nil {
 		return err
 	}
@@ -114,7 +114,7 @@ func (c ChapaProvider) do(ctx context.Context, method, path string, body []byte,
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
-	res, err := c.client().Do(req)
+	res, err := c.client().Do(req) // #nosec G704 -- request built above for the configured Chapa URL
 	if err != nil {
 		return fmt.Errorf("coins: chapa %s: %w", path, err)
 	}
