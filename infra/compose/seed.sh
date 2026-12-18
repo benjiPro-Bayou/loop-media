@@ -30,6 +30,9 @@ say() { printf '%s\n' "$*"; }
 die() { printf 'seed: %s\n' "$*" >&2; exit 1; }
 sql() { "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d loop -qtA "$@"; }
 uuid() { cat /proc/sys/kernel/random/uuid; }
+# The gateway allows 20 requests a second per address (burst 40); loops
+# that call the API many times pause between calls to stay under it.
+pace() { sleep 0.1; }
 
 if [ "${1:-}" != "--force" ]; then
   n=$(sql -c "SELECT count(*) FROM content.videos WHERE caption LIKE '%$TAG%'")
@@ -137,6 +140,7 @@ for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
   for o in maya.okafor leo.martins ana.silva kenji.watanabe; do
     [ "$u" = "$o" ] && continue
     curl -sf -X PUT -H "Authorization: Bearer ${token[$u]}" "$BASE/v1/users/$(idof "$o")/follow" -o /dev/null || die "$u follow $o"
+    pace
     f=$((f + 1))
   done
 done
@@ -149,6 +153,7 @@ for v in "${videos[@]}"; do
     [ "$u" = "$owner" ] && continue
     k=$((k + 1)); [ $(((n + k) % 4)) = 0 ] && continue # uneven, so some videos rank higher
     curl -sf -X PUT -H "Authorization: Bearer ${token[$u]}" "$BASE/v1/videos/$vid/like" -o /dev/null || die "$u like $vid"
+    pace
     l=$((l + 1))
   done
   n=$((n + 1))
@@ -169,6 +174,7 @@ for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
     curl -sf --noproxy '*' -o /dev/null -d "ref=$ref" -d currency=ETB -d "amount=$pack_minor" -d result=paid \
       http://127.0.0.1:4005/pay || die "pay for $u on dev-pay"
     bought=$((bought + pack_coins))
+    pace
   done
 done
 say "   about 700 coins each, in $pack_coins-coin packs"
