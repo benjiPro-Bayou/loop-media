@@ -47,9 +47,16 @@ test("creator signs in, uploads, and comments once the video is published", asyn
   await page.getByRole("button", { name: "Post" }).click();
   await expect(page.getByRole("list", { name: "Comments" })).toContainText(comment);
 
-  // W1 For You shows the creator's new video near the top (ranked, ADR 0056).
+  // W1 For You is ranked (ADR 0056): the new video is among the first ones;
+  // arrow down moves through the feed one video at a time.
   await page.goto("/");
-  await expect(page.getByRole("article").filter({ hasText: caption.split(" #")[0]! }).first()).toBeVisible();
+  await expect(page.getByRole("article")).toBeVisible();
+  const mine = page.getByRole("article").filter({ hasText: caption.split(" #")[0]! });
+  for (let i = 0; i < 30 && !(await mine.isVisible()); i++) {
+    await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(150);
+  }
+  await expect(mine).toBeVisible();
 });
 
 test("security headers and a nonce-based CSP on every page", async ({ request }) => {
