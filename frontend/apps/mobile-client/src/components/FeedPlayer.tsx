@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { color } from "../lib/theme";
 import { recordVideoStart } from "../lib/videoStart";
+import { streamSource } from "../lib/videoSource";
 import { Icon } from "./ui";
 
 type Playback = NonNullable<Video["playback"]>;
@@ -13,7 +14,7 @@ type Playback = NonNullable<Video["playback"]>;
 // their thumbnail and a paused player, so scrolling never stacks audio.
 // `paused` is the viewer's own tap-to-pause on the visible slide.
 export function FeedPlayer({ videoId, playback, active, paused }: { videoId: string; playback: Playback; active: boolean; paused: boolean }) {
-  const player = useVideoPlayer({ uri: playback.hls_url, contentType: "hls" }, (p) => {
+  const player = useVideoPlayer(streamSource(playback.hls_url), (p) => {
     p.loop = true;
   });
   const { status } = useEvent(player, "statusChange", { status: player.status });

@@ -3,6 +3,7 @@ import { fetch as expoFetch } from "expo/fetch";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppState } from "react-native";
 import { useAuth } from "./auth";
+import { config } from "./config";
 import { useServer } from "./server";
 
 // Live events (ADR 0032): one Server-Sent Events stream from core-api while
@@ -34,7 +35,8 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!signedIn || !active) return;
+    // The demo has no event stream; screens poll the demo data instead.
+    if (!signedIn || !active || config.demo) return;
     const stop = openEventStream({
       baseUrl: server.apiBaseUrl,
       getAccessToken: accessToken,

@@ -12,6 +12,7 @@ import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { config as appConfig } from "./config";
 import { useServer } from "./server";
 
 // Finishes the sign-in popup on web; no effect on native.
@@ -47,7 +48,43 @@ interface AuthState {
 
 const Ctx = createContext<AuthState | null>(null);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+/** Keycloak sign-in, or the demo build's pretend sign-in. */
+export const AuthProvider = appConfig.demo ? DemoAuthProvider : KeycloakAuthProvider;
+
+// Demo build (no server): every sign-in button signs in at once as the
+// sample user "loop.tester". Stays signed in until Log out.
+const DEMO_KEY = "loop.demo_signed_in";
+function DemoAuthProvider({ children }: { children: ReactNode }) {
+  const [signedIn, setSignedIn] = useState(false);
+  const [ready, setReady] = useState(false);
+  const remember = useCallback(async (on: boolean) => {
+    setSignedIn(on);
+    if (!persist) return;
+    if (on) await SecureStore.setItemAsync(DEMO_KEY, "1");
+    else await SecureStore.deleteItemAsync(DEMO_KEY);
+  }, []);
+  useEffect(() => {
+    if (!persist) return setReady(true);
+    SecureStore.getItemAsync(DEMO_KEY)
+      .then((v) => setSignedIn(v === "1"))
+      .catch(() => undefined)
+      .finally(() => setReady(true));
+  }, []);
+  const value = useMemo<AuthState>(
+    () => ({
+      ready,
+      signedIn,
+      signIn: () => remember(true),
+      signOut: () => remember(false),
+      accessToken: async () => (signedIn ? "demo" : undefined),
+      error: null,
+    }),
+    [ready, signedIn, remember],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+function KeycloakAuthProvider({ children }: { children: ReactNode }) {
   const { server } = useServer();
   const config = server;
   const discovery = useAutoDiscovery(server.oidcIssuer);

@@ -9,7 +9,9 @@ import { CoverPicker } from "../../components/CoverPicker";
 import { Chip, Group, Row } from "../../components/kit";
 import { Button, Icon, Notice, Screen } from "../../components/ui";
 import { useApi } from "../../lib/api";
+import { config } from "../../lib/config";
 import { setCreation, useCreation } from "../../lib/creation";
+import { attachDemoUpload } from "../../lib/demo/server";
 import { describeEdit, editForUpload } from "../../lib/edit";
 import { describeLook, lookForUpload } from "../../lib/look";
 import { usePref } from "../../lib/prefs";
@@ -38,6 +40,7 @@ interface Picked {
 type Phase = { kind: "idle" } | { kind: "uploading"; pct: number } | { kind: "done" } | { kind: "error"; message: string };
 
 function putWithProgress(url: string, body: Blob, headers: Record<string, string>, onPct: (n: number) => void): Promise<void> {
+  if (config.demo) return demoUpload(onPct);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
@@ -47,6 +50,14 @@ function putWithProgress(url: string, body: Blob, headers: Record<string, string
     xhr.onerror = () => reject(new Error("Upload failed: network error"));
     xhr.send(body);
   });
+}
+
+/** Demo build: nothing leaves the phone; the progress bar fills in about a second. */
+async function demoUpload(onPct: (n: number) => void): Promise<void> {
+  for (const pct of [20, 45, 70, 100]) {
+    await new Promise((r) => setTimeout(r, 250));
+    onPct(pct);
+  }
 }
 
 const AUDIENCE = ["Everyone", "Friends", "Only me"] as const;
@@ -164,6 +175,7 @@ export default function Post() {
           },
         }),
       );
+      if (config.demo && isVideo) attachDemoUpload(ticket.video_id, video.uri);
       await putWithProgress(ticket.upload_url, body, ticket.required_headers, (pct) => setPhase({ kind: "uploading", pct }));
       unwrap(await api.POST("/videos/{video_id}/complete", { params: { path: { video_id: ticket.video_id } } }));
       setPhase({ kind: "done" });
