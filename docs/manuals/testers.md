@@ -3,6 +3,25 @@
 Audience: testers. How to install the Android test build of the Loop app,
 point it at a Loop server, and sign in with sample data.
 
+## 0. The demo APK (no server needed)
+
+To try the app without any Loop server, install the **demo APK**:
+download `loop-demo.apk` from the repository's **demo-apk** pre-release
+(Releases page) on the phone and open it. It is named **Loop (demo)**.
+
+The demo answers its own API calls from sample data built into the app
+(`frontend/apps/mobile-client/src/lib/demo`): any sign-in button opens it
+as `loop.tester`, and the feed, comments, likes, follows, profiles, search,
+inbox and messages (people reply after a moment), activity, LIVE rooms with
+chat and gifts, coins (700 to start; buying adds coins at once, nothing is
+charged), shop and orders, analytics, support, reports and settings all
+work. Posting a video from the gallery adds it to your profile and the
+feed. Nothing leaves the phone, and everything resets when the app is
+closed. Going LIVE shows your camera and pretends to be on air. Build it
+locally with `LOOP_DEMO_BUILD=1`, or as a web page with
+`EXPO_PUBLIC_DEMO=1 npm run export:web`. The sample clips come from
+`scripts/demo-clips.sh`.
+
 ## 1. Get the APK
 
 Every pull request and every change on `main` that touches the mobile app

@@ -11,6 +11,7 @@ import { LiveStage, liveFromPhone, type LiveHandle, type LiveState } from "../..
 import { LookPanel, type LookTab } from "../../components/LookPanel";
 import { Button, Icon, Notice, Screen, type IconName } from "../../components/ui";
 import { useApi } from "../../lib/api";
+import { config } from "../../lib/config";
 import { useBattle } from "../../lib/battle";
 import { setCreation, useCreation } from "../../lib/creation";
 import { isNeutral } from "../../lib/look";
@@ -57,6 +58,8 @@ export default function GoLive() {
   const [otherApp, setOtherApp] = useState(!liveFromPhone);
   const publish = (s: LiveSetup) => {
     setLive({ state: "connecting", detail: "" });
+    // Demo build: there is no ingest server; the camera preview stays on and the LIVE goes on air.
+    if (config.demo) return void setTimeout(() => setLive({ state: "live", detail: "" }), 1500);
     stage.current?.publish(s.ingest_url, s.stream_key).catch((e: unknown) => setLive({ state: "failed", detail: e instanceof Error ? e.message : String(e) }));
   };
   const tools: { n: string; i: IconName; run?: () => void; on?: boolean }[] = [

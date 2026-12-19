@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { config } from "./config";
+import { DEMO_ORIGIN } from "./demo/server";
 
 // Which Loop server the app talks to. A build carries a default (app.json
 // "extra" or EXPO_PUBLIC_* variables); testers can point an installed APK at
@@ -35,7 +36,7 @@ export function serverFor(origin: string): Server {
   return { origin, apiBaseUrl: `${origin}/v1`, oidcIssuer: `${origin}/auth/realms/loop`, oidcClientId: config.oidcClientId };
 }
 
-const defaultOrigin = parseOrigin(config.apiBaseUrl) ?? "http://localhost:8080";
+const defaultOrigin = config.demo ? DEMO_ORIGIN : (parseOrigin(config.apiBaseUrl) ?? "http://localhost:8080");
 
 const store = {
   get: async () => (Platform.OS === "web" ? globalThis.localStorage?.getItem(KEY) ?? null : SecureStore.getItemAsync(KEY)),
@@ -54,6 +55,7 @@ export function ServerProvider({ children }: { children: ReactNode }) {
   const [origin, setOriginState] = useState(defaultOrigin);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
+    if (config.demo) return setLoaded(true); // the demo never talks to a server
     store
       .get()
       .then((saved) => {
