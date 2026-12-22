@@ -34,10 +34,13 @@ s3 put-bucket-policy --bucket media --policy "$(cat <<JSON
  {"Effect":"Allow","Principal":{"AWS":["$(user media-worker)"]},"Action":["s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::media/*"]}]}
 JSON
 )"
+# media-worker also deletes originals, 30 days after their creator did (ADR 0062).
 for b in originals restricted; do
+  actions='"s3:PutObject"'
+  if [ "$b" = originals ]; then actions='"s3:PutObject","s3:DeleteObject"'; fi
   s3 put-bucket-policy --bucket "$b" --policy "$(cat <<JSON
 {"Version":"2012-10-17","Statement":[
- {"Effect":"Allow","Principal":{"AWS":["$(user media-worker)"]},"Action":["s3:PutObject"],"Resource":["arn:aws:s3:::$b/*"]}]}
+ {"Effect":"Allow","Principal":{"AWS":["$(user media-worker)"]},"Action":[$actions],"Resource":["arn:aws:s3:::$b/*"]}]}
 JSON
 )"
 done

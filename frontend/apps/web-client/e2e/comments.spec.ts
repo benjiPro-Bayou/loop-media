@@ -50,7 +50,7 @@ test("comment, edit, reply, like, pin, gift and delete", async ({ browser }) => 
   await mine.getByRole("button", { name: "Edit" }).click();
   // While editing, the text is in the field, so the row no longer has it.
   await leo.getByLabel("Edit comment").fill(`best comment ${stamp}`);
-  await leo.getByRole("button", { name: "Save" }).click();
+  await leo.getByRole("button", { name: "Save", exact: true }).click();
   await expect(mine).toContainText(`best comment ${stamp}`);
   await expect(mine).toContainText("Edited");
   await mine.getByRole("button", { name: /^Like/ }).click();

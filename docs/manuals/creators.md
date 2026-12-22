@@ -57,6 +57,26 @@ Web: select **Upload a video**, then **Select file**. Mobile: **Post**, then
   until a moderator has checked them, usually within a day. A file that fails the scan, or is not a supported video, is
   rejected and you get a notice in Activity.
 
+## Edit or delete a video
+
+Phone: open your video from **Me**, tap **Share** (or hold the video), then
+**Edit** or **Delete**. Web: open the video and use the buttons under it.
+
+- **Edit** changes the caption, who can watch, comments, and Duet and
+  Stitch. The new caption is checked like a new post.
+- **Delete** removes the video for everyone right away. There is no undo.
+
+## Liked, saved, followers and blocked accounts
+
+- **Liked** is a tab on your profile. Others see it only if you turn that
+  on in **Settings, Privacy, Liked videos**.
+- **Saved**: the bookmark button on your profile (phone) or the **Saved**
+  tab (web). Only you see it.
+- Tap **Following** or **Followers** on a profile to see the people.
+- To **report or block** someone, open their profile and tap **More**.
+  Blocked accounts are under **Settings, Privacy, Blocked accounts**, where
+  you can unblock them.
+
 ## Filters, beauty and effects
 
 In the phone app's camera (**+**), tap **Filters**, **Beauty** or

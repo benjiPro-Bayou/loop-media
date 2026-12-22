@@ -63,6 +63,8 @@ type Service interface {
 	Me(ctx context.Context) (User, error)
 	// Get returns any user's public profile.
 	Get(ctx context.Context, id uuid.UUID) (User, error)
+	// GetMany returns the profiles that exist, in the order given.
+	GetMany(ctx context.Context, ids []uuid.UUID) ([]User, error)
 	// Search is the staff directory, newest first: q matches an ID exactly
 	// or a handle or display name in part. Moderators only (ADR 0022).
 	Search(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[User], error)
@@ -208,6 +210,27 @@ func (s *service) Get(ctx context.Context, id uuid.UUID) (User, error) {
 		return User{}, err
 	}
 	return toUser(u), nil
+}
+
+func (s *service) GetMany(ctx context.Context, ids []uuid.UUID) ([]User, error) {
+	if _, err := authz.FromContext(ctx); err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	rows, err := s.q.UsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[uuid.UUID]store.UsersUser, len(rows))
+	for _, r := range rows {
+		byID[r.ID] = r
+	}
+	out := make([]User, 0, len(rows))
+	for _, id := range ids {
+		if u, ok := byID[id]; ok {
+			out = append(out, toUser(u))
+		}
+	}
+	return out, nil
 }
 
 // createdEvent carries public profile fields only, for search and other

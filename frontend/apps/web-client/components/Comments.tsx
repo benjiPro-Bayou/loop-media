@@ -3,9 +3,9 @@ import { idempotencyKey, unwrap, type Comment, type Schemas, type Video } from "
 import { Avatar, Button, formatCount, Icon, ProblemNotice, timeAgo } from "@loop/ui";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ReportForm } from "@/components/ReportForm";
 import { useApi } from "@/lib/api";
 import { useProfile } from "@/lib/people";
-import { REPORT_REASONS } from "@/lib/reports";
 
 // Comments on a video (ADR 0059): like, reply, edit and delete your own,
 // report others'. The video's creator can also delete, pin, and send a
@@ -303,7 +303,6 @@ function CommentItem({ comment: c, thread, actions, onReplied }: { comment: Comm
   const [open, setOpen] = useState<Open>(null);
   const [error, setError] = useState<Error | null>(null);
   const [note, setNote] = useState("");
-  const [reason, setReason] = useState<string>(REPORT_REASONS[0]);
   const own = c.author_id === me?.id;
   const mine = video.creator_id === me?.id;
   const canReply = video.allow_comments !== false || mine;
@@ -339,17 +338,6 @@ function CommentItem({ comment: c, thread, actions, onReplied }: { comment: Comm
       unwrap(await api.PUT("/users/{user_id}/block", { params: { path: { user_id: c.author_id } } }));
       actions.reload();
     });
-  const report = () =>
-    run(async () => {
-      unwrap(
-        await api.POST("/reports", {
-          params: { header: { "Idempotency-Key": idempotencyKey() } },
-          body: { target_type: "comment", target_id: c.id, reason },
-        }),
-      );
-      setNote("Thanks. Our team will review this comment.");
-    });
-
   return (
     <div className="comment" role="group" aria-label={`Comment by ${handle}`}>
       <Avatar name={profile?.display_name ?? "?"} size={c.parent_id ? 26 : 36} />
@@ -452,22 +440,15 @@ function CommentItem({ comment: c, thread, actions, onReplied }: { comment: Comm
           </div>
         ) : null}
         {open === "report" ? (
-          <div className="comment-menu">
-            <label className="small grow">
-              Why are you reporting it?
-              <select value={reason} onChange={(e) => setReason(e.target.value)}>
-                {REPORT_REASONS.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </label>
-            <Button variant="primary" onClick={() => void report()}>
-              Send report
-            </Button>
-            <Button variant="ghost" onClick={() => setOpen(null)}>
-              Cancel
-            </Button>
-          </div>
+          <ReportForm
+            type="comment"
+            id={c.id}
+            onClose={() => setOpen(null)}
+            onSent={() => {
+              setOpen(null);
+              setNote("Thanks. Our team will review this comment.");
+            }}
+          />
         ) : null}
         {open === "gift" ? <GiftPicker comment={c} onChanged={actions.changed} onClose={() => setOpen(null)} /> : null}
         {open === "reply" ? (

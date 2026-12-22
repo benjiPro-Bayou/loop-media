@@ -1,20 +1,23 @@
 "use client";
-import { unwrap, type Schemas } from "@loop/api-client";
+import { unwrap, type LoopClient, type Schemas } from "@loop/api-client";
 import { Avatar, Button, formatCount, Icon, onTabListKeyDown, ProblemNotice } from "@loop/ui";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { listQuery, savedVideos, VideoPages } from "@/components/People";
+import { ReportForm } from "@/components/ReportForm";
 import { VideoGrid } from "@/components/Tiles";
 import { useApi } from "@/lib/api";
 import { loadProfile } from "@/lib/people";
 
 // Profile (phone screens 09/10 on the web): name, handle, counts, bio and
-// link, Follow/Message, the video grid and playlists. Your own profile
+// link, Follow/Message, the video grid, playlists, liked and saved videos,
+// and reporting or blocking the account (ADR 0062). Your own profile
 // edits name, bio and link (PATCH /users/me) and links to Settings and
 // Coins. Private accounts show their videos to followers only (ADR 0042).
 type Profile = Schemas["UserProfile"];
-const TABS = ["Videos", "Playlists"] as const;
+const TABS = ["Videos", "Playlists", "Liked", "Saved"] as const; // Saved: your own profile only
 
 function EditProfile({ me, onSaved }: { me: Profile; onSaved: () => void }) {
   const { api } = useApi();
@@ -69,6 +72,8 @@ export default function ProfilePage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Videos");
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [menu, setMenu] = useState<"menu" | "report" | "block" | null>(null);
+  const [note, setNote] = useState("");
   const mine = me?.id === id;
 
   const load = useCallback(() => {
@@ -91,6 +96,22 @@ export default function ProfilePage() {
       ? await api.PUT("/users/{user_id}/follow", { params: { path: { user_id: id } } })
       : await api.DELETE("/users/{user_id}/follow", { params: { path: { user_id: id } } });
     if (r.error) load();
+  }
+
+  const liked = useCallback(
+    async (client: LoopClient, cursor?: string) => unwrap(await client.GET("/users/{user_id}/likes", { params: { path: { user_id: id }, query: listQuery(cursor) } })),
+    [id],
+  );
+
+  async function block(on: boolean) {
+    setMenu(null);
+    const path = { params: { path: { user_id: id } } };
+    try {
+      unwrap(on ? await api.PUT("/users/{user_id}/block", path) : await api.DELETE("/users/{user_id}/block", path));
+      load();
+    } catch (e) {
+      setError(e as Error);
+    }
   }
 
   async function message() {
@@ -119,14 +140,12 @@ export default function ProfilePage() {
                   @{p.handle} {p.private_account ? <Icon name="lock" size={16} label="Private account" /> : null}
                 </div>
                 <div className="profile-stats">
-                  <span>
-                    <b>{formatCount(p.following_count)}</b>
-                    <span className="muted">Following</span>
-                  </span>
-                  <span>
-                    <b>{formatCount(p.followers_count)}</b>
-                    <span className="muted">Followers</span>
-                  </span>
+                  <Link href={`/u/${id}/people?list=following`}>
+                    <b>{formatCount(p.following_count)}</b> <span className="muted">Following</span>
+                  </Link>
+                  <Link href={`/u/${id}/people?list=followers`}>
+                    <b>{formatCount(p.followers_count)}</b> <span className="muted">Followers</span>
+                  </Link>
                   <span>
                     <b>{formatCount(p.likes_count)}</b>
                     <span className="muted">Likes</span>
@@ -143,17 +162,59 @@ export default function ProfilePage() {
                         <Icon name="toll" size={18} /> Coins
                       </Link>
                     </>
+                  ) : p.viewer_blocks ? (
+                    <Button variant="primary" onClick={() => void block(false)}>
+                      Unblock
+                    </Button>
                   ) : (
                     <>
                       <Button variant={p.viewer_follows ? "secondary" : "primary"} onClick={() => void follow(!p.viewer_follows)}>
                         {p.viewer_follows ? "Following" : "Follow"}
                       </Button>
                       <Button onClick={() => void message()}>Message</Button>
+                      <Button aria-label="More" aria-expanded={menu === "menu"} onClick={() => setMenu(menu ? null : "menu")}>
+                        <Icon name="more_horiz" size={18} />
+                      </Button>
                     </>
                   )}
                 </div>
               </div>
             </div>
+            {menu === "menu" ? (
+              <div className="comment-menu">
+                <Button onClick={() => setMenu("report")}>Report account</Button>
+                <Button onClick={() => setMenu("block")}>Block @{p.handle}</Button>
+              </div>
+            ) : null}
+            {menu === "report" ? (
+              <ReportForm
+                type="user"
+                id={id}
+                onClose={() => setMenu(null)}
+                onSent={() => {
+                  setMenu(null);
+                  setNote("Thanks. Our team will review this account.");
+                }}
+              />
+            ) : null}
+            {menu === "block" ? (
+              <div className="comment-menu" role="alertdialog" aria-label={`Block @${p.handle}?`}>
+                <p className="small">
+                  They can’t follow you, message you, or see and comment on your videos, and you won’t see theirs. They aren’t told. You can unblock them in Settings, under Privacy.
+                </p>
+                <Button variant="primary" onClick={() => void block(true)}>
+                  Block
+                </Button>
+                <Button variant="ghost" onClick={() => setMenu(null)}>
+                  Cancel
+                </Button>
+              </div>
+            ) : null}
+            {note ? (
+              <p className="small muted" role="status">
+                {note}
+              </p>
+            ) : null}
             {p.bio ? <p className="profile-bio">{p.bio}</p> : null}
             {p.link ? (
               <a className="profile-link" href={p.link} target="_blank" rel="noopener noreferrer nofollow ugc">
@@ -170,14 +231,16 @@ export default function ProfilePage() {
               />
             ) : null}
             <div className="tabs" role="tablist" aria-label="Profile" onKeyDown={onTabListKeyDown}>
-              {TABS.map((t) => (
+              {TABS.filter((t) => mine || t !== "Saved").map((t) => (
                 <button key={t} type="button" role="tab" className="tab" aria-selected={tab === t} tabIndex={tab === t ? 0 : -1} onClick={() => setTab(t)}>
                   {t}
                 </button>
               ))}
             </div>
             <div role="tabpanel" aria-label={tab}>
-              {hidden ? (
+              {p.viewer_blocks ? (
+                <p className="muted">You blocked this account. Unblock it to see its videos.</p>
+              ) : hidden ? (
                 <p className="muted">This account is private. Follow it to see its videos.</p>
               ) : tab === "Videos" ? (
                 videos ? (
@@ -185,6 +248,10 @@ export default function ProfilePage() {
                 ) : (
                   <p className="muted">Loading…</p>
                 )
+              ) : tab === "Liked" ? (
+                <VideoPages key={id} fetchPage={liked} empty={mine ? "Videos you like will show here. Only you see them unless you change that in Settings." : "Their liked videos are private, or there are none yet."} />
+              ) : tab === "Saved" ? (
+                <VideoPages fetchPage={savedVideos} empty="Videos you save will show here. Only you can see them." />
               ) : lists && lists.length ? (
                 <ul className="people">
                   {lists.map((l) => (

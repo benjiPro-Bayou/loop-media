@@ -25,7 +25,7 @@ function RailButton({ icon, label, count, tint = color.text, onPress }: { icon: 
 
 export function Slide({ video, height, active, onComments, onShare, onLongPress }: { video: Video; height: number; active: boolean; onComments: () => void; onShare: () => void; onLongPress: () => void }) {
   const eng = useEngagement();
-  const { api } = useApi();
+  const { api, me } = useApi();
   // A Duet or Stitch links to the video it answers (ADR 0047).
   const openOriginal = (id: string) =>
     api
@@ -64,7 +64,7 @@ export function Slide({ video, height, active, onComments, onShare, onLongPress 
           <Avatar name={name} size={48} />
           {/* Overlay so the button's name is not mixed with the avatar initials. */}
           <Pressable onPress={() => router.push({ pathname: "/u/[id]", params: { id: video.creator_id } })} accessibilityRole="button" accessibilityLabel={`Open ${name}'s profile`} style={styles.avatarHit} />
-          {!following ? (
+          {!following && video.creator_id !== me?.id ? (
             <Pressable onPress={() => void eng.toggle("follow", video.creator_id, true)} accessibilityRole="button" accessibilityLabel={`Follow ${name}`} style={styles.follow} hitSlop={8}>
               <Icon name="add" size={14} tint={color.text} />
             </Pressable>

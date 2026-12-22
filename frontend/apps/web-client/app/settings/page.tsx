@@ -5,6 +5,7 @@ import { Button, Icon, ProblemNotice, Toggle } from "@loop/ui";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
+import { BlockedAccounts } from "@/components/People";
 
 // For You video languages (ADR 0056), in their own script.
 const VIDEO_LANGUAGES = [["am", "አማርኛ"], ["en", "English"], ["om", "Afaan Oromoo"], ["ti", "ትግርኛ"], ["so", "Soomaali"]] as const;
@@ -155,7 +156,7 @@ export default function SettingsPage() {
               ) : null}
               {section === "Privacy" ? (
                 <>
-                  <Row label="Private account" sub="Only followers you approve see your videos">
+                  <Row label="Private account" sub="Only followers see your videos">
                     <Toggle checked={s.privacy.private_account} onChange={(v) => set("privacy", { private_account: v })} label="Private account" />
                   </Row>
                   <Row label="Suggest your account to others">
@@ -172,6 +173,8 @@ export default function SettingsPage() {
                   <Row label="Show your liked videos">
                     <Toggle checked={s.privacy.liked_videos_public} onChange={(v) => set("privacy", { liked_videos_public: v })} label="Show your liked videos" />
                   </Row>
+                  <h2 className="comments-h">Blocked accounts</h2>
+                  <BlockedAccounts />
                 </>
               ) : null}
               {section === "Notifications" ? (
