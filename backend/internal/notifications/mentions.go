@@ -142,7 +142,7 @@ func (a Audience) wants(ctx context.Context, user uuid.UUID, kind string) (bool,
 		return n.Likes, nil
 	case KindComment, KindCommentReply:
 		return n.Comments, nil
-	case KindFollow:
+	case KindFollow, KindFollowRequest, KindFollowAccepted:
 		return n.NewFollowers, nil
 	case KindMention:
 		return n.Mentions, nil

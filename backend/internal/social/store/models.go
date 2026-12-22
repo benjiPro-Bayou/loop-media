@@ -53,6 +53,12 @@ type SocialFollow struct {
 	CreatedAt  time.Time
 }
 
+type SocialFollowRequest struct {
+	FollowerID uuid.UUID
+	FolloweeID uuid.UUID
+	CreatedAt  time.Time
+}
+
 type SocialLike struct {
 	UserID    uuid.UUID
 	VideoID   uuid.UUID

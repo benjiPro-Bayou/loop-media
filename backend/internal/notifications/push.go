@@ -126,7 +126,12 @@ func pushNotice(subject string, p payload) (uuid.UUID, string, string, map[strin
 		if p.FollowerID == p.FolloweeID {
 			return uuid.Nil, "", "", nil
 		}
+		if p.Approved {
+			return p.FollowerID, "Request accepted", "You can now see their videos.", data(KindFollowAccepted, "actor_id", p.FolloweeID.String())
+		}
 		return p.FolloweeID, "New follower", "Someone started following you.", data(KindFollow, "actor_id", p.FollowerID.String())
+	case events.SubjectFollowRequested:
+		return p.FolloweeID, "Follow request", "Someone asked to follow you.", data(KindFollowRequest, "actor_id", p.FollowerID.String())
 	case events.SubjectVideoLiked:
 		if p.UserID == p.CreatorID {
 			return uuid.Nil, "", "", nil

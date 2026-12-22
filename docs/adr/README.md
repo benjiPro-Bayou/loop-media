@@ -67,6 +67,7 @@ lists the same decisions by D-number; this table links the two.
 | [0060](0060-comment-gifts.md) | Gifts for comments | Accepted | OQ-CG1, OQ-CG2 |
 | [0061](0061-passwords.md) | Changing and resetting passwords | Accepted | OQ-PW1 |
 | [0062](0062-own-videos-and-lists.md) | Own videos, lists of videos and people, and blocking | Accepted | OQ-OV1 |
+| [0063](0063-follow-requests.md) | Private accounts approve their followers | Accepted | OQ-FR1 |
 
 ## How to add one
 

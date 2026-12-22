@@ -20,7 +20,15 @@ import (
 // Service is the social module's public interface.
 type Service interface {
 	CommentService
-	SetFollow(ctx context.Context, userID uuid.UUID, on bool) error
+	SetFollow(ctx context.Context, userID uuid.UUID, on bool) (requested bool, err error)
+	// AnswerFollow, RemoveFollower and AcceptAllFollows manage who follows
+	// the caller (ADR 0063).
+	AnswerFollow(ctx context.Context, follower uuid.UUID, accept bool) error
+	RemoveFollower(ctx context.Context, follower uuid.UUID) error
+	AcceptAllFollows(ctx context.Context) error
+	// HiddenFrom returns those of owners whose videos viewer may not see:
+	// private accounts they do not follow. For other modules' own checks.
+	HiddenFrom(ctx context.Context, viewer uuid.UUID, owners []uuid.UUID) ([]uuid.UUID, error)
 	SetBlock(ctx context.Context, userID uuid.UUID, on bool) error
 	SetLike(ctx context.Context, videoID uuid.UUID, on bool) error
 	SetSave(ctx context.Context, videoID uuid.UUID, on bool) error

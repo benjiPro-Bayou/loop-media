@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Chip, Empty, Header, IconButton, PreviewTag, SectionLabel, SmallButton, Tile } from "../../components/kit";
+import { FollowButton } from "../../components/FollowButton";
 import { Avatar, Icon, Screen, type IconName } from "../../components/ui";
 import { unwrap } from "@loop/api-client";
 import { useApi } from "../../lib/api";
@@ -18,7 +19,7 @@ import { useProfile } from "../../lib/videos";
 // design's sample activity instead. Mentions come from comments and
 // captions (ADR 0042).
 const FILTERS = ["All", "Likes", "Comments", "Mentions", "Followers"] as const;
-const KIND: Record<string, Notification["kind"][] | undefined> = { Likes: ["like"], Comments: ["comment", "comment_reply", "comment_gift"], Mentions: ["mention"], Followers: ["follow"] };
+const KIND: Record<string, Notification["kind"][] | undefined> = { Likes: ["like"], Comments: ["comment", "comment_reply", "comment_gift"], Mentions: ["mention"], Followers: ["follow", "follow_request", "follow_accepted"] };
 
 export default function Activity() {
   const params = useLocalSearchParams<{ f?: string }>();
@@ -75,6 +76,8 @@ export default function Activity() {
 
 const LOOK: Record<Notification["kind"], { icon: IconName; bg: string; text: string }> = {
   follow: { icon: "person-add", bg: color.accent, text: "started following you." },
+  follow_request: { icon: "person-add", bg: color.accent, text: "asked to follow you." },
+  follow_accepted: { icon: "how-to-reg", bg: color.accent, text: "accepted your follow request." },
   like: { icon: "favorite", bg: color.live, text: "liked your video." },
   comment: { icon: "chat-bubble", bg: color.accent, text: "commented on your video." },
   comment_reply: { icon: "reply", bg: color.accent, text: "replied to your comment." },
@@ -98,7 +101,6 @@ const ACCOUNT_TEXT: Record<string, string> = {
 
 function NotificationRow({ n }: { n: Notification }) {
   const { api } = useApi();
-  const eng = useEngagement();
   const { profile } = useProfile(n.actor_id ?? undefined, { fresh: false });
   const look = LOOK[n.kind];
   const who = n.actor_id ? (profile?.display_name ?? "Someone") : "Loop";
@@ -134,7 +136,6 @@ function NotificationRow({ n }: { n: Notification }) {
                   : n.kind === "comment_gift"
                     ? `sent you a ${n.status || "gift"} for your comment.`
                     : look.text;
-  const followed = n.actor_id ? eng.has("follow", n.actor_id) : false;
   const openVideo = (id: string, comments: boolean) =>
     api
       .GET("/videos/{video_id}", { params: { path: { video_id: id } } })
@@ -153,7 +154,9 @@ function NotificationRow({ n }: { n: Notification }) {
         ? router.push("/reports")
         : n.kind === "account_action" || n.kind === "video_removed" || n.kind === "appeal_decided"
           ? router.push("/account-status")
-        : n.actor_id && n.kind === "follow"
+        : n.kind === "follow_request"
+          ? router.push("/follow-requests")
+        : n.actor_id && (n.kind === "follow" || n.kind === "follow_accepted")
           ? router.push({ pathname: "/u/[id]", params: { id: n.actor_id } })
           : router.push("/me");
   return (
@@ -171,7 +174,9 @@ function NotificationRow({ n }: { n: Notification }) {
         </Text>
       </Pressable>
       {n.kind === "follow" && n.actor_id ? (
-        <SmallButton label={followed ? "Friends" : "Follow back"} tone={followed ? "surface" : "accent"} onPress={() => void eng.toggle("follow", n.actor_id!)} />
+        <FollowButton id={n.actor_id} follow="Follow back" following="Friends" />
+      ) : n.kind === "follow_request" ? (
+        <SmallButton label="Review" tone="accent" onPress={open} />
       ) : n.video_id ? (
         <Tile style={styles.thumb} a11y={n.kind === "mention" || n.kind === "comment_reply" || n.kind === "comment_gift" ? "The video" : "Your video"} onPress={open} />
       ) : null}

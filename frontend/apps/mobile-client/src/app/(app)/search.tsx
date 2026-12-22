@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Empty, IconButton, PreviewTag, SearchField, SmallButton, Tabs, Tile, goBack } from "../../components/kit";
+import { FollowButton } from "../../components/FollowButton";
 import { Avatar, Icon, Screen } from "../../components/ui";
 import { useApi } from "../../lib/api";
 import { useEngagement } from "../../lib/engagement";
@@ -208,10 +209,8 @@ function LiveResult({ s }: { s: Schemas["LiveStream"] }) {
 }
 
 function UserResult({ u }: { u: Schemas["User"] }) {
-  const eng = useEngagement();
   const { me } = useApi();
   const { profile, followers } = useProfile(u.id, { fresh: false });
-  const following = eng.has("follow", u.id);
   return (
     <View style={styles.user}>
       <Pressable style={[styles.user, { flex: 1 }]} onPress={() => router.push({ pathname: "/u/[id]", params: { id: u.id } })} accessibilityRole="button">
@@ -224,9 +223,7 @@ function UserResult({ u }: { u: Schemas["User"] }) {
           </Text>
         </View>
       </Pressable>
-      {me?.id !== u.id ? (
-        <SmallButton label={following ? "Following" : "Follow"} tone={following ? "surface" : "accent"} onPress={() => void eng.toggle("follow", u.id)} />
-      ) : null}
+      {me?.id !== u.id ? <FollowButton id={u.id} /> : null}
     </View>
   );
 }

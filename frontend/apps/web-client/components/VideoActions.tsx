@@ -3,7 +3,7 @@ import { unwrap, type Schemas, type Video } from "@loop/api-client";
 import { Button, formatCount, Icon, ProblemNotice, Toggle } from "@loop/ui";
 import { useEffect, useState } from "react";
 import { useApi } from "@/lib/api";
-import { loadProfile } from "@/lib/people";
+import { followLabel, loadProfile, setFollow, type Follow } from "@/lib/people";
 import { ReportForm } from "./ReportForm";
 
 // What you can do with a video or its creator (ADR 0062): like, save and
@@ -70,29 +70,29 @@ export function LikeSave({ video, comments }: { video: Video; comments?: React.R
   );
 }
 
-/** Follow or unfollow; nothing for yourself or someone you blocked. */
+/** Follow, Requested or Following; nothing for yourself or someone you blocked. */
 export function FollowButton({ id }: { id: string }) {
   const { api, me } = useApi();
-  const [on, setOn] = useState<boolean | null>(null);
+  const [state, setState] = useState<Follow | null>(null);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    void loadProfile(api, id, true).then((p) => live && setOn(p && !p.viewer_blocks ? p.viewer_follows : null));
+    void loadProfile(api, id, true).then((p) => live && setState(p && !p.viewer_blocks ? p : null));
     return () => {
       live = false;
     };
   }, [api, id]);
-  if (on === null || !me || me.id === id) return null;
+  if (!state || !me || me.id === id) return null;
+  const on = state.viewer_follows || !!state.viewer_requested;
   async function toggle() {
-    const next = !on;
-    setOn(next);
-    const path = { params: { path: { user_id: id } } };
-    const r = next ? await api.PUT("/users/{user_id}/follow", path) : await api.DELETE("/users/{user_id}/follow", path);
-    if (r.error) setOn(!next);
-    void loadProfile(api, id, true);
+    setBusy(true);
+    // Refused (say, they blocked you meanwhile): the button stays as it was.
+    await setFollow(api, id, !on).then(setState, () => undefined);
+    setBusy(false);
   }
   return (
-    <Button variant={on ? "secondary" : "primary"} onClick={() => void toggle()}>
-      {on ? "Following" : "Follow"}
+    <Button variant={on ? "secondary" : "primary"} disabled={busy} onClick={() => void toggle()}>
+      {followLabel(state)}
     </Button>
   );
 }

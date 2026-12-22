@@ -60,6 +60,12 @@ func (h *Handlers) PutSettings(ctx context.Context, req PutSettingsRequestObject
 	if err != nil {
 		return nil, err
 	}
+	if !a.Effective.Privacy.PrivateAccount {
+		// Going public lets in everyone who was waiting (ADR 0063).
+		if err := h.S.Social.AcceptAllFollows(ctx); err != nil {
+			return nil, err
+		}
+	}
 	out, err := accountOut(a)
 	return PutSettings200JSONResponse(out), err
 }

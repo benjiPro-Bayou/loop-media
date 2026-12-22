@@ -20,6 +20,7 @@ const (
 	SubjectPayoutRequested = "payout.requested"
 	SubjectPayoutApproved  = "payout.approved"
 	SubjectUserFollowed    = "user.followed"
+	SubjectFollowRequested = "follow.requested" // a private account is asked (ADR 0063)
 	SubjectVideoLiked      = "video.liked"
 	SubjectReportCreated   = "report.created"
 	SubjectReportDecided   = "report.decided"

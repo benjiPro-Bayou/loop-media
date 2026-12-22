@@ -462,6 +462,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/me/follow-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People asking to follow you
+         * @description Latest first. Only a private account gets requests; making the account public accepts them all.
+         */
+        get: operations["listFollowRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/follow-requests/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Accept a follow request
+         * @description Safe to repeat. Not found when the request was withdrawn. Emits `user.followed` through the outbox.
+         */
+        put: operations["acceptFollowRequest"];
+        post?: never;
+        /**
+         * Decline a follow request
+         * @description Safe to repeat. The person is not told and may ask again.
+         */
+        delete: operations["declineFollowRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/followers/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a follower
+         * @description Safe to repeat. The person is not told.
+         */
+        delete: operations["removeFollower"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{user_id}/likes": {
         parameters: {
             query?: never;
@@ -544,13 +614,13 @@ export interface paths {
         get?: never;
         /**
          * Follow a user
-         * @description Safe to repeat. Refused when either user has blocked the other, or for yourself. Emits `user.followed` through the outbox.
+         * @description Safe to repeat. Refused when either user has blocked the other, or for yourself. A private account is asked first (202). Emits `user.followed`, or `follow.requested` when asking, through the outbox.
          */
         put: operations["followUser"];
         post?: never;
         /**
          * Unfollow a user
-         * @description Safe to repeat.
+         * @description Safe to repeat. Also withdraws a request to follow.
          */
         delete: operations["unfollowUser"];
         options?: never;
@@ -4623,6 +4693,8 @@ export interface components {
              */
             likes_count: number;
             viewer_follows: boolean;
+            /** @description You asked to follow this private account and it has not answered. */
+            viewer_requested?: boolean;
             viewer_blocks: boolean;
             bio?: string;
             link?: string | null;
@@ -4678,7 +4750,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention" | "comment_reply" | "comment_gift";
+        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention" | "comment_reply" | "comment_gift" | "follow_request" | "follow_accepted";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -7894,6 +7966,111 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listFollowRequests: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    acceptFollowRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They follow you. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    declineFollowRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No request is waiting. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeFollower: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They do not follow you. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
     listUserLikes: {
         parameters: {
             query?: {
@@ -8005,6 +8182,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The account is private and has to accept the request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Following. */
             204: {
                 headers: {

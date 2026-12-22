@@ -9,6 +9,7 @@ import { LivePlayer } from "@/components/LivePlayer";
 import { PinnedProduct } from "@/components/PinnedProduct";
 import { useApi } from "@/lib/api";
 import { config } from "@/lib/config";
+import { followLabel, setFollow } from "@/lib/people";
 
 // W7 LIVE (ADR 0020): the stream with LIVE badge and viewer count, the host
 // with Follow and Share, and LIVE chat on the right. The page is a viewer
@@ -117,11 +118,8 @@ export default function LivePage() {
 
   async function follow() {
     if (!host) return;
-    const on = !host.viewer_follows;
-    const r = on
-      ? await api.PUT("/users/{user_id}/follow", { params: { path: { user_id: host.id } } })
-      : await api.DELETE("/users/{user_id}/follow", { params: { path: { user_id: host.id } } });
-    if (r.response.ok) setHost({ ...host, viewer_follows: on, followers_count: host.followers_count + (on ? 1 : -1) });
+    const f = await setFollow(api, host.id, !host.viewer_follows && !host.viewer_requested).catch(() => null);
+    if (f) setHost({ ...host, ...f, followers_count: host.followers_count + Number(f.viewer_follows) - Number(host.viewer_follows) });
   }
 
   const share = async () => {
@@ -168,8 +166,8 @@ export default function LivePage() {
                 </p>
               </div>
               {host && me && host.id !== me.id ? (
-                <button type="button" className={`lp-btn ${host.viewer_follows ? "" : "live-follow"}`} aria-pressed={host.viewer_follows} onClick={() => void follow()}>
-                  {host.viewer_follows ? "Following" : "Follow"}
+                <button type="button" className={`lp-btn ${host.viewer_follows || host.viewer_requested ? "" : "live-follow"}`} aria-pressed={host.viewer_follows || !!host.viewer_requested} onClick={() => void follow()}>
+                  {followLabel(host)}
                 </button>
               ) : null}
               <button type="button" className="lp-btn" onClick={() => void share()}>

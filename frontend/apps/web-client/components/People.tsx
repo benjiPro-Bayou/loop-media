@@ -95,6 +95,63 @@ export function BlockedAccounts() {
   return <PeopleList fetchPage={blockedPeople} empty="You haven’t blocked anyone." action={(u) => <BlockButton user={u} />} />;
 }
 
+const followRequests: Fetch<Schemas["User"]> = async (api, cursor) => unwrap(await api.GET("/users/me/follow-requests", { params: { query: listQuery(cursor) } }));
+
+/** People asking to follow your private account (ADR 0063). */
+export function FollowRequests() {
+  return <PeopleList fetchPage={followRequests} empty="No follow requests. When your account is private, people who want to follow you show up here." action={(u) => <AnswerRequest user={u} />} />;
+}
+
+function AnswerRequest({ user }: { user: Schemas["User"] }) {
+  const { api } = useApi();
+  const [state, setState] = useState<"waiting" | "Accepted" | "Declined" | "Withdrawn">("waiting");
+  async function answer(accept: boolean) {
+    const path = { params: { path: { user_id: user.id } } };
+    const r = accept ? await api.PUT("/users/me/follow-requests/{user_id}", path) : await api.DELETE("/users/me/follow-requests/{user_id}", path);
+    if (!r.error) setState(accept ? "Accepted" : "Declined");
+    else if (r.response.status === 404) setState("Withdrawn");
+  }
+  if (state !== "waiting") {
+    return (
+      <span className="muted small" role="status">
+        {state}
+      </span>
+    );
+  }
+  return (
+    <>
+      <Button variant="primary" onClick={() => void answer(true)}>
+        Accept<span className="sr-only"> @{user.handle}</span>
+      </Button>
+      <Button onClick={() => void answer(false)}>
+        Decline<span className="sr-only"> @{user.handle}</span>
+      </Button>
+    </>
+  );
+}
+
+/** Takes someone off your followers; they are not told. */
+export function RemoveFollower({ user }: { user: Schemas["User"] }) {
+  const { api } = useApi();
+  const [gone, setGone] = useState(false);
+  async function remove() {
+    const r = await api.DELETE("/users/me/followers/{user_id}", { params: { path: { user_id: user.id } } });
+    if (!r.error) setGone(true);
+  }
+  if (gone) {
+    return (
+      <span className="muted small" role="status">
+        Removed
+      </span>
+    );
+  }
+  return (
+    <Button onClick={() => void remove()}>
+      Remove<span className="sr-only"> follower @{user.handle}</span>
+    </Button>
+  );
+}
+
 function BlockButton({ user }: { user: Schemas["User"] }) {
   const { api } = useApi();
   const [on, setOn] = useState(true);

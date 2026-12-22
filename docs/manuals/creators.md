@@ -77,6 +77,18 @@ Phone: open your video from **Me**, tap **Share** (or hold the video), then
   Blocked accounts are under **Settings, Privacy, Blocked accounts**, where
   you can unblock them.
 
+## Private account
+
+Turn on **Settings, Privacy, Private account** to choose who follows you.
+Only your followers then see your videos, anywhere in Loop.
+
+- People who tap **Follow** wait for your answer. Their request shows in
+  your Activity and under **Settings, Privacy, Follow requests**, where
+  you tap **Accept** or **Decline**. Declining does not tell them.
+- People who followed you before stay. To take someone off, open your
+  **Followers** and tap **Remove**.
+- Turning the setting off accepts everyone who is waiting.
+
 ## Filters, beauty and effects
 
 In the phone app's camera (**+**), tap **Filters**, **Beauty** or

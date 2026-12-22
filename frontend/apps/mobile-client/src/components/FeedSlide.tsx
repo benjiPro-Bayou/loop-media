@@ -45,7 +45,7 @@ export function Slide({ video, height, active, onComments, onShare, onLongPress 
   const name = profile?.handle ?? creatorLabel(video.creator_id);
   const liked = eng.has("like", video.id);
   const saved = eng.has("save", video.id);
-  const following = eng.has("follow", video.creator_id);
+  const following = eng.followState(video.creator_id) !== "none";
   const stats = useVideoStats(video.id);
   const long = video.caption.length > 90;
   return (

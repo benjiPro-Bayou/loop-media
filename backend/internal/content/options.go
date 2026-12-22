@@ -116,9 +116,14 @@ func optionsOf(v store.ContentVideo) Options {
 	return o
 }
 
-// mayWatch applies the audience of a published video to a viewer who is
-// not its creator.
+// mayWatch applies a private account and the audience of a published
+// video to a viewer who is not its creator.
 func (s *service) mayWatch(ctx context.Context, v store.ContentVideo, viewer uuid.UUID) (bool, error) {
+	if s.cfg.Hidden != nil {
+		if hidden, err := s.cfg.Hidden(ctx, viewer, []uuid.UUID{v.CreatorID}); err != nil || len(hidden) > 0 {
+			return false, err
+		}
+	}
 	switch v.Audience {
 	case AudienceEveryone:
 		return true, nil

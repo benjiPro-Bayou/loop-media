@@ -28,6 +28,10 @@ function describe(n: Notification): string {
   switch (n.kind) {
     case "follow":
       return "started following you.";
+    case "follow_request":
+      return "asked to follow you.";
+    case "follow_accepted":
+      return "accepted your follow request.";
     case "like":
       return "liked your video.";
     case "comment":
@@ -66,7 +70,7 @@ function ActivityRow({ n }: { n: Notification }) {
     <li data-unread={!n.read}>
       <Avatar name={n.actor_id ? (actor?.display_name ?? "?") : "Loop"} size={40} />
       <p>
-        {who} {n.video_id ? <Link href={`/v/${n.video_id}`}>{text}</Link> : text}
+        {who} {n.video_id ? <Link href={`/v/${n.video_id}`}>{text}</Link> : n.kind === "follow_request" ? <Link href="/follow-requests">{text}</Link> : text}
         <br />
         <span className="muted small">{timeAgo(n.created_at)}</span>
       </p>

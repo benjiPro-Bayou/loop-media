@@ -214,6 +214,8 @@ func run(m *testing.M) int {
 		return soc.Follows(ctx, b, a)
 	}, Settings: settings, Blocked: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
 		return soc.Blocked(ctx, a, b)
+	}, Hidden: func(ctx context.Context, viewer uuid.UUID, owners []uuid.UUID) ([]uuid.UUID, error) {
+		return soc.HiddenFrom(ctx, viewer, owners)
 	}})
 	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
 	people := users.New(pool, users.WithFilter(filter))

@@ -154,6 +154,32 @@ func (q *Queries) ListFamilyTeens(ctx context.Context, parentID uuid.UUID) ([]Us
 	return items, nil
 }
 
+const privateAmong = `-- name: PrivateAmong :many
+SELECT user_id FROM users.settings
+WHERE user_id = ANY($1::uuid[]) AND (doc->'privacy'->>'private_account')::boolean
+`
+
+// Those of the users whose account is private.
+func (q *Queries) PrivateAmong(ctx context.Context, userIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, privateAmong, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purgeScreenTimeBefore = `-- name: PurgeScreenTimeBefore :execrows
 DELETE FROM users.screen_time WHERE day < $1::date
 `

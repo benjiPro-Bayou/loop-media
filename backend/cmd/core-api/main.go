@@ -198,6 +198,8 @@ func run() error {
 		return friends(ctx, soc, a, b)
 	}, Settings: settings, Blocked: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
 		return soc.Blocked(ctx, a, b)
+	}, Hidden: func(ctx context.Context, viewer uuid.UUID, owners []uuid.UUID) ([]uuid.UUID, error) {
+		return soc.HiddenFrom(ctx, viewer, owners)
 	}})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
 	people := users.New(pool, users.WithFilter(filter))

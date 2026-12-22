@@ -19,6 +19,8 @@ import (
 type ProfileStats struct {
 	Followers, Following, Likes int64
 	ViewerFollows, ViewerBlocks bool
+	// ViewerRequested: the caller asked to follow this private account.
+	ViewerRequested bool
 }
 
 // VideoStats are a video's counts and the caller's own like and save.
@@ -29,41 +31,71 @@ type VideoStats struct {
 
 // SetFollow follows (on) or unfollows a user. Following yourself, a user
 // who blocked you or a user you blocked is refused. Repeating is a no-op.
-func (s *service) SetFollow(ctx context.Context, userID uuid.UUID, on bool) error {
+// A private account is asked first (ADR 0063): requested is then true, and
+// turning the follow off withdraws the request.
+func (s *service) SetFollow(ctx context.Context, userID uuid.UUID, on bool) (requested bool, err error) {
 	p, err := authz.FromContext(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if userID == p.UserID {
-		return httpx.Unprocessable("self-action", "Not allowed on yourself", "you cannot follow yourself")
+		return false, httpx.Unprocessable("self-action", "Not allowed on yourself", "you cannot follow yourself")
 	}
 	if _, err := s.users.Get(ctx, userID); err != nil {
-		return err
+		return false, err
 	}
 	if !on {
-		return s.q.Unfollow(ctx, store.UnfollowParams{FollowerID: p.UserID, FolloweeID: userID})
+		return false, db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+			return unfollow(ctx, s.q.WithTx(tx), p.UserID, userID)
+		})
 	}
 	blocked, err := s.q.IsBlockedEitherWay(ctx, store.IsBlockedEitherWayParams{A: p.UserID, B: userID})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if blocked {
-		return httpx.Forbidden("one of you has blocked the other")
+		return false, httpx.Forbidden("one of you has blocked the other")
 	}
-	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		n, err := s.q.WithTx(tx).Follow(ctx, store.FollowParams{FollowerID: p.UserID, FolloweeID: userID})
-		if err != nil || n == 0 {
-			return err // already following: no second event
+	private, err := s.users.Private(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		if private {
+			follows, err := q.IsFollowing(ctx, store.IsFollowingParams{FollowerID: p.UserID, FolloweeID: userID})
+			if err != nil || follows {
+				return err // let in before
+			}
+			requested = true
+			n, err := q.RequestFollow(ctx, store.RequestFollowParams{FollowerID: p.UserID, FolloweeID: userID})
+			if err != nil || n == 0 {
+				return err // already asked: no second event
+			}
+			_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectFollowRequested, Payload: map[string]any{
+				"follower_id": p.UserID, "followee_id": userID,
+			}})
+			return err
 		}
-		_, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectUserFollowed, Payload: map[string]any{
-			"follower_id": p.UserID, "followee_id": userID,
-		}})
-		return err
+		if _, err := q.DeleteFollowRequest(ctx, store.DeleteFollowRequestParams{FollowerID: p.UserID, FolloweeID: userID}); err != nil {
+			return err
+		}
+		return follow(ctx, tx, q, p.UserID, userID, false)
 	})
+	return requested, err
+}
+
+// unfollow ends a follow and withdraws a request to follow.
+func unfollow(ctx context.Context, q *store.Queries, follower, followee uuid.UUID) error {
+	if err := q.Unfollow(ctx, store.UnfollowParams{FollowerID: follower, FolloweeID: followee}); err != nil {
+		return err
+	}
+	_, err := q.DeleteFollowRequest(ctx, store.DeleteFollowRequestParams{FollowerID: follower, FolloweeID: followee})
+	return err
 }
 
 // SetBlock blocks (on) or unblocks a user. Blocking also removes follows
-// in both directions.
+// and requests to follow in both directions.
 func (s *service) SetBlock(ctx context.Context, userID uuid.UUID, on bool) error {
 	p, err := authz.FromContext(ctx)
 	if err != nil {
@@ -83,10 +115,10 @@ func (s *service) SetBlock(ctx context.Context, userID uuid.UUID, on bool) error
 		if err := q.Block(ctx, store.BlockParams{BlockerID: p.UserID, BlockedID: userID}); err != nil {
 			return err
 		}
-		if err := q.Unfollow(ctx, store.UnfollowParams{FollowerID: p.UserID, FolloweeID: userID}); err != nil {
+		if err := unfollow(ctx, q, p.UserID, userID); err != nil {
 			return err
 		}
-		return q.Unfollow(ctx, store.UnfollowParams{FollowerID: userID, FolloweeID: p.UserID})
+		return unfollow(ctx, q, userID, p.UserID)
 	})
 }
 
@@ -141,7 +173,8 @@ func (s *service) ProfileStats(ctx context.Context, userID uuid.UUID) (ProfileSt
 	if err != nil {
 		return ProfileStats{}, err
 	}
-	return ProfileStats{Followers: r.Followers, Following: r.Following, Likes: r.Likes, ViewerFollows: r.ViewerFollows, ViewerBlocks: r.ViewerBlocks}, nil
+	return ProfileStats{Followers: r.Followers, Following: r.Following, Likes: r.Likes, ViewerFollows: r.ViewerFollows, ViewerBlocks: r.ViewerBlocks,
+		ViewerRequested: r.ViewerRequested}, nil
 }
 
 // VideoStats returns a visible video's counts and the caller's like and save.

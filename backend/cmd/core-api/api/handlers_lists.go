@@ -149,3 +149,35 @@ func (h *Handlers) ListFollowing(ctx context.Context, req ListFollowingRequestOb
 	page, err := h.peopleOf(ctx, social.ListFollowing, req.UserId, req.Params.Cursor, req.Params.Limit)
 	return ListFollowing200JSONResponse(page), err
 }
+
+// Requests to follow a private account, and who follows you (ADR 0063).
+
+func (h *Handlers) ListFollowRequests(ctx context.Context, req ListFollowRequestsRequestObject) (ListFollowRequestsResponseObject, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	page, err := h.userList(ctx, social.ListRequests, p.UserID, req.Params.Cursor, req.Params.Limit)
+	return ListFollowRequests200JSONResponse(page), err
+}
+
+func (h *Handlers) AcceptFollowRequest(ctx context.Context, req AcceptFollowRequestRequestObject) (AcceptFollowRequestResponseObject, error) {
+	if err := h.S.Social.AnswerFollow(ctx, req.UserId, true); err != nil {
+		return nil, err
+	}
+	return AcceptFollowRequest204Response{}, nil
+}
+
+func (h *Handlers) DeclineFollowRequest(ctx context.Context, req DeclineFollowRequestRequestObject) (DeclineFollowRequestResponseObject, error) {
+	if err := h.S.Social.AnswerFollow(ctx, req.UserId, false); err != nil {
+		return nil, err
+	}
+	return DeclineFollowRequest204Response{}, nil
+}
+
+func (h *Handlers) RemoveFollower(ctx context.Context, req RemoveFollowerRequestObject) (RemoveFollowerResponseObject, error) {
+	if err := h.S.Social.RemoveFollower(ctx, req.UserId); err != nil {
+		return nil, err
+	}
+	return RemoveFollower204Response{}, nil
+}

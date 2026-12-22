@@ -1232,6 +1232,94 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /users/me/follow-requests:
+    get:
+      operationId: listFollowRequests
+      tags: [social]
+      summary: People asking to follow you
+      description: Latest first. Only a private account gets requests; making the account public accepts them all.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/follow-requests/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: acceptFollowRequest
+      tags: [social]
+      summary: Accept a follow request
+      description: Safe to repeat. Not found when the request was withdrawn. Emits `user.followed` through the outbox.
+      responses:
+        "204":
+          description: They follow you.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: declineFollowRequest
+      tags: [social]
+      summary: Decline a follow request
+      description: Safe to repeat. The person is not told and may ask again.
+      responses:
+        "204":
+          description: No request is waiting.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/followers/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    delete:
+      operationId: removeFollower
+      tags: [social]
+      summary: Remove a follower
+      description: Safe to repeat. The person is not told.
+      responses:
+        "204":
+          description: They do not follow you.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /users/{user_id}/likes:
     parameters:
       - $ref: "#/components/parameters/UserId"
@@ -1341,8 +1429,10 @@ paths:
       operationId: followUser
       tags: [social]
       summary: Follow a user
-      description: Safe to repeat. Refused when either user has blocked the other, or for yourself. Emits `user.followed` through the outbox.
+      description: Safe to repeat. Refused when either user has blocked the other, or for yourself. A private account is asked first (202). Emits `user.followed`, or `follow.requested` when asking, through the outbox.
       responses:
+        "202":
+          description: The account is private and has to accept the request.
         "204":
           description: Following.
         "400":
@@ -1363,7 +1453,7 @@ paths:
       operationId: unfollowUser
       tags: [social]
       summary: Unfollow a user
-      description: Safe to repeat.
+      description: Safe to repeat. Also withdraws a request to follow.
       responses:
         "204":
           description: Not following.
@@ -10792,6 +10882,9 @@ components:
           description: Likes on the user's videos.
         viewer_follows:
           type: boolean
+        viewer_requested:
+          type: boolean
+          description: You asked to follow this private account and it has not answered.
         viewer_blocks:
           type: boolean
         bio:
@@ -10894,7 +10987,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention, comment_reply, comment_gift]
+      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention, comment_reply, comment_gift, follow_request, follow_accepted]
 
     Notification:
       type: object

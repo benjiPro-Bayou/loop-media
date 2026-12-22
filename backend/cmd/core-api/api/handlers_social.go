@@ -24,7 +24,7 @@ func (h *Handlers) GetUserProfile(ctx context.Context, req GetUserProfileRequest
 	}
 	return GetUserProfile200JSONResponse{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt, PrivateAccount: &private,
 		FollowersCount: st.Followers, FollowingCount: st.Following, LikesCount: st.Likes,
-		ViewerFollows: st.ViewerFollows, ViewerBlocks: st.ViewerBlocks, Bio: &u.Bio, Link: userOut(u).Link}, nil
+		ViewerFollows: st.ViewerFollows, ViewerBlocks: st.ViewerBlocks, ViewerRequested: &st.ViewerRequested, Bio: &u.Bio, Link: userOut(u).Link}, nil
 }
 
 func (h *Handlers) ListUserVideos(ctx context.Context, req ListUserVideosRequestObject) (ListUserVideosResponseObject, error) {
@@ -50,14 +50,18 @@ func (h *Handlers) ListUserVideos(ctx context.Context, req ListUserVideosRequest
 }
 
 func (h *Handlers) FollowUser(ctx context.Context, req FollowUserRequestObject) (FollowUserResponseObject, error) {
-	if err := h.S.Social.SetFollow(ctx, req.UserId, true); err != nil {
+	requested, err := h.S.Social.SetFollow(ctx, req.UserId, true)
+	if err != nil {
 		return nil, err
+	}
+	if requested {
+		return FollowUser202Response{}, nil
 	}
 	return FollowUser204Response{}, nil
 }
 
 func (h *Handlers) UnfollowUser(ctx context.Context, req UnfollowUserRequestObject) (UnfollowUserResponseObject, error) {
-	if err := h.S.Social.SetFollow(ctx, req.UserId, false); err != nil {
+	if _, err := h.S.Social.SetFollow(ctx, req.UserId, false); err != nil {
 		return nil, err
 	}
 	return UnfollowUser204Response{}, nil

@@ -147,6 +147,9 @@ type Service interface {
 	// Watchable returns those of the videos the caller may watch, in the
 	// order given (liked and saved lists).
 	Watchable(ctx context.Context, ids []uuid.UUID) ([]Video, error)
+	// Visible leaves out videos of private accounts the caller does not
+	// follow, for lists shared between viewers (RankPool).
+	Visible(ctx context.Context, vs []Video) ([]Video, error)
 }
 
 // AdminFilter narrows AdminList. Empty fields match everything.
@@ -176,6 +179,9 @@ type Config struct {
 	// Blocked refuses remixes between users who block each other; nil
 	// checks nothing.
 	Blocked BlockedFunc
+	// Hidden says which creators' videos a viewer may not see (private
+	// accounts, ADR 0063); nil hides none.
+	Hidden HiddenFunc
 }
 
 // New returns the PostgreSQL-backed service.
@@ -411,7 +417,9 @@ func (s *service) ListPublished(ctx context.Context, after *httpx.Cursor, limit 
 	for i, r := range rows {
 		vs[i] = toVideo(r)
 	}
-	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} }), nil
+	page := httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} })
+	page.Items, err = s.Visible(ctx, page.Items)
+	return page, err
 }
 
 func (s *service) RankPool(ctx context.Context, since, asOf time.Time, max int) ([]Video, error) {

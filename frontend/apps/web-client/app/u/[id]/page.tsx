@@ -9,7 +9,7 @@ import { listQuery, savedVideos, VideoPages } from "@/components/People";
 import { ReportForm } from "@/components/ReportForm";
 import { VideoGrid } from "@/components/Tiles";
 import { useApi } from "@/lib/api";
-import { loadProfile } from "@/lib/people";
+import { followLabel, loadProfile, setFollow } from "@/lib/people";
 
 // Profile (phone screens 09/10 on the web): name, handle, counts, bio and
 // link, Follow/Message, the video grid, playlists, liked and saved videos,
@@ -91,11 +91,14 @@ export default function ProfilePage() {
 
   async function follow(on: boolean) {
     if (!p) return;
-    setP({ ...p, viewer_follows: on, followers_count: p.followers_count + (on ? 1 : -1) });
-    const r = on
-      ? await api.PUT("/users/{user_id}/follow", { params: { path: { user_id: id } } })
-      : await api.DELETE("/users/{user_id}/follow", { params: { path: { user_id: id } } });
-    if (r.error) load();
+    try {
+      const f = await setFollow(api, id, on);
+      setP({ ...p, ...f, followers_count: p.followers_count + Number(f.viewer_follows) - Number(p.viewer_follows) });
+      // A private account's videos come and go with the follow.
+      if (p.private_account) load();
+    } catch (e) {
+      setError(e as Error);
+    }
   }
 
   const liked = useCallback(
@@ -168,8 +171,8 @@ export default function ProfilePage() {
                     </Button>
                   ) : (
                     <>
-                      <Button variant={p.viewer_follows ? "secondary" : "primary"} onClick={() => void follow(!p.viewer_follows)}>
-                        {p.viewer_follows ? "Following" : "Follow"}
+                      <Button variant={p.viewer_follows || p.viewer_requested ? "secondary" : "primary"} onClick={() => void follow(!p.viewer_follows && !p.viewer_requested)}>
+                        {followLabel(p)}
                       </Button>
                       <Button onClick={() => void message()}>Message</Button>
                       <Button aria-label="More" aria-expanded={menu === "menu"} onClick={() => setMenu(menu ? null : "menu")}>
@@ -241,7 +244,7 @@ export default function ProfilePage() {
               {p.viewer_blocks ? (
                 <p className="muted">You blocked this account. Unblock it to see its videos.</p>
               ) : hidden ? (
-                <p className="muted">This account is private. Follow it to see its videos.</p>
+                <p className="muted">{p.viewer_requested ? "This account is private. You asked to follow it." : "This account is private. Follow it to see its videos."}</p>
               ) : tab === "Videos" ? (
                 videos ? (
                   <VideoGrid videos={videos} empty={mine ? "Your videos will show here." : "No videos yet."} />

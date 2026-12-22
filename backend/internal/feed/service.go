@@ -216,7 +216,10 @@ func (s *service) ranked(ctx context.Context, r *Ranking, cur *cursor, limit int
 	if end == len(order) {
 		next = s.older(snap)
 	}
-	return order[offset:end], next, nil
+	// The candidates are shared between viewers, so private accounts the
+	// caller does not follow are left out here.
+	page, err := s.videos.Visible(ctx, order[offset:end])
+	return page, next, err
 }
 
 // older is the cursor to the time-ordered videos after a ranked pool.

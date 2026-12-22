@@ -156,9 +156,16 @@ export default function SettingsPage() {
               ) : null}
               {section === "Privacy" ? (
                 <>
-                  <Row label="Private account" sub="Only followers see your videos">
+                  <Row label="Private account" sub="You approve who follows you, and only they see your videos">
                     <Toggle checked={s.privacy.private_account} onChange={(v) => set("privacy", { private_account: v })} label="Private account" />
                   </Row>
+                  {s.privacy.private_account ? (
+                    <Row label="Follow requests" sub="People who want to follow you">
+                      <Link href="/follow-requests" className="lp-btn">
+                        Open
+                      </Link>
+                    </Row>
+                  ) : null}
                   <Row label="Suggest your account to others">
                     <Toggle checked={s.privacy.suggest_account} onChange={(v) => set("privacy", { suggest_account: v })} label="Suggest your account to others" />
                   </Row>

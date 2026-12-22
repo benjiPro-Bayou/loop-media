@@ -282,6 +282,8 @@ type SettingsService interface {
 	// Private says whether a user's account is private (shown on their
 	// profile, so no caller check).
 	Private(ctx context.Context, id uuid.UUID) (bool, error)
+	// PrivateAmong returns those of ids whose account is private.
+	PrivateAmong(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	// SettingsOf returns any user's effective settings, for privacy checks
 	// on what others may see. No caller check.
 	SettingsOf(ctx context.Context, id uuid.UUID) (Settings, error)
@@ -644,6 +646,10 @@ func IDsByHandles(ctx context.Context, pool *pgxpool.Pool, handles []string) (ma
 func (s *service) Private(ctx context.Context, id uuid.UUID) (bool, error) {
 	a, err := account(ctx, s.q, id)
 	return a.Effective.Privacy.PrivateAccount, err
+}
+
+func (s *service) PrivateAmong(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	return s.q.PrivateAmong(ctx, ids)
 }
 
 func (s *service) SettingsOf(ctx context.Context, id uuid.UUID) (Settings, error) {

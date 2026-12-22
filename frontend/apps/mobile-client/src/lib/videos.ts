@@ -1,7 +1,7 @@
 import { unwrap, type Schemas, type Video } from "@loop/api-client";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApi } from "./api";
-import { seed, useEngagement } from "./engagement";
+import { seed, seedFollow, useEngagement } from "./engagement";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -99,14 +99,15 @@ export function useVideoList(kind: "saved" | "liked", userId: string | undefined
   return { ...list, items: useEdited(list.items) };
 }
 
-/** People: a user's followers or following, or the accounts the caller blocked. */
-export function usePeople(kind: "followers" | "following" | "blocked", userId?: string): Paged<Schemas["User"]> {
+/** People: a user's followers or following, the accounts the caller blocked, or who asked to follow the caller. */
+export function usePeople(kind: "followers" | "following" | "blocked" | "requests", userId?: string): Paged<Schemas["User"]> {
   const { api } = useApi();
   return usePaged<Schemas["User"]>(
-    kind === "blocked" || (userId && UUID.test(userId))
+    kind === "blocked" || kind === "requests" || (userId && UUID.test(userId))
       ? async (cursor) => {
           const query = { limit: 50, ...(cursor ? { cursor } : {}) };
           if (kind === "blocked") return unwrap(await api.GET("/users/me/blocks", { params: { query } }));
+          if (kind === "requests") return unwrap(await api.GET("/users/me/follow-requests", { params: { query } }));
           const params = { path: { user_id: userId! }, query };
           return unwrap(kind === "followers" ? await api.GET("/users/{user_id}/followers", { params }) : await api.GET("/users/{user_id}/following", { params }));
         }
@@ -179,7 +180,7 @@ export function useProfile(userId: string | undefined, opts: { fresh?: boolean }
       .then((p) => {
         if (!live) return;
         if (own) {
-          seed("follow", p.id, p.viewer_follows);
+          seedFollow(p.id, p);
           seed("block", p.id, p.viewer_blocks);
         }
         setProfile(p);

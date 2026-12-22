@@ -80,7 +80,7 @@ function Room({ id }: { id: string }) {
   }
   const handle = profile?.handle ?? "";
   const mine = !!me && stream?.creator_id === me.id;
-  const following = stream ? eng.has("follow", stream.creator_id) : false;
+  const following = stream ? eng.followState(stream.creator_id) !== "none" : false;
   const give = async (g: Gift) => {
     if (coins !== null && coins < g.coins) {
       router.push("/coins");

@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Header, Group, IconButton, PreviewTag, Row, Sheet, SmallButton } from "../../../components/kit";
+import { FollowButton } from "../../../components/FollowButton";
 import { ProfileBody } from "../../../components/Profile";
 import { ProfileExtras } from "../../../components/ProfileExtras";
 import { setWatchList } from "../../../lib/discover";
@@ -78,7 +79,7 @@ export default function CreatorProfile() {
             <SmallButton label="Unblock" tone="accent" onPress={() => void block(false)} style={{ minWidth: 110 }} />
           ) : (
           <>
-            <SmallButton label={following ? "Following" : "Follow"} tone={following ? "surface" : "accent"} onPress={() => void eng.toggle("follow", id ?? "")} style={{ minWidth: 110 }} />
+            <FollowButton id={id ?? ""} style={{ minWidth: 110 }} />
             <SmallButton
               label="Message"
               onPress={() => {
@@ -129,7 +130,9 @@ export default function CreatorProfile() {
             emptyText: blocked
               ? "You blocked this account. Unblock it to see its videos."
               : profile?.private_account && !following && !videos.length
-                ? "This account is private. Follow it to see its videos."
+                ? eng.has("request", id ?? "")
+                  ? "This account is private. You asked to follow it."
+                  : "This account is private. Follow it to see its videos."
                 : "No videos yet",
           },
           { key: "Reposts", icon: "repeat" },
