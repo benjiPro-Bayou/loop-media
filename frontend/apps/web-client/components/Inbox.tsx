@@ -10,7 +10,7 @@ import { useProfile } from "@/lib/people";
 
 // Inbox (phone screens 14/15 on the web): Activity (notifications,
 // mentions included), Messages and message Requests on the left; the open
-// conversation on the right. Messages refresh every 10 s (no realtime
+// conversation on the right. Everything refreshes every 10 s (no realtime
 // channel on the web yet).
 type Notification = Schemas["Notification"];
 type Conversation = Schemas["Conversation"];
@@ -232,16 +232,29 @@ export function Inbox({ open }: { open?: string }) {
       .then((r) => setRequests(unwrap(r).items))
       .catch(() => setRequests([]));
   }, [api]);
+  const loadActivity = useCallback(async () => {
+    try {
+      const { items } = unwrap(await api.GET("/notifications", { params: { query: { limit: 50 } } }));
+      // What was new when this page opened stays marked while it is open.
+      setActivity((prev) => {
+        const fresh = new Set(prev?.filter((n) => !n.read).map((n) => n.id));
+        return items.map((n) => (fresh.has(n.id) ? { ...n, read: false } : n));
+      });
+      setError(null);
+      if (items.some((n) => !n.read)) void api.POST("/notifications/read");
+    } catch (e) {
+      setError(e as Error);
+    }
+  }, [api]);
   useEffect(() => {
-    api
-      .GET("/notifications", { params: { query: { limit: 50 } } })
-      .then((r) => {
-        setActivity(unwrap(r).items);
-        void api.POST("/notifications/read");
-      })
-      .catch((e: Error) => setError(e));
-    loadConvs();
-  }, [api, loadConvs]);
+    const load = () => {
+      void loadActivity();
+      loadConvs();
+    };
+    load();
+    const t = setInterval(load, 10_000);
+    return () => clearInterval(t);
+  }, [loadActivity, loadConvs]);
 
   const list = tab === "Messages" ? convs : requests;
   return (
