@@ -29,7 +29,7 @@ export function PeopleList({ list, action, icon, empty, detail }: { list: Paged<
           {action(u)}
         </View>
       )}
-      ListFooterComponent={list.loading ? <ActivityIndicator color={color.muted} /> : undefined}
+      ListFooterComponent={list.loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.muted} /> : undefined}
       ListEmptyComponent={
         list.loading ? undefined : list.failed ? <Empty icon="cloud-off" title="Couldn’t load this list" detail="Check your connection and try again." /> : <Empty icon={icon} title={empty} detail={detail} />
       }

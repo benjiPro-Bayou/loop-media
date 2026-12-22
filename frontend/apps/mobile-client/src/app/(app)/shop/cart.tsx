@@ -72,7 +72,7 @@ export default function Cart() {
     <Screen>
       <Header title={`Cart (${count})`} />
       <Page>
-        {loading ? <ActivityIndicator color={color.text} /> : null}
+        {loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.text} /> : null}
         {!loading && lines.length === 0 ? (
           <Empty icon="shopping-cart" title="Your cart is empty" detail="Products you add appear here.">
             <Button label="Browse the Shop" onPress={() => router.replace("/shop")} style={{ marginTop: 12 }} />

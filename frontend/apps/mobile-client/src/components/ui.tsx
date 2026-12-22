@@ -59,7 +59,7 @@ export function Button({
         style,
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={20} tint={fg} /> : null}
+      {busy ? <ActivityIndicator accessibilityLabel="Loading" color={fg} /> : icon ? <Icon name={icon} size={20} tint={fg} /> : null}
       <Text style={[styles.btnText, { color: fg }]}>{label}</Text>
     </Pressable>
   );

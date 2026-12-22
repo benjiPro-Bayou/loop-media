@@ -72,6 +72,7 @@ test("a private account accepts a request, then removes the follower", async ({ 
   const mayaId = (await api<{ id: string }>("maya.okafor", "GET", "/users/me")).id;
   const leoId = (await api<{ id: string }>("leo.martins", "GET", "/users/me")).id;
   const follows = async () => (await api<{ viewer_follows: boolean }>("maya.okafor", "GET", `/users/${leoId}`)).viewer_follows;
+  await api("leo.martins", "PUT", `/users/${mayaId}/follow`); // so accepting makes them friends
   await api("maya.okafor", "DELETE", `/users/${leoId}/follow`);
   await setPrivate(true);
   try {

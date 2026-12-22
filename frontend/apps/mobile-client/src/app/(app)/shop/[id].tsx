@@ -32,7 +32,7 @@ export default function ProductDetail() {
   if (!product) {
     return (
       <Screen style={{ justifyContent: "center" }}>
-        <ActivityIndicator color={color.text} />
+        <ActivityIndicator accessibilityLabel="Loading" color={color.text} />
       </Screen>
     );
   }

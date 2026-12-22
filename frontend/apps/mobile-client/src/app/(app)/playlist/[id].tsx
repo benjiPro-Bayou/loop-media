@@ -43,7 +43,7 @@ export default function PlaylistPage() {
       />
       {error ? <Notice title="Something went wrong" detail={error} /> : null}
       {videos.loading && !videos.data.length ? (
-        <ActivityIndicator color={color.muted} style={{ marginTop: 24 }} />
+        <ActivityIndicator accessibilityLabel="Loading" color={color.muted} style={{ marginTop: 24 }} />
       ) : (
         <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
           {own ? (

@@ -38,7 +38,7 @@ export default function Shop() {
         <Pressable style={styles.ordersLink} onPress={() => router.push("/shop/orders")} accessibilityRole="button">
           <Text style={styles.ordersText}>My orders</Text>
         </Pressable>
-        {loading ? <ActivityIndicator color={color.text} style={{ marginTop: 24 }} /> : null}
+        {loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.text} style={{ marginTop: 24 }} /> : null}
         {!loading && items.length === 0 ? (
           <Empty icon="storefront" title={q ? "Nothing matches" : "Nothing on sale yet"} detail={q ? "Try other words or another category." : "Products appear here once sellers list them."} />
         ) : null}

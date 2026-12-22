@@ -85,3 +85,31 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   await page.getByRole("button", { name: "Restore video" }).click();
   await expect(page.getByRole("cell", { name: "Published" })).toBeVisible();
 });
+
+test("moderator removes a profile photo", async ({ page }) => {
+  const c = await creator();
+  const auth = { Authorization: `Bearer ${c.token}` };
+  resetOtp("staff");
+  await page.goto("/");
+  await staffSignIn(page, "staff");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    canvas.getContext("2d")!.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL("image/png").split(",")[1]!;
+  });
+  const put = await fetch(`${API}/v1/users/me/photo`, { method: "PUT", headers: { ...auth, "Content-Type": "image/png" }, body: Buffer.from(png, "base64") });
+  expect(put.status).toBe(200);
+
+  await page.getByRole("link", { name: "Users" }).click();
+  await page.getByLabel("Search users").fill(c.handle);
+  await page.getByLabel("Search users").press("Enter");
+  await page.getByRole("link", { name: `@${c.handle}`, exact: true }).click();
+  await page.getByRole("button", { name: "Remove profile photo" }).click();
+  await page.getByLabel("Reason").selectOption("Spam or scams");
+  await expectAccessible(page, "admin-remove-photo");
+  await page.getByRole("button", { name: "Remove photo", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Remove profile photo" })).toHaveCount(0);
+  const me = (await (await fetch(`${API}/v1/users/me`, { headers: auth })).json()) as { photo_url?: string };
+  expect(me.photo_url).toBeUndefined();
+});

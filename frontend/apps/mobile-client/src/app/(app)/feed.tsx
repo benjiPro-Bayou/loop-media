@@ -72,7 +72,7 @@ export default function Feed() {
             ListEmptyComponent={
               <View style={[styles.empty, { height }]}>
                 {loading ? (
-                  <ActivityIndicator color={color.muted} />
+                  <ActivityIndicator accessibilityLabel="Loading" color={color.muted} />
                 ) : error ? (
                   <>
                     <Notice title="Could not load the feed" detail={error} />

@@ -102,7 +102,7 @@ export function ProfileBody({
       ) : !loading ? (
         <Empty icon={icon} title={emptyText} />
       ) : null}
-      {loading ? <ActivityIndicator color={color.muted} style={{ marginTop: 24 }} /> : null}
+      {loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.muted} style={{ marginTop: 24 }} /> : null}
     </ScrollView>
   );
 }
