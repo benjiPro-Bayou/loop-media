@@ -48,8 +48,9 @@ jobs:
         run: ./loop start
       - name: Every image is arm64
         run: |
-          docker ps --format '{{.Image}}' | sort -u | while read -r i; do
-            a=$(docker image inspect -f '{{.Architecture}}' "$i"); echo "$a $i"; [ "$a" = arm64 ]
+          for c in $(docker ps -q); do
+            a=$(docker image inspect -f '{{.Architecture}}' "$(docker inspect -f '{{.Image}}' "$c")")
+            echo "$a $(docker inspect -f '{{.Config.Image}}' "$c")"; [ "$a" = arm64 ]
           done
       - name: Memory in use
         run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'

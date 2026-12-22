@@ -23,6 +23,9 @@ die() { printf '\nloop: %s\n' "$*" >&2; exit 1; }
 
 # Which mode is in use is remembered, so stop, logs and start agree.
 MODE_FILE=.loop-local
+# The scripts in infra/compose use compose.dev.yml alone; do not warn that
+# phone-web is unknown to it.
+export COMPOSE_IGNORE_ORPHANS=true
 mode() { cat "$MODE_FILE" 2>/dev/null || echo lite; }
 dc() {
   if [ "$(mode)" = full ]; then
@@ -156,7 +159,7 @@ cmd=${1:-help}
 [ $# -eq 0 ] || shift
 case "$cmd" in
   start) start "$@" ;;
-  stop) need_docker; dc --profile tools down --remove-orphans; say "Stopped. Your data is kept; ./loop start continues." ;;
+  stop) need_docker; dc --profile tools down; say "Stopped. Your data is kept; ./loop start continues." ;;
   status) need_docker; dc ps -a --format 'table {{.Service}}\t{{.Status}}' ;;
   accounts) need_docker; accounts ;;
   phone) phone ;;
@@ -169,7 +172,7 @@ case "$cmd" in
       printf 'This deletes every local account, video and message in this Loop. Type yes to go on: '
       read -r answer; [ "$answer" = yes ] || die "nothing was deleted"
     fi
-    dc --profile tools down -v --remove-orphans; say "Deleted. ./loop start begins from nothing." ;;
+    dc --profile tools down -v; say "Deleted. ./loop start begins from nothing." ;;
   help | -h | --help) sed -n '2,/^# Guide/p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command $cmd; ./loop help lists them" ;;
 esac
