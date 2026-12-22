@@ -54,7 +54,7 @@ function minutes(s: number): string {
 
 export default function SettingsPage() {
   const { api, me } = useApi();
-  const { signOut } = useAuth();
+  const { signOut, accountAction, accountResult } = useAuth();
   const [section, setSection] = useState<Section>("Account");
   const [account, setAccount] = useState<Schemas["AccountSettings"] | null>(null);
   const [s, setS] = useState<Settings | null>(null);
@@ -112,6 +112,12 @@ export default function SettingsPage() {
           </span>
         </div>
         {error ? <ProblemNotice title="Settings not saved" detail={error.message} /> : null}
+        {accountResult?.action === "UPDATE_PASSWORD" && accountResult.status === "success" ? (
+          <p className="sc-banner" role="status">
+            <Icon name="check_circle" size={18} /> Your password was changed.
+          </p>
+        ) : null}
+        {accountResult?.action === "UPDATE_PASSWORD" && accountResult.status === "error" ? <ProblemNotice title="Your password was not changed" detail="Please try again." /> : null}
         {account?.managed_by ? (
           <p className="sc-banner">
             <Icon name="family_restroom" size={18} /> A parent manages some of these settings through Family pairing.
@@ -138,6 +144,9 @@ export default function SettingsPage() {
                     <Link href="/coins" className="lp-btn">
                       Open
                     </Link>
+                  </Row>
+                  <Row label="Password" sub="Change it, or set one if you signed up with your phone or Google">
+                    <Button onClick={() => void accountAction("UPDATE_PASSWORD")}>Change password</Button>
                   </Row>
                   <Row label="Sign out" sub="Signs you out of Loop on this browser">
                     <Button onClick={() => void signOut()}>Sign out</Button>

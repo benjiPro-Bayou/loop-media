@@ -87,6 +87,9 @@ type Service interface {
 	Decide(ctx context.Context, id uuid.UUID, status, note string) (Report, error)
 	// Get returns one report. Moderators only.
 	Get(ctx context.Context, id uuid.UUID) (Report, error)
+	// Comment is a reported comment as moderators see it, deleted or not
+	// (ADR 0059). Moderators only.
+	Comment(ctx context.Context, id uuid.UUID) (social.ReviewComment, error)
 	// ForTarget lists every report on a target, newest first. Moderators only.
 	ForTarget(ctx context.Context, target uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Report], error)
 	// Stats summarises the review queue. Moderators only.
@@ -391,6 +394,11 @@ func (s *service) Decide(ctx context.Context, id uuid.UUID, status, note string)
 			return Report{}, err
 		}
 	}
+	if out.Status == StatusActionTaken && out.TargetType == TargetComment {
+		if err := s.social.TakeDownComment(ctx, out.TargetID); err != nil {
+			return Report{}, err
+		}
+	}
 	if out.Status == StatusActionTaken && out.TargetType == TargetVideo {
 		v, err := s.videos.Remove(ctx, out.TargetID)
 		if err != nil {
@@ -417,6 +425,13 @@ func (s *service) Get(ctx context.Context, id uuid.UUID) (Report, error) {
 		return Report{}, err
 	}
 	return toReport(r), nil
+}
+
+func (s *service) Comment(ctx context.Context, id uuid.UUID) (social.ReviewComment, error) {
+	if _, err := s.authorizeModerator(ctx); err != nil {
+		return social.ReviewComment{}, err
+	}
+	return s.social.ReviewComment(ctx, id)
 }
 
 func (s *service) ForTarget(ctx context.Context, target uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Report], error) {

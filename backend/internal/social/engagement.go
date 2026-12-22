@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"context"
-	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -159,18 +158,6 @@ func (s *service) VideoStats(ctx context.Context, videoID uuid.UUID) (VideoStats
 		return VideoStats{}, err
 	}
 	return VideoStats{Likes: r.Likes, Comments: r.Comments, Saves: r.Saves, Liked: r.Liked, Saved: r.Saved}, nil
-}
-
-// CommentExists reports whether a comment exists (for reports).
-func (s *service) CommentExists(ctx context.Context, id uuid.UUID) error {
-	if _, err := authz.FromContext(ctx); err != nil {
-		return err
-	}
-	_, err := s.q.GetComment(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return httpx.NotFound("")
-	}
-	return err
 }
 
 func (s *service) Blocked(ctx context.Context, a, b uuid.UUID) (bool, error) {

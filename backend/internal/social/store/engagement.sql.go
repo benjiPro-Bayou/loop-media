@@ -57,7 +57,8 @@ func (q *Queries) BlockedEitherWayIDs(ctx context.Context, userID uuid.UUID) ([]
 const engagementAsOf = `-- name: EngagementAsOf :many
 SELECT ids.video_id::uuid AS video_id,
     (SELECT count(*) FROM social.likes l WHERE l.video_id = ids.video_id AND l.created_at <= $1::timestamptz)::bigint AS likes,
-    (SELECT count(*) FROM social.comments c WHERE c.video_id = ids.video_id AND c.created_at <= $1::timestamptz)::bigint AS comments,
+    (SELECT count(*) FROM social.comments c WHERE c.video_id = ids.video_id AND c.created_at <= $1::timestamptz
+        AND (c.deleted_at IS NULL OR c.deleted_at > $1::timestamptz))::bigint AS comments,
     (SELECT count(*) FROM social.saves s WHERE s.video_id = ids.video_id AND s.created_at <= $1::timestamptz)::bigint AS saves
 FROM unnest($2::uuid[]) AS ids(video_id)
 `
@@ -317,7 +318,7 @@ func (q *Queries) Unsave(ctx context.Context, arg UnsaveParams) error {
 const videoStats = `-- name: VideoStats :one
 SELECT
     (SELECT count(*) FROM social.likes l WHERE l.video_id = $1)::bigint AS likes,
-    (SELECT count(*) FROM social.comments c WHERE c.video_id = $1)::bigint AS comments,
+    (SELECT count(*) FROM social.comments c WHERE c.video_id = $1 AND c.deleted_at IS NULL)::bigint AS comments,
     (SELECT count(*) FROM social.saves s WHERE s.video_id = $1)::bigint AS saves,
     EXISTS (SELECT 1 FROM social.likes l2 WHERE l2.video_id = $1 AND l2.user_id = $2) AS liked,
     EXISTS (SELECT 1 FROM social.saves s2 WHERE s2.video_id = $1 AND s2.user_id = $2) AS saved

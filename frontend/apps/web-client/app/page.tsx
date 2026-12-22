@@ -1,6 +1,6 @@
 "use client";
 import { unwrap, type Video } from "@loop/api-client";
-import { Avatar, Icon, ProblemNotice } from "@loop/ui";
+import { Avatar, Button, Icon, ProblemNotice } from "@loop/ui";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
@@ -21,6 +21,7 @@ export default function FeedPage() {
   const loadMore = useCallback(async () => {
     if (loading || cursor === null) return;
     setLoading(true);
+    setError(null);
     try {
       const page = unwrap(await api.GET("/feed", { params: { query: { limit: 10, ...(cursor ? { cursor } : {}) } } }));
       setItems((prev) => [...prev, ...page.items]);
@@ -33,8 +34,9 @@ export default function FeedPage() {
   }, [api, cursor, loading]);
 
   useEffect(() => {
-    if (cursor === undefined) void loadMore();
-  }, [cursor, loadMore]);
+    // Not after a failure: that would ask again without a pause.
+    if (cursor === undefined && !error) void loadMore();
+  }, [cursor, error, loadMore]);
 
   const move = useCallback(
     (d: number) => {
@@ -65,7 +67,12 @@ export default function FeedPage() {
         <div className="feed-tabs" role="tablist">
           <span role="tab" aria-selected="true" className="feed-tab">For You</span>
         </div>
-        {error ? <ProblemNotice title="Could not load the feed" detail={error.message} /> : null}
+        {error ? (
+          <div className="feed-empty">
+            <ProblemNotice title="Could not load the feed" detail={error.message} />
+            <Button onClick={() => void loadMore()}>Try again</Button>
+          </div>
+        ) : null}
         {!video && !loading && !error ? (
           <div className="lp-empty feed-empty">
             <p>No published videos yet.</p>

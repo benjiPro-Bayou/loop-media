@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLoopClient, idempotencyKey, ProblemError, unwrap } from "./index";
+import { createLoopClient, idempotencyKey, ProblemError, retryReads, unwrap } from "./index";
 
 function fakeFetch(status: number, body: unknown, seen: Request[]) {
   return async (input: Request | string | URL, init?: RequestInit) => {
@@ -47,5 +47,49 @@ describe("idempotencyKey", () => {
     const a = idempotencyKey();
     expect(a).toMatch(/^[0-9a-f-]{36}$/);
     expect(idempotencyKey()).not.toBe(a);
+  });
+});
+
+describe("retryReads", () => {
+  const busy = (after: string) => new Response("{}", { status: 429, headers: { "Retry-After": after } });
+  function setup(answers: (Response | Error)[]) {
+    const waits: number[] = [];
+    let calls = 0;
+    const send = retryReads(
+      async () => {
+        const a = answers[calls++]!;
+        if (a instanceof Error) throw a;
+        return a;
+      },
+      async (ms) => void waits.push(ms),
+    );
+    return { send, waits, calls: () => calls };
+  }
+  const get = () => new Request("http://api.test/v1/feed");
+
+  it("waits as long as the server asks, then succeeds", async () => {
+    const t = setup([busy("3"), new Response("{}")]);
+    expect((await t.send(get())).status).toBe(200);
+    expect(t.waits).toEqual([3000]);
+  });
+
+  it("tries a failed connection again and gives up after two more", async () => {
+    const t = setup([new TypeError("a"), new TypeError("b"), new TypeError("c")]);
+    await expect(t.send(get())).rejects.toThrow("c");
+    expect(t.calls()).toBe(3);
+  });
+
+  it("returns the refusal in the end, and never waits long", async () => {
+    const t = setup([busy("60"), busy("60"), busy("60")]);
+    expect((await t.send(get())).status).toBe(429);
+    expect(t.waits).toEqual([5000, 5000]);
+  });
+
+  it("never repeats a write or another error", async () => {
+    const write = setup([busy("1")]);
+    expect((await write.send(new Request("http://api.test/v1/x", { method: "POST" }))).status).toBe(429);
+    const broken = setup([new Response("{}", { status: 500 })]);
+    expect((await broken.send(get())).status).toBe(500);
+    expect(write.calls() + broken.calls()).toBe(2);
   });
 });

@@ -61,6 +61,12 @@ func (p *Pusher) Handle(ctx context.Context, id uuid.UUID, subject string, body 
 			return err
 		}
 	}
+	if to := pl.replied(subject); to != uuid.Nil {
+		data := map[string]string{"kind": KindCommentReply, "video_id": pl.VideoID.String(), "comment_id": pl.CommentID.String()}
+		if err := p.deliver(ctx, replyID(id), to, KindCommentReply, "New reply", "Someone replied to your comment.", data); err != nil {
+			return err
+		}
+	}
 	user, title, text, data := pushNotice(subject, pl)
 	if user == uuid.Nil {
 		return nil
@@ -131,6 +137,8 @@ func pushNotice(subject string, p payload) (uuid.UUID, string, string, map[strin
 			return uuid.Nil, "", "", nil
 		}
 		return p.CreatorID, "New comment", "Someone commented on your video.", data(KindComment, "video_id", p.VideoID.String(), "comment_id", p.CommentID.String())
+	case events.SubjectCommentGifted:
+		return p.AuthorID, "You got a gift", "A creator sent you a gift for your comment.", data(KindCommentGift, "video_id", p.VideoID.String(), "comment_id", p.CommentID.String())
 	case events.SubjectReportDecided:
 		return p.ReporterID, "Report reviewed", "We reviewed something you reported.", data(KindReportDecided, "report_id", p.ReportID.String())
 	case events.SubjectVideoRejected:

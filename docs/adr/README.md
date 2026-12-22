@@ -63,6 +63,9 @@ lists the same decisions by D-number; this table links the two.
 | [0056](0056-for-you-ranking.md) | For You ranking, with Amharic | Accepted | OQ-FY1..OQ-FY3 |
 | [0057](0057-automated-moderation.md) | Automated moderation | Accepted | OQ-AM1..OQ-AM3 |
 | [0058](0058-live-battles.md) | LIVE battles | Accepted | OQ-LB1..OQ-LB3 |
+| [0059](0059-comment-tools.md) | Editing, deleting, replies, likes and pins on comments | Accepted | OQ-CM1, OQ-CM2 |
+| [0060](0060-comment-gifts.md) | Gifts for comments | Accepted | OQ-CG1, OQ-CG2 |
+| [0061](0061-passwords.md) | Changing and resetting passwords | Accepted | OQ-PW1 |
 
 ## How to add one
 

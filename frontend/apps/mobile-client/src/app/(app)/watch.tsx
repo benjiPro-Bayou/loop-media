@@ -1,4 +1,5 @@
 import type { Video } from "@loop/api-client";
+import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { FlatList, type ListViewToken, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,13 +13,15 @@ import { useWatchList } from "../../lib/discover";
 import { creatorLabel } from "../../lib/format";
 
 // Watch: full-screen paging through one list (a sound's, a hashtag's, a
-// playlist's or a profile's videos), opened at the video that was tapped.
+// playlist's or a profile's videos), opened at the video that was tapped;
+// ?comments=1 opens its comments too (activity about a comment).
 export default function Watch() {
   const insets = useSafeAreaInsets();
   const { videos, start } = useWatchList();
   const [height, setHeight] = useState(0);
   const [activeId, setActiveId] = useState<string | null>(videos[start]?.id ?? null);
-  const [commentsFor, setCommentsFor] = useState<Video | null>(null);
+  const { comments } = useLocalSearchParams<{ comments?: string }>();
+  const [commentsFor, setCommentsFor] = useState<Video | null>(comments ? (videos[start] ?? null) : null);
   const [shareFor, setShareFor] = useState<VideoRef | null>(null);
   const [optionsFor, setOptionsFor] = useState<VideoRef | null>(null);
   const [reportFor, setReportFor] = useState<VideoRef | null>(null);

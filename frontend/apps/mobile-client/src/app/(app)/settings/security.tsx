@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from "react-native";
+import { useChangePassword } from "../../../components/ChangePassword";
 import { Header, Page } from "../../../components/kit";
 import { SettingsList } from "../../../components/SettingsList";
 import { Icon, Screen } from "../../../components/ui";
@@ -11,10 +12,12 @@ import { color, font, radius } from "../../../lib/theme";
 export default function Security() {
   const { server } = useServer();
   const kc = (s: string) => () => openAccountConsole(server, s);
+  const password = useChangePassword();
   return (
     <Screen>
       <Header title="Security" />
       <Page>
+        {password.notice}
         <View style={styles.banner}>
           <Icon name="verified-user" tint={color.accent} />
           <View style={{ flex: 1 }}>
@@ -28,6 +31,7 @@ export default function Security() {
             {
               h: "Protection",
               rows: [
+                password.row,
                 { i: "notifications-active", n: "Security alerts", sample: "1 new" },
                 { i: "phonelink-lock", n: "2-step verification", sample: "Authenticator", go: kc("account-security/signing-in") },
                 { i: "key", n: "Passkeys", sample: "1 saved", go: kc("account-security/signing-in") },

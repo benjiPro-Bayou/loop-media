@@ -14,9 +14,11 @@ const (
 	MaxPageSize     = 100
 )
 
-// Cursor marks a position in a list ordered by (At, ID). It is opaque to
-// clients: base64url of a small JSON object.
+// Cursor marks a position in a list ordered by (At, ID), or by (N, At, ID)
+// for lists ranked by a count first. It is opaque to clients: base64url of
+// a small JSON object.
 type Cursor struct {
+	N  int64     `json:"n,omitempty"`
 	At time.Time `json:"t"`
 	ID uuid.UUID `json:"id"`
 }

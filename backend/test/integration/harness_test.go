@@ -271,6 +271,13 @@ func run(m *testing.M) int {
 			Health:        mustHealth(admin.NewHealth(admin.PrometheusConfig{URL: httptest.NewServer(fakeProm()).URL}, healthProbes(searchClient))),
 			Payments:      payments.New(pool, stepUp),
 			Coins: coins.New(pool, stepUp, fakePay, coins.WithPlay(fakePlay), coins.WithStreams(streams), coins.WithEarningsHold(giftHold), coins.WithOtherCheckouts(shop.CoinsWebhooks(market)),
+				coins.WithCommentGifts(coins.CommentGifting{
+					Comment: func(ctx context.Context, id uuid.UUID) (coins.GiftedComment, error) {
+						c, v, err := soc.Comment(ctx, id)
+						return coins.GiftedComment{AuthorID: c.AuthorID, VideoID: c.VideoID, VideoCreatorID: v.CreatorID}, err
+					},
+					Age: testAge,
+				}),
 				coins.WithNewAccountLimit(coins.DefaultNewAccountAge, coins.DefaultNewAccountCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
 					return users.CreatedAt(ctx, pool, id)
 				})),

@@ -240,34 +240,6 @@ func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFe
 	return GetFeed200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }
 
-func commentOut(c social.Comment) Comment {
-	return Comment{Id: c.ID, VideoId: c.VideoID, AuthorId: c.AuthorID, Body: c.Body, CreatedAt: c.CreatedAt}
-}
-
-func (h *Handlers) ListComments(ctx context.Context, req ListCommentsRequestObject) (ListCommentsResponseObject, error) {
-	after, err := httpx.DecodeCursor(req.Params.Cursor)
-	if err != nil {
-		return nil, err
-	}
-	page, err := h.S.Social.ListComments(ctx, req.VideoId, after, httpx.PageSize(req.Params.Limit))
-	if err != nil {
-		return nil, err
-	}
-	items := make([]Comment, len(page.Items))
-	for i, c := range page.Items {
-		items[i] = commentOut(c)
-	}
-	return ListComments200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
-}
-
-func (h *Handlers) CreateComment(ctx context.Context, req CreateCommentRequestObject) (CreateCommentResponseObject, error) {
-	c, err := h.S.Social.CreateComment(ctx, req.VideoId, req.Body.Body)
-	if err != nil {
-		return nil, err
-	}
-	return CreateComment201JSONResponse(commentOut(c)), nil
-}
-
 func (h *Handlers) RequestPayout(ctx context.Context, req RequestPayoutRequestObject) (RequestPayoutResponseObject, error) {
 	p, err := h.S.Payments.RequestPayout(ctx, payments.PayoutRequest{
 		PayeeID: req.Body.PayeeId, Reference: req.Body.Reference,

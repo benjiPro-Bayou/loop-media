@@ -33,6 +33,18 @@ export interface SignInOptions {
   loginHint?: string;
   /** Goes straight to an identity provider (for example "google"), if the realm has it. */
   idpHint?: string;
+  /** Opens one of Keycloak's account pages after sign-in (for example UPDATE_PASSWORD). */
+  action?: string;
+}
+export type ActionStatus = "success" | "cancelled" | "error";
+
+/** Whose token it is, without checking it (the API does that). */
+function subject(accessToken: string): string | undefined {
+  try {
+    return (JSON.parse(atob(accessToken.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))) as { sub?: string }).sub;
+  } catch {
+    return undefined;
+  }
 }
 
 interface AuthState {
@@ -40,6 +52,12 @@ interface AuthState {
   signedIn: boolean;
   signIn: (opts?: SignInOptions) => Promise<void>;
   signOut: () => Promise<void>;
+  /**
+   * Changes the password on Keycloak's own page, or sets the first one for
+   * people who signed up with a phone number or Google. The app gets a new
+   * session back, because the change can sign out every other one.
+   */
+  changePassword: (username?: string) => Promise<ActionStatus>;
   /** A valid access token, refreshed when close to expiry. */
   accessToken: () => Promise<string | undefined>;
   error: string | null;
@@ -117,6 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (opts.register) extraParams.prompt = "create";
       if (opts.loginHint) extraParams.login_hint = opts.loginHint;
       if (opts.idpHint) extraParams.kc_idp_hint = opts.idpHint;
+      if (opts.action) extraParams.kc_action = opts.action;
       return new AuthRequest({
         clientId: config.oidcClientId,
         redirectUri,
@@ -142,34 +161,66 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     prepare({ register: true });
   }, [prepare]);
 
-  const signIn = useCallback(
-    async (opts: SignInOptions = {}) => {
-      setError(null);
+  // Runs one authorization request; undefined when the user closed the page.
+  const authorize = useCallback(
+    async (opts: SignInOptions): Promise<{ token: TokenResponse; params: Record<string, string> } | undefined> => {
       if (!discovery) return;
       const key = JSON.stringify(opts);
       const request = prepared.current.get(key) ?? build(opts);
       prepared.current.delete(key);
+      const r = await request.promptAsync(discovery);
+      if (r.type === "error") throw new Error(r.error?.message ?? "Sign-in failed");
+      if (r.type !== "success" || !r.params.code) return;
+      const token = await exchangeCodeAsync(
+        {
+          clientId: config.oidcClientId,
+          code: r.params.code,
+          redirectUri,
+          extraParams: request.codeVerifier ? { code_verifier: request.codeVerifier } : undefined,
+        },
+        discovery,
+      );
+      return { token, params: r.params };
+    },
+    [discovery, build, config.oidcClientId],
+  );
+
+  const signIn = useCallback(
+    async (opts: SignInOptions = {}) => {
+      setError(null);
+      const key = JSON.stringify(opts);
       try {
-        const r = await request.promptAsync(discovery);
-        if (r.type === "error") return setError(r.error?.message ?? "Sign-in failed");
-        if (r.type !== "success" || !r.params.code) return;
-        const t = await exchangeCodeAsync(
-          {
-            clientId: config.oidcClientId,
-            code: r.params.code,
-            redirectUri,
-            extraParams: request.codeVerifier ? { code_verifier: request.codeVerifier } : undefined,
-          },
-          discovery,
-        );
-        await keep(t);
+        const r = await authorize(opts);
+        if (r) await keep(r.token);
       } catch (e) {
         setError((e as Error).message);
       } finally {
         if (key === "{}" || key === '{"register":true}') prepare(opts);
       }
     },
-    [discovery, keep, build, prepare],
+    [authorize, keep, prepare],
+  );
+
+  const changePassword = useCallback(
+    async (username?: string): Promise<ActionStatus> => {
+      const before = tokens.current && subject(tokens.current.accessToken);
+      try {
+        const r = await authorize({ action: "UPDATE_PASSWORD", ...(username ? { loginHint: username } : {}) });
+        if (!r) return "cancelled";
+        // The browser may have been signed in as someone else: that must
+        // not switch the app to their account.
+        if (!before || subject(r.token.accessToken) !== before) {
+          if (r.token.refreshToken && discovery?.revocationEndpoint) await revokeAsync({ clientId: config.oidcClientId, token: r.token.refreshToken }, discovery).catch(() => undefined);
+          return "error";
+        }
+        await keep(r.token);
+        const s = r.params.kc_action_status;
+        return s === "success" || s === "cancelled" ? s : "error";
+      } catch {
+        return "error";
+      }
+    },
+    [authorize, keep, discovery, config.oidcClientId],
   );
 
   const signOut = useCallback(async () => {
@@ -181,8 +232,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [discovery, keep]);
 
   const value = useMemo<AuthState>(
-    () => ({ ready: !!discovery && restored, signedIn, signIn, signOut, accessToken, error }),
-    [discovery, restored, signedIn, signIn, signOut, accessToken, error],
+    () => ({ ready: !!discovery && restored, signedIn, signIn, signOut, changePassword, accessToken, error }),
+    [discovery, restored, signedIn, signIn, signOut, changePassword, accessToken, error],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -127,13 +127,20 @@ template {
 template {
   destination = "/secrets/.pki/mailpit.issued"
   perms       = "0400"
-  contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=mailpit\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/mailpit/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/mailpit/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/core-api/smtp-ca.crt\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/alertmanager/ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
+  contents    = "{{ with pkiCert \"pki/issue/internal\" \"common_name=mailpit\" \"ttl=720h\" }}{{ .Cert | writeToFile \"/secrets/mailpit/tls.crt\" \"\" \"\" \"0644\" }}{{ .Key | writeToFile \"/secrets/mailpit/tls.key\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/core-api/smtp-ca.crt\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/alertmanager/ca.crt\" \"\" \"\" \"0644\" }}{{ .CA | writeToFile \"/secrets/keycloak/smtp-ca.crt\" \"\" \"\" \"0644\" }}{{ .Key }}{{ .Cert }}{{ .CA }}{{ end }}"
 }
 
 template {
   destination = "/secrets/mailpit/auth"
   perms       = "0444"
   contents    = "{{ with secret \"secret/data/loop/smtp\" }}{{ .Data.data.user }}:{{ .Data.data.password }}{{ end }}"
+}
+
+# Keycloak's own emails: the "Forgot password?" link (ADR 0061).
+template {
+  destination = "/secrets/keycloak-init/smtp-password"
+  perms       = "0444"
+  contents    = "{{ with secret \"secret/data/loop/smtp\" }}{{ .Data.data.password }}{{ end }}"
 }
 
 template {

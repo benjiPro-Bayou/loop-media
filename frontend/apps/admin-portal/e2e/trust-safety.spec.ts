@@ -84,6 +84,46 @@ test("moderator reviews a report from the overview to a decision, and admin-only
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 });
 
+test("moderator reads a reported comment with its earlier text and removes it", async ({ page }) => {
+  // The creator writes a comment and edits it; someone else reports it.
+  const as = async (username: string) => {
+    const r = await fetch(`${API}/auth/realms/loop/protocol/openid-connect/token`, {
+      method: "POST",
+      body: new URLSearchParams({ grant_type: "password", client_id: "loop-dev-cli", username, password: devPassword("creator") }),
+    });
+    const { access_token } = (await r.json()) as { access_token: string };
+    return async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+      const res = await fetch(`${API}/v1${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${access_token}`, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+      return (await res.json()) as T;
+    };
+  };
+  const author = await as("creator");
+  const stamp = Date.now();
+  const feed = await author<{ items: { id: string }[] }>("GET", "/feed?limit=1");
+  const comment = await author<{ id: string }>("POST", `/videos/${feed.items[0]!.id}/comments`, { body: `before ${stamp}` });
+  await author("PATCH", `/comments/${comment.id}`, { body: `after ${stamp}` });
+  const reporter = await as("leo.martins");
+  const report = await reporter<{ id: string }>("POST", "/reports", { target_type: "comment", target_id: comment.id, reason: "Harassment or bullying" });
+
+  resetOtp("staff");
+  await page.goto("/");
+  await staffSignIn(page, "staff");
+  await go(page, `/reports/${report.id}`);
+  const content = page.getByRole("region", { name: "Reported content" });
+  await expect(content).toContainText(`after ${stamp}`);
+  await content.getByText("Edited 1 time").click();
+  await expect(content).toContainText(`before ${stamp}`);
+  await expectAccessible(page, "admin-case-comment");
+  await page.getByRole("button", { name: "Remove comment" }).click();
+  await go(page, `/reports/${report.id}`);
+  await expect(content).toContainText("deleted", { timeout: 15_000 });
+});
+
 test("admin reads the audit trail and filters it by action", async ({ page }) => {
   resetOtp("admin");
   await page.goto("/");

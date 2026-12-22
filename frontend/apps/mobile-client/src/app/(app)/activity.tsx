@@ -18,7 +18,7 @@ import { useProfile } from "../../lib/videos";
 // design's sample activity instead. Mentions come from comments and
 // captions (ADR 0042).
 const FILTERS = ["All", "Likes", "Comments", "Mentions", "Followers"] as const;
-const KIND: Record<string, Notification["kind"] | undefined> = { Likes: "like", Comments: "comment", Mentions: "mention", Followers: "follow" };
+const KIND: Record<string, Notification["kind"][] | undefined> = { Likes: ["like"], Comments: ["comment", "comment_reply", "comment_gift"], Mentions: ["mention"], Followers: ["follow"] };
 
 export default function Activity() {
   const params = useLocalSearchParams<{ f?: string }>();
@@ -26,7 +26,7 @@ export default function Activity() {
   const eng = useEngagement();
   const list = (preview ? notifs : []).filter((n) => f === "All" || n.kind === f);
   const live = useNotifications();
-  const liveList = live.items.filter((n) => f === "All" || n.kind === KIND[f]);
+  const liveList = live.items.filter((n) => f === "All" || KIND[f]?.includes(n.kind));
   return (
     <Screen>
       <Header title="Activity" right={<IconButton icon="settings" label="Notification settings" onPress={() => router.push("/settings/notifications")} />} />
@@ -77,6 +77,8 @@ const LOOK: Record<Notification["kind"], { icon: IconName; bg: string; text: str
   follow: { icon: "person-add", bg: color.accent, text: "started following you." },
   like: { icon: "favorite", bg: color.live, text: "liked your video." },
   comment: { icon: "chat-bubble", bg: color.accent, text: "commented on your video." },
+  comment_reply: { icon: "reply", bg: color.accent, text: "replied to your comment." },
+  comment_gift: { icon: "card-giftcard", bg: color.accent, text: "" },
   report_decided: { icon: "outlined-flag", bg: color.muted, text: "" },
   upload_rejected: { icon: "error-outline", bg: color.live, text: "" },
   support_reply: { icon: "support-agent", bg: color.accent, text: "" },
@@ -129,20 +131,22 @@ function NotificationRow({ n }: { n: Notification }) {
                   ? n.comment_id
                     ? "mentioned you in a comment."
                     : "mentioned you in a video."
-                  : look.text;
+                  : n.kind === "comment_gift"
+                    ? `sent you a ${n.status || "gift"} for your comment.`
+                    : look.text;
   const followed = n.actor_id ? eng.has("follow", n.actor_id) : false;
-  const openVideo = (id: string) =>
+  const openVideo = (id: string, comments: boolean) =>
     api
       .GET("/videos/{video_id}", { params: { path: { video_id: id } } })
       .then(unwrap)
       .then((v) => {
         setWatchList([v], 0);
-        router.push("/watch");
+        router.push(comments ? { pathname: "/watch", params: { comments: "1" } } : "/watch");
       })
       .catch(() => undefined);
   const open = () =>
-    n.kind === "mention" && n.video_id
-      ? void openVideo(n.video_id)
+    (n.kind === "mention" || n.kind === "like" || n.kind === "comment" || n.kind === "comment_reply" || n.kind === "comment_gift") && n.video_id
+      ? void openVideo(n.video_id, !!n.comment_id)
       : n.kind === "support_reply" && n.ticket_id
       ? router.push({ pathname: "/support/[id]", params: { id: n.ticket_id } })
       : n.kind === "report_decided"
@@ -169,7 +173,7 @@ function NotificationRow({ n }: { n: Notification }) {
       {n.kind === "follow" && n.actor_id ? (
         <SmallButton label={followed ? "Friends" : "Follow back"} tone={followed ? "surface" : "accent"} onPress={() => void eng.toggle("follow", n.actor_id!)} />
       ) : n.video_id ? (
-        <Tile style={styles.thumb} a11y={n.kind === "mention" ? "The video" : "Your video"} onPress={open} />
+        <Tile style={styles.thumb} a11y={n.kind === "mention" || n.kind === "comment_reply" || n.kind === "comment_gift" ? "The video" : "Your video"} onPress={open} />
       ) : null}
     </View>
   );
