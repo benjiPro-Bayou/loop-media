@@ -57,7 +57,7 @@ video.transcoded, core-api applies the moderation gate and publishes.
   delete quarantine; write media, originals and restricted).
 - **Image**: distroless static, non-root, read-only root filesystem, with
   statically linked `ffmpeg`/`ffprobe` copied from `mwader/static-ffmpeg`
-  (pinned by digest). ClamAV runs from the official `clamav/clamav` image,
+  (pinned by digest). ClamAV runs from the official `clamav/clamav-debian` image (amd64 and arm64),
   which ships signatures; freshclam keeps them current.
 
 ## Consequences

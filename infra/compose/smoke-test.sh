@@ -3,6 +3,7 @@
 #   docker compose -f compose.dev.yml up -d --wait
 # Needs curl and jq. Exits non-zero on the first failure.
 set -euo pipefail
+. "$(dirname "$0")/lib.sh" # uuid, filesize (Linux and macOS)
 
 COMPOSE=(docker compose -f "${COMPOSE_FILE_PATH:-compose.dev.yml}")
 BASE=${LOOP_BASE_URL:-http://localhost:8080}
@@ -51,8 +52,8 @@ pass "401 problem+json without a token, 403 for a missing role"
 #    (ClamAV scan, FFmpeg HLS) -> published, playable through the gateway.
 upload() { # file -> video id
   local size up vid url
-  size=$(stat -c %s "$1")
-  up=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" \
+  size=$(filesize "$1")
+  up=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(uuid)" \
     -H 'Content-Type: application/json' -d "{\"content_type\":\"video/mp4\",\"size_bytes\":$size,\"caption\":\"smoke test\"}" \
     "$BASE/v1/videos/uploads") || fail "POST /v1/videos/uploads"
   vid=$(jq -r .video_id <<<"$up"); url=$(jq -r .upload_url <<<"$up")
@@ -153,6 +154,8 @@ SQL
 pass "audit chain intact; loop_app may only read and append"
 
 # 10. Prometheus scrapes core-api, and the integrity checks report healthy.
+# Laptop mode (./loop) does not run Prometheus.
+if [ -z "${LOOP_SMOKE_LITE:-}" ]; then
 prom() { "${COMPOSE[@]}" exec -T prometheus /bin/promtool query instant http://localhost:9090 "$1"; }
 for i in $(seq 1 30); do
   prom 'up{job="core-api"} == 1' | grep -q core-api && break
@@ -165,6 +168,7 @@ for i in $(seq 1 30); do
   sleep 2
 done
 pass "prometheus scrapes core-api; audit chain and ledger metrics healthy"
+fi
 
 # 11. Live (ADR 0020): a stream key publishes over RTMPS, the stream goes live
 #     with LL-HLS playback through the gateway, unknown or used keys are
@@ -174,7 +178,7 @@ ENCODER=(bash "$(dirname "$0")/dev-encoder.sh")
 token=$(curl -sf "$TOKEN_URL" -d grant_type=password -d client_id=loop-dev-cli -d username=creator \
   --data-urlencode "password=$(secret keycloak-init/creator-password)" | jq -r .access_token)
 auth=(-H "Authorization: Bearer $token")
-setup=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" -H 'Content-Type: application/json' \
+setup=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(uuid)" -H 'Content-Type: application/json' \
   -d '{"title":"Smoke test live","topic":"test"}' "$BASE/v1/live/streams") || fail "create a live stream"
 stream=$(jq -r .stream.id <<<"$setup")
 key=$(jq -r .stream_key <<<"$setup")
@@ -212,7 +216,7 @@ pass "live: RTMPS publish with a stream key, LL-HLS through the gateway, end dis
 #     The event goes into the outbox directly, as moderation would write it.
 mail_api=http://127.0.0.1:8025/api/v1
 creator_id=$("${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -qtA -c "SELECT id FROM users.users WHERE handle = 'creator'")
-tag="smoke-$(cat /proc/sys/kernel/random/uuid)"
+tag="smoke-$(uuid)"
 "${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -q -c "INSERT INTO platform.outbox (id, subject, payload, created_at)
   VALUES (gen_random_uuid(), 'content.removed', jsonb_build_object('video_id', gen_random_uuid(), 'creator_id', '$creator_id'::uuid, 'reason', '$tag'), now())"
 for i in $(seq 1 30); do
@@ -230,8 +234,8 @@ pass "email: enforcement notice sent through the relay with STARTTLS and a login
 # 13. Push (ADR 0031): a registered device gets activity through FCM, here
 #     the dev-fcm stand-in, which checks core-api's signed token request
 #     against the test service account in Vault.
-device=$(cat /proc/sys/kernel/random/uuid)
-push_token="smoke-$(cat /proc/sys/kernel/random/uuid)"
+device=$(uuid)
+push_token="smoke-$(uuid)"
 curl -sf -o /dev/null -X PUT "${auth[@]}" -H 'Content-Type: application/json' \
   -d "{\"token\":\"$push_token\",\"platform\":\"android\"}" "$BASE/v1/push/devices/$device" || fail "register a push device"
 "${COMPOSE[@]}" exec -T postgres psql -U postgres -d loop -q -c "INSERT INTO platform.outbox (id, subject, payload, created_at)
@@ -266,7 +270,7 @@ pass "live events: the stream passes the gateway unbuffered and delivers a new n
 before=$(curl -sf "${auth[@]}" "$BASE/v1/coins/wallet" | jq .coins)
 pack=$(curl -sf "${auth[@]}" "$BASE/v1/coins/packs?currency=ETB" | jq -r '.items[] | select(.coins == 70) | .id')
 [ -n "$pack" ] || fail "no 70-coin ETB pack on the price list"
-purchase=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(cat /proc/sys/kernel/random/uuid)" -H 'Content-Type: application/json' \
+purchase=$(curl -sf "${auth[@]}" -H "Idempotency-Key: $(uuid)" -H 'Content-Type: application/json' \
   -d "{\"pack_id\":\"$pack\"}" "$BASE/v1/coins/purchases") || fail "start a coin purchase"
 checkout=$(jq -r .checkout_url <<<"$purchase")
 [[ $checkout == http://localhost:4005/checkout?* ]] || fail "unexpected checkout page: $checkout"

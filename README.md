@@ -24,6 +24,7 @@ Decisions are in [docs/adr](docs/adr/README.md).
 | `frontend/apps/` | Web client (Next.js), mobile app (Expo), admin, finance and help desk portals (Vite); business portal to come |
 | `frontend/packages/` | Generated API client, sign-in, design tokens and components, shared config |
 | `compose.dev.yml` | The whole development stack, started with one command |
+| `loop` | Runs Loop on a laptop (`./loop help`), with `compose.local.yml` and `compose.phone-web.yml` |
 | `infra/compose/` | Configuration the stack mounts: Vault, Keycloak realm, gateway, init jobs, smoke test |
 | `infra/images/` | Builds for third-party programs compiled from pinned source (MinIO, mc, oauth2-proxy) |
 | `infra/`, `security/`, `docs/` | Deployment, security policy and documentation |
@@ -47,6 +48,11 @@ API reference: core-api serves Swagger UI at `/docs/` and the contract at
 [`backend/api/openapi/core-api.v1.yaml`](backend/api/openapi/core-api.v1.yaml).
 
 ## Run the platform
+
+On your own computer (Mac or Linux), `./loop start` does everything: build,
+start, sample data, and a list of addresses and passwords. See
+[docs/local-setup.md](docs/local-setup.md). The rest of this section is what
+it runs underneath.
 
 Requirements: Docker with Compose v2.27 or later. The first build compiles
 MinIO, mc and oauth2-proxy from source and takes a few minutes.

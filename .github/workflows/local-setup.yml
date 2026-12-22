@@ -1,0 +1,84 @@
+name: local-setup
+
+# Checks ./loop, the way to run Loop on a laptop (docs/local-setup.md).
+#   scripts  on macOS with the bash 3.2 and BSD tools a Mac ships
+#   arm64    a clean start in laptop mode on arm64 Linux, the platform
+#            Docker Desktop runs on Apple silicon
+on:
+  pull_request:
+    paths: &paths
+      - "loop"
+      - "compose*.yml"
+      - "infra/compose/**"
+      - "infra/images/**"
+      - "**/Dockerfile*"
+      - "frontend/apps/mobile-client/**"
+      - ".github/workflows/local-setup.yml"
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scripts parse and helpers work with macOS bash
+        run: |
+          /bin/bash --version | head -1
+          for f in loop infra/compose/seed.sh infra/compose/smoke-test.sh infra/compose/dev-*.sh; do /bin/bash -n "$f"; done
+          ./loop help | grep -q 'loop start'
+          /bin/bash -euc '. infra/compose/lib.sh
+            [[ $(uuid) =~ ^[0-9a-f-]{36}$ ]]
+            [ "$(filesize backend/internal/media/testdata/clip.mp4)" = "$(stat -f %z backend/internal/media/testdata/clip.mp4)" ]'
+          # Without Docker it says what to do.
+          if out=$(./loop start 2>&1); then exit 1; fi
+          grep -q 'Docker' <<<"$out"
+
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clean start, with sample data
+        run: ./loop start
+      - name: Every image is arm64
+        run: |
+          for c in $(docker ps -q); do
+            a=$(docker image inspect -f '{{.Architecture}}' "$(docker inspect -f '{{.Image}}' "$c")")
+            echo "$a $(docker inspect -f '{{.Config.Image}}' "$c")"; [ "$a" = arm64 ]
+          done
+      - name: Memory in use
+        run: docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}'
+      - name: End-to-end check
+        run: ./loop check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Phone app and web app in a browser
+        working-directory: frontend
+        env:
+          LOOP_MOBILE_URL: http://localhost:8081
+          LOOP_WEB_URL: http://localhost:3000
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run test:e2e -w @loop/mobile-client -- critical.spec.ts
+          npm run test:e2e -w @loop/web-client -- critical.spec.ts
+      - name: Stop, start again, data still there
+        run: |
+          ./loop stop
+          ./loop start | tee /tmp/again.log
+          grep -q 'already seeded' /tmp/again.log
+          ./loop check
+      - name: Logs
+        if: failure()
+        run: |
+          docker ps -a
+          docker compose -f compose.dev.yml -f compose.phone-web.yml logs --no-color --tail 150

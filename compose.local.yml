@@ -1,0 +1,34 @@
+# Laptop mode, used by ./loop on top of compose.dev.yml:
+#
+#   docker compose -f compose.dev.yml -f compose.local.yml ...
+#
+# Same services, same code, less memory: smaller Java heaps, a virus
+# scanner with only the EICAR test signature, and no logs, metrics or
+# traces stack. `./loop start --full` leaves this file out.
+
+services:
+  opensearch:
+    environment:
+      OPENSEARCH_JAVA_OPTS: -Xms384m -Xmx384m
+
+  keycloak:
+    environment:
+      JAVA_OPTS_KC_HEAP: -Xms128m -Xmx512m
+
+  clamav:
+    user: clamav
+    cap_add: !reset []
+    entrypoint: ["/bin/sh", "/etc/loop-clamav/lite.sh"]
+    volumes:
+      - ./infra/compose/clamav:/etc/loop-clamav:ro
+
+  core-api:
+    environment:
+      # The services behind these are not started in laptop mode.
+      LOOP_LOKI_URL: ""
+      LOOP_PROMETHEUS_URL: ""
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""
+
+  media-worker:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ""

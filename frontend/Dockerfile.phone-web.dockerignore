@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.next
+**/.expo
+**/android
+**/ios
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+!apps/mobile-client/modules/**

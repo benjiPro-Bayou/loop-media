@@ -1,3 +1,4 @@
 .schemathesis/
 /backups/
 /secrets-backup/
+/.loop-local
