@@ -82,7 +82,7 @@ LIMIT sqlc.arg(row_limit);
 -- name: RestoreVideo :one
 -- Puts a removed video back; only one that was transcoded can play.
 UPDATE content.videos SET state = 'published', published_at = coalesce(published_at, now())
-WHERE id = sqlc.arg(id) AND state = 'removed' AND media_prefix IS NOT NULL
+WHERE id = sqlc.arg(id) AND state = 'removed' AND deleted_at IS NULL AND media_prefix IS NOT NULL
 RETURNING *;
 
 -- name: CountByCreator :one
@@ -108,7 +108,8 @@ UPDATE content.videos
 SET audience = coalesce(sqlc.narg(audience), audience),
     allow_comments = coalesce(sqlc.narg(allow_comments), allow_comments),
     allow_duet = coalesce(sqlc.narg(allow_duet), allow_duet),
-    location = coalesce(sqlc.narg(location), location)
+    location = coalesce(sqlc.narg(location), location),
+    caption = coalesce(sqlc.narg(caption), caption)
 WHERE id = sqlc.arg(id) AND state <> 'removed'
 RETURNING *;
 
@@ -140,3 +141,19 @@ LIMIT sqlc.arg(row_limit);
 UPDATE content.videos SET state = 'in_review', published_at = NULL
 WHERE id = sqlc.arg(id) AND state = 'published'
 RETURNING *;
+
+-- name: DeleteOwnVideo :one
+-- The creator deletes their video (ADR 0062). One a moderator removed stays
+-- as it is, for the appeal.
+UPDATE content.videos SET state = 'removed', deleted_at = now()
+WHERE id = sqlc.arg(id) AND creator_id = sqlc.arg(creator_id) AND state <> 'removed'
+RETURNING *;
+
+-- name: PurgeDeletedVideos :many
+-- Deleted videos whose original file may go now.
+UPDATE content.videos SET purged_at = now(), caption = '', location = ''
+WHERE deleted_at < sqlc.arg(before)::timestamptz AND purged_at IS NULL
+RETURNING id;
+
+-- name: PublishedByIDs :many
+SELECT * FROM content.videos WHERE id = ANY(sqlc.arg(ids)::uuid[]) AND state = 'published';

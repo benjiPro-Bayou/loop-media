@@ -1,0 +1,112 @@
+"use client";
+import { unwrap, type LoopClient, type Schemas } from "@loop/api-client";
+import { Avatar, Button, ProblemNotice } from "@loop/ui";
+import Link from "next/link";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { VideoGrid } from "./Tiles";
+import { useApi } from "@/lib/api";
+
+// Paged lists of people and videos (ADR 0062).
+interface Page<T> {
+  items: T[];
+  next_cursor?: string | null;
+}
+type Fetch<T> = (api: LoopClient, cursor?: string) => Promise<Page<T>>;
+
+function usePages<T>(fetchPage: Fetch<T>) {
+  const { api } = useApi();
+  const [items, setItems] = useState<T[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+  const load = useCallback(
+    async (from?: string) => {
+      setLoading(true);
+      try {
+        const page = await fetchPage(api, from);
+        setItems((prev) => (from ? [...prev, ...page.items] : page.items));
+        setCursor(page.next_cursor ?? null);
+        setError(null);
+      } catch (e) {
+        setError(e as Error);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [api, fetchPage],
+  );
+  useEffect(() => {
+    void load();
+  }, [load]);
+  const more =
+    cursor && !loading ? (
+      <Button variant="ghost" onClick={() => void load(cursor)}>
+        Load more
+      </Button>
+    ) : null;
+  const status = error ? <ProblemNotice title="Could not load this list" detail={error.message} /> : loading ? <p className="muted">Loading…</p> : null;
+  return { items, more, status };
+}
+
+/** fetchPage must keep its identity between renders (useCallback). */
+export function PeopleList({ fetchPage, empty, action }: { fetchPage: Fetch<Schemas["User"]>; empty: string; action: (u: Schemas["User"]) => ReactNode }) {
+  const { items, more, status } = usePages(fetchPage);
+  return (
+    <>
+      {items.length ? (
+        <ul className="people">
+          {items.map((u) => (
+            <li key={u.id} className="person">
+              <Avatar name={u.display_name || u.handle} size={44} />
+              <Link href={`/u/${u.id}`} className="grow">
+                <strong>{u.display_name}</strong>
+                <div className="muted small">@{u.handle}</div>
+              </Link>
+              {action(u)}
+            </li>
+          ))}
+        </ul>
+      ) : !status ? (
+        <p className="muted">{empty}</p>
+      ) : null}
+      {status}
+      {more}
+    </>
+  );
+}
+
+export function VideoPages({ fetchPage, empty }: { fetchPage: Fetch<Schemas["Video"]>; empty: string }) {
+  const { items, more, status } = usePages(fetchPage);
+  return (
+    <>
+      {items.length || (!status && !more) ? <VideoGrid videos={items} empty={empty} /> : null}
+      {status}
+      {more}
+    </>
+  );
+}
+
+export const listQuery = (cursor?: string) => ({ limit: 30, ...(cursor ? { cursor } : {}) });
+export const savedVideos: Fetch<Schemas["Video"]> = async (api, cursor) => unwrap(await api.GET("/users/me/saves", { params: { query: listQuery(cursor) } }));
+const blockedPeople: Fetch<Schemas["User"]> = async (api, cursor) => unwrap(await api.GET("/users/me/blocks", { params: { query: listQuery(cursor) } }));
+
+/** The accounts you blocked, each with Unblock. */
+export function BlockedAccounts() {
+  return <PeopleList fetchPage={blockedPeople} empty="You haven’t blocked anyone." action={(u) => <BlockButton user={u} />} />;
+}
+
+function BlockButton({ user }: { user: Schemas["User"] }) {
+  const { api } = useApi();
+  const [on, setOn] = useState(true);
+  async function toggle() {
+    const path = { params: { path: { user_id: user.id } } };
+    const r = on ? await api.DELETE("/users/{user_id}/block", path) : await api.PUT("/users/{user_id}/block", path);
+    if (!r.error) setOn(!on);
+  }
+  return (
+    <Button onClick={() => void toggle()}>
+      {on ? "Unblock" : "Block"}
+      <span className="sr-only"> @{user.handle}</span>
+    </Button>
+  );
+}

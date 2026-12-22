@@ -32,6 +32,7 @@ type Store interface {
 	FPut(ctx context.Context, bucket, key, path, contentType string) error
 	Move(ctx context.Context, srcBucket, srcKey, dstBucket, dstKey string) error
 	RemovePrefix(ctx context.Context, bucket, prefix string) error
+	Remove(ctx context.Context, bucket, key string) error
 }
 
 // Transcoder probes and transcodes a local file.
@@ -99,6 +100,7 @@ type uploaded struct {
 	ObjectKey   string    `json:"object_key"`
 	ContentType string    `json:"content_type"`
 	MediaToken  string    `json:"media_token"`
+	Purge       bool      `json:"purge,omitempty"` // video.removed: delete the original too (ADR 0062)
 	Look        *Look     `json:"look,omitempty"`
 	CoverMS     int32     `json:"cover_ms,omitempty"` // thumbnail frame (ADR 0045)
 	Edit        *Edit     `json:"edit,omitempty"`     // Edit screen and camera (ADR 0046)
@@ -130,8 +132,12 @@ func (w *Worker) Handle(ctx context.Context, _ uuid.UUID, subject string, body [
 		}
 		return w.process(ctx, e)
 	case events.SubjectVideoRemoved:
-		// Takes the served files down; the original stays for appeals.
-		return w.Store.RemovePrefix(ctx, w.Buckets.Media, "videos/"+e.VideoID.String()+"/")
+		// Takes the served files down; the original stays for appeals, or
+		// for 30 days when the creator deleted the video.
+		if err := w.Store.RemovePrefix(ctx, w.Buckets.Media, "videos/"+e.VideoID.String()+"/"); err != nil || !e.Purge {
+			return err
+		}
+		return w.Store.Remove(ctx, w.Buckets.Originals, "videos/"+e.VideoID.String()+"/original")
 	}
 	return nil
 }

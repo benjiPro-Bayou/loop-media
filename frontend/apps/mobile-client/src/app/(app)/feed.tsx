@@ -8,13 +8,13 @@ import { Slide } from "../../components/FeedSlide";
 import { Empty } from "../../components/kit";
 import { TabBar } from "../../components/TabBar";
 import { Button, Icon, Notice, Screen } from "../../components/ui";
-import { OptionsSheet, ReportSheet, ShareSheet, type VideoRef } from "../../components/VideoSheets";
+import { VideoMenus, type VideoMenu } from "../../components/VideoSheets";
 import { useWatchTime } from "../../lib/analytics";
 import { useApi } from "../../lib/api";
 import { useEngagement } from "../../lib/engagement";
-import { creatorLabel } from "../../lib/format";
 import { useLanguage } from "../../lib/i18n";
 import { color, font } from "../../lib/theme";
+import { useEdited } from "../../lib/videos";
 
 // Screen 04 Feed: full-screen vertical paging with cursor pagination, the
 // LIVE / Following / For You / search top bar, and the action rail. Only the
@@ -34,9 +34,7 @@ export default function Feed() {
   const [error, setError] = useState<string | null>(null);
   const [height, setHeight] = useState(0);
   const [commentsFor, setCommentsFor] = useState<Video | null>(null);
-  const [shareFor, setShareFor] = useState<VideoRef | null>(null);
-  const [optionsFor, setOptionsFor] = useState<VideoRef | null>(null);
-  const [reportFor, setReportFor] = useState<VideoRef | null>(null);
+  const [menu, setMenu] = useState<VideoMenu | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   useWatchTime(activeId, "feed");
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
@@ -67,8 +65,7 @@ export default function Feed() {
     if (cursor === undefined && !error) void loadMore();
   }, [cursor, error, loadMore]);
 
-  const ref = (v: Video): VideoRef => ({ id: v.id, creator: creatorLabel(v.creator_id), creatorId: v.creator_id, caption: v.caption });
-  const forYou = items.filter((v) => !eng.has("hide", v.id) && !eng.has("block", v.creator_id));
+  const forYou = useEdited(items).filter((v) => !eng.has("hide", v.id) && !eng.has("block", v.creator_id));
   const data = tab === "For You" ? forYou : forYou.filter((v) => eng.has("follow", v.creator_id));
 
   return (
@@ -94,8 +91,8 @@ export default function Feed() {
                 height={height}
                 active={item.id === activeId}
                 onComments={() => setCommentsFor(item)}
-                onShare={() => setShareFor(ref(item))}
-                onLongPress={() => setOptionsFor(ref(item))}
+                onShare={() => setMenu({ kind: "share", video: item })}
+                onLongPress={() => setMenu({ kind: "options", video: item })}
               />
             )}
             ListEmptyComponent={
@@ -143,9 +140,7 @@ export default function Feed() {
       </View>
       <TabBar />
       <CommentsSheet video={commentsFor} onClose={() => setCommentsFor(null)} />
-      <ShareSheet video={shareFor} onClose={() => setShareFor(null)} onReport={() => { setReportFor(shareFor); setShareFor(null); }} />
-      <OptionsSheet video={optionsFor} onClose={() => setOptionsFor(null)} onReport={() => { setReportFor(optionsFor); setOptionsFor(null); }} />
-      <ReportSheet video={reportFor} onClose={() => setReportFor(null)} />
+      <VideoMenus menu={menu} onMenu={setMenu} />
     </Screen>
   );
 }

@@ -40,3 +40,6 @@ RETURNING *;
 
 -- name: UsersByHandles :many
 SELECT id, handle FROM users.users WHERE handle = ANY(sqlc.arg(handles)::text[]);
+
+-- name: UsersByIDs :many
+SELECT * FROM users.users WHERE id = ANY(sqlc.arg(ids)::uuid[]);

@@ -244,3 +244,34 @@ func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]Users
 	}
 	return items, nil
 }
+
+const usersByIDs = `-- name: UsersByIDs :many
+SELECT id, handle, display_name, created_at, bio, link FROM users.users WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) UsersByIDs(ctx context.Context, ids []uuid.UUID) ([]UsersUser, error) {
+	rows, err := q.db.Query(ctx, usersByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsersUser
+	for rows.Next() {
+		var i UsersUser
+		if err := rows.Scan(
+			&i.ID,
+			&i.Handle,
+			&i.DisplayName,
+			&i.CreatedAt,
+			&i.Bio,
+			&i.Link,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

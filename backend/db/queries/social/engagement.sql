@@ -75,3 +75,48 @@ WHERE follower_id = sqlc.arg(follower_id) AND created_at <= sqlc.arg(as_of)::tim
 SELECT (CASE WHEN b.blocker_id = sqlc.arg(user_id) THEN b.blocked_id ELSE b.blocker_id END)::uuid AS user_id
 FROM social.blocks b
 WHERE b.blocker_id = sqlc.arg(user_id) OR b.blocked_id = sqlc.arg(user_id);
+
+-- name: ListLikes :many
+-- Videos a user liked, latest first.
+SELECT video_id AS id, created_at FROM social.likes
+WHERE user_id = sqlc.arg(user_id)
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (created_at, video_id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, video_id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: ListSaves :many
+-- Videos a user saved, latest first.
+SELECT video_id AS id, created_at FROM social.saves
+WHERE user_id = sqlc.arg(user_id)
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (created_at, video_id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, video_id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: ListBlocks :many
+-- People a user blocked, latest first.
+SELECT blocked_id AS id, created_at FROM social.blocks
+WHERE blocker_id = sqlc.arg(user_id)
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (created_at, blocked_id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, blocked_id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: ListFollowers :many
+-- Who follows a user, latest first.
+SELECT follower_id AS id, created_at FROM social.follows
+WHERE followee_id = sqlc.arg(user_id)
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (created_at, follower_id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, follower_id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: ListFollowing :many
+-- Whom a user follows, latest first.
+SELECT followee_id AS id, created_at FROM social.follows
+WHERE follower_id = sqlc.arg(user_id)
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (created_at, followee_id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY created_at DESC, followee_id DESC
+LIMIT sqlc.arg(row_limit);

@@ -110,7 +110,7 @@ func (h *Handlers) videoOut(v content.Video) Video {
 }
 
 func (h *Handlers) UpdateVideoOptions(ctx context.Context, req UpdateVideoOptionsRequestObject) (UpdateVideoOptionsResponseObject, error) {
-	in := content.OptionsPatch{AllowComments: req.Body.AllowComments, AllowDuet: req.Body.AllowDuet, Location: req.Body.Location}
+	in := content.OptionsPatch{AllowComments: req.Body.AllowComments, AllowDuet: req.Body.AllowDuet, Location: req.Body.Location, Caption: req.Body.Caption}
 	if req.Body.Audience != nil {
 		a := string(*req.Body.Audience)
 		in.Audience = &a

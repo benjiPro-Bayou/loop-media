@@ -506,6 +506,11 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 		} else if n > 0 {
 			slog.Info("deleted comments purged", "rows", n)
 		}
+		if n, err := content.PurgeDeleted(ctx, pool, time.Now()); err != nil {
+			slog.Error("deleted videos purge failed", "err", err)
+		} else if n > 0 {
+			slog.Info("deleted videos purged", "videos", n)
+		}
 		if n, err := notifications.Purge(ctx, pool, time.Now()); err != nil {
 			slog.Error("notifications purge failed", "err", err)
 		} else if n > 0 {

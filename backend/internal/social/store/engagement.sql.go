@@ -208,6 +208,241 @@ func (q *Queries) Like(ctx context.Context, arg LikeParams) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
+const listBlocks = `-- name: ListBlocks :many
+SELECT blocked_id AS id, created_at FROM social.blocks
+WHERE blocker_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, blocked_id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, blocked_id DESC
+LIMIT $4
+`
+
+type ListBlocksParams struct {
+	UserID   uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+type ListBlocksRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+// People a user blocked, latest first.
+func (q *Queries) ListBlocks(ctx context.Context, arg ListBlocksParams) ([]ListBlocksRow, error) {
+	rows, err := q.db.Query(ctx, listBlocks,
+		arg.UserID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBlocksRow
+	for rows.Next() {
+		var i ListBlocksRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFollowers = `-- name: ListFollowers :many
+SELECT follower_id AS id, created_at FROM social.follows
+WHERE followee_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, follower_id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, follower_id DESC
+LIMIT $4
+`
+
+type ListFollowersParams struct {
+	UserID   uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+type ListFollowersRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+// Who follows a user, latest first.
+func (q *Queries) ListFollowers(ctx context.Context, arg ListFollowersParams) ([]ListFollowersRow, error) {
+	rows, err := q.db.Query(ctx, listFollowers,
+		arg.UserID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFollowersRow
+	for rows.Next() {
+		var i ListFollowersRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFollowing = `-- name: ListFollowing :many
+SELECT followee_id AS id, created_at FROM social.follows
+WHERE follower_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, followee_id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, followee_id DESC
+LIMIT $4
+`
+
+type ListFollowingParams struct {
+	UserID   uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+type ListFollowingRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+// Whom a user follows, latest first.
+func (q *Queries) ListFollowing(ctx context.Context, arg ListFollowingParams) ([]ListFollowingRow, error) {
+	rows, err := q.db.Query(ctx, listFollowing,
+		arg.UserID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFollowingRow
+	for rows.Next() {
+		var i ListFollowingRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLikes = `-- name: ListLikes :many
+SELECT video_id AS id, created_at FROM social.likes
+WHERE user_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, video_id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, video_id DESC
+LIMIT $4
+`
+
+type ListLikesParams struct {
+	UserID   uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+type ListLikesRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+// Videos a user liked, latest first.
+func (q *Queries) ListLikes(ctx context.Context, arg ListLikesParams) ([]ListLikesRow, error) {
+	rows, err := q.db.Query(ctx, listLikes,
+		arg.UserID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLikesRow
+	for rows.Next() {
+		var i ListLikesRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSaves = `-- name: ListSaves :many
+SELECT video_id AS id, created_at FROM social.saves
+WHERE user_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, video_id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, video_id DESC
+LIMIT $4
+`
+
+type ListSavesParams struct {
+	UserID   uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+type ListSavesRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+// Videos a user saved, latest first.
+func (q *Queries) ListSaves(ctx context.Context, arg ListSavesParams) ([]ListSavesRow, error) {
+	rows, err := q.db.Query(ctx, listSaves,
+		arg.UserID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSavesRow
+	for rows.Next() {
+		var i ListSavesRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const profileStats = `-- name: ProfileStats :one
 SELECT
     (SELECT count(*) FROM social.follows f1 WHERE f1.followee_id = $1)::bigint AS followers,

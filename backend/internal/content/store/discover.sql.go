@@ -199,7 +199,7 @@ func (q *Queries) InsertSound(ctx context.Context, arg InsertSoundParams) error 
 }
 
 const listBySound = `-- name: ListBySound :many
-SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix FROM content.videos
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix, deleted_at, purged_at FROM content.videos
 WHERE sound_id = $1 AND state = 'published' AND audience = 'everyone'
   AND ($2::timestamptz IS NULL
        OR (published_at, id) < ($2::timestamptz, $3::uuid))
@@ -256,6 +256,8 @@ func (q *Queries) ListBySound(ctx context.Context, arg ListBySoundParams) ([]Con
 			&i.Edit,
 			&i.RemixOf,
 			&i.Remix,
+			&i.DeletedAt,
+			&i.PurgedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -268,7 +270,7 @@ func (q *Queries) ListBySound(ctx context.Context, arg ListBySoundParams) ([]Con
 }
 
 const listPlaylistVideos = `-- name: ListPlaylistVideos :many
-SELECT v.id, v.creator_id, v.state, v.caption, v.content_type, v.size_bytes, v.object_key, v.created_at, v.uploaded_at, v.published_at, v.media_token, v.media_prefix, v.duration_ms, v.width, v.height, v.reject_reason, v.look, v.sound_id, v.audience, v.allow_comments, v.allow_duet, v.location, v.cover_ms, v.publish_at, v.edit, v.remix_of, v.remix, pv.added_at
+SELECT v.id, v.creator_id, v.state, v.caption, v.content_type, v.size_bytes, v.object_key, v.created_at, v.uploaded_at, v.published_at, v.media_token, v.media_prefix, v.duration_ms, v.width, v.height, v.reject_reason, v.look, v.sound_id, v.audience, v.allow_comments, v.allow_duet, v.location, v.cover_ms, v.publish_at, v.edit, v.remix_of, v.remix, v.deleted_at, v.purged_at, pv.added_at
 FROM content.playlist_videos pv JOIN content.videos v ON v.id = pv.video_id
 WHERE pv.playlist_id = $1 AND v.state = 'published' AND v.audience = 'everyone'
   AND ($2::timestamptz IS NULL
@@ -312,6 +314,8 @@ type ListPlaylistVideosRow struct {
 	Edit          []byte
 	RemixOf       uuid.NullUUID
 	Remix         []byte
+	DeletedAt     *time.Time
+	PurgedAt      *time.Time
 	AddedAt       time.Time
 }
 
@@ -359,6 +363,8 @@ func (q *Queries) ListPlaylistVideos(ctx context.Context, arg ListPlaylistVideos
 			&i.Edit,
 			&i.RemixOf,
 			&i.Remix,
+			&i.DeletedAt,
+			&i.PurgedAt,
 			&i.AddedAt,
 		); err != nil {
 			return nil, err

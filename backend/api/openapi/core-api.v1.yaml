@@ -228,9 +228,10 @@ paths:
       tags: [videos]
       summary: Change a video's post options
       description: >-
-        The creator changes who can watch, whether comments and Duet or
-        Stitch are on, and the location label of their own video (ADR
-        0045). Fields left out stay as they are. Search drops a video that
+        The creator changes the caption, who can watch, whether comments and
+        Duet or Stitch are on, and the location label of their own video
+        (ADR 0045, ADR 0062). A new caption passes the same safety filter as
+        an upload's; mentions it adds notify nobody. Fields left out stay as they are. Search drops a video that
         is no longer for everyone. Someone else's video is a 404. Safe to
         repeat.
       requestBody:
@@ -262,6 +263,32 @@ paths:
           $ref: "#/components/responses/NotFound"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteVideo
+      tags: [videos]
+      summary: Delete your video
+      description: >-
+        Takes the caller's own video down for good, in any state (ADR 0062).
+        It cannot be undone. The files people watch are deleted at once and
+        the original after 30 days. Someone else's video, or one that is
+        already gone, is a 404.
+      responses:
+        "204":
+          description: Deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -1140,6 +1167,168 @@ paths:
           $ref: "#/components/responses/NotFound"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/saves:
+    get:
+      operationId: listMySaves
+      tags: [social]
+      summary: Videos you saved
+      description: Latest first. Videos that are gone or no longer shared with the caller are left out, so a page can be short; follow `next_cursor`.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/blocks:
+    get:
+      operationId: listMyBlocks
+      tags: [social]
+      summary: People you blocked
+      description: Latest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/likes:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listUserLikes
+      tags: [social]
+      summary: Videos a user liked
+      description: Latest first. Empty for other people unless the user shows their liked videos (`liked_videos_public`). Videos the caller may not watch are left out, so a page can be short; follow `next_cursor`.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/followers:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listFollowers
+      tags: [social]
+      summary: Who follows a user
+      description: Latest first. Empty when the account is private and the caller does not follow it, or when either blocked the other.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/following:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listFollowing
+      tags: [social]
+      summary: Whom a user follows
+      description: Latest first. Empty when the account is private and the caller does not follow it, or when either blocked the other.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -10487,6 +10676,9 @@ components:
         location:
           type: string
           maxLength: 60
+        caption:
+          type: string
+          maxLength: 2200
 
     Video:
       type: object

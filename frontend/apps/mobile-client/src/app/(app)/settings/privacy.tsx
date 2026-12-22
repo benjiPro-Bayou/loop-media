@@ -60,7 +60,7 @@ export default function Privacy() {
               h: "Safety",
               rows: [
                 { i: "favorite", n: "Liked videos", choice: onOff("liked_videos_public", "Everyone", "Only me") },
-                { i: "block", n: "Blocked accounts", sample: "12", go: () => router.push("/reports") },
+                { i: "block", n: "Blocked accounts", go: () => router.push("/settings/blocked") },
               ],
             },
           ]}
