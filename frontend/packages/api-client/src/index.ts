@@ -36,8 +36,36 @@ export function idempotencyKey(): string {
   return crypto.randomUUID();
 }
 
+const RETRIES = 2;
+const MAX_WAIT_S = 5;
+
+/**
+ * Reads are tried again, at most twice, when the gateway asks to slow down
+ * (429) or the connection fails; a browser also reports a refused preflight
+ * as a failed connection. Writes are never repeated.
+ */
+export function retryReads(send: (request: Request) => Promise<Response>, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))) {
+  return async (request: Request): Promise<Response> => {
+    if (request.method !== "GET") return send(request);
+    for (let n = 0; ; n++) {
+      let delay = n + 1;
+      try {
+        const res = await send(request.clone());
+        if (res.status !== 429 || n === RETRIES) return res;
+        const after = Number(res.headers.get("Retry-After"));
+        if (after > 0) delay = Math.min(after, MAX_WAIT_S);
+      } catch (e) {
+        if (n === RETRIES || request.signal?.aborted) throw e;
+      }
+      await wait(delay * 1000);
+      if (request.signal?.aborted) throw request.signal.reason;
+    }
+  };
+}
+
 export function createLoopClient(opts: LoopClientOptions) {
-  const client = createClient<paths>({ baseUrl: opts.baseUrl, fetch: opts.fetch });
+  // Looked up at each call, so a fetch replaced later (tests) is used.
+  const client = createClient<paths>({ baseUrl: opts.baseUrl, fetch: retryReads((r) => (opts.fetch ?? globalThis.fetch)(r)) });
   const auth: Middleware = {
     async onRequest({ request }) {
       const token = await opts.getAccessToken();

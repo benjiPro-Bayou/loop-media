@@ -31,6 +31,12 @@ export function createUserManager(cfg: AuthConfig): UserManager {
   });
 }
 
+// Where to go back to when the answer from Keycloak could not be used, and
+// how often that happened in a row. Neither is secret.
+const RETURN_KEY = "loop.signin.return";
+const TRIES_KEY = "loop.signin.tries";
+const RETRY_MS = 1500;
+
 /** Roles from the access token's realm_access claim (display only; the API enforces). */
 export function rolesOf(user: User | null): string[] {
   const token = user?.access_token;
@@ -53,6 +59,8 @@ export interface AccountActionResult {
 
 interface AuthState {
   ready: boolean;
+  /** Sign-in did not work, also after another try: offer signIn again. */
+  failed: boolean;
   user: User | null;
   accessToken: () => string | undefined;
   signIn: (returnTo?: string) => Promise<void>;
@@ -89,6 +97,7 @@ export function AuthProvider({
 }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [accountResult, setAccountResult] = useState<AccountActionResult | null>(null);
 
   useEffect(() => {
@@ -105,6 +114,7 @@ export function AuthProvider({
       const params = new URLSearchParams(window.location.search);
       if (params.has("code") && params.has("state")) {
         const u = await manager.signinRedirectCallback();
+        sessionStorage.removeItem(TRIES_KEY);
         const status = params.get("kc_action_status");
         const action = params.get("kc_action");
         if (live && status) setAccountResult({ action: action ?? "", status: status === "success" || status === "cancelled" ? status : "error" });
@@ -118,12 +128,32 @@ export function AuthProvider({
           if (live) setUser(u);
         } else if (required) {
           const extraQueryParams = extraParams?.();
-          await manager.signinRedirect({ state: window.location.pathname + window.location.search, ...(extraQueryParams ? { extraQueryParams } : {}) });
+          const here = window.location.pathname + window.location.search;
+          sessionStorage.setItem(RETURN_KEY, here);
+          await manager.signinRedirect({ state: here, ...(extraQueryParams ? { extraQueryParams } : {}) });
           return;
         }
       }
       if (live) setReady(true);
-    })().catch(() => live && setReady(true));
+    })().catch(async () => {
+      // The server was busy or restarting, or an old link was opened. Try
+      // once more on our own, then leave it to the person.
+      if (required && live && !sessionStorage.getItem(TRIES_KEY)) {
+        sessionStorage.setItem(TRIES_KEY, "1");
+        await new Promise((r) => setTimeout(r, RETRY_MS));
+        if (!live) return;
+        try {
+          return await manager.signinRedirect({ state: sessionStorage.getItem(RETURN_KEY) ?? "/" });
+        } catch {
+          // Still not reachable.
+        }
+      }
+      sessionStorage.removeItem(TRIES_KEY);
+      if (live) {
+        setFailed(true);
+        setReady(true);
+      }
+    });
     return () => {
       live = false;
       manager.events.removeUserLoaded(onLoaded);
@@ -148,8 +178,8 @@ export function AuthProvider({
     [manager, user],
   );
   const value = useMemo(
-    () => ({ ready, user, accessToken, signIn, signOut, accountAction, accountResult }),
-    [ready, user, accessToken, signIn, signOut, accountAction, accountResult],
+    () => ({ ready, failed, user, accessToken, signIn, signOut, accountAction, accountResult }),
+    [ready, failed, user, accessToken, signIn, signOut, accountAction, accountResult],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
