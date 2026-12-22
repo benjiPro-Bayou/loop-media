@@ -106,6 +106,12 @@ and iPhone. To try the newer features:
   `classifier-review-test.mp4` (orange) is published and queued for
   review, and `hash-match-test.mp4` opens a safety case and suspends the
   uploader, so use a throwaway account for that one.
+- **Comments and gifts:** as one sample creator, comment on another's
+  video and like the comment; sign in as that creator, open the comments
+  and tap **Send gift** on "Reward your best commenter". Reply, pin, edit
+  and delete are under each comment.
+- **Passwords:** **Settings**, **Account**, **Change password**. The
+  **Forgot password?** email arrives at http://localhost:8025.
 - **LIVE battles:** with two testers LIVE, one taps **Start a battle** on
   the on-air screen and picks the other; viewers see both side by side
   and gifts move the score bar.

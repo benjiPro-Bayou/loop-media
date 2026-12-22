@@ -25,6 +25,21 @@ done
 # Self sign-up for the apps' "Sign up" screens (OIDC prompt=create).
 "$KC" update realms/loop "${CFG[@]}" -s registrationAllowed=true
 
+# "Forgot password?" on the sign-in page emails a link (ADR 0061).
+# Development mail goes to Mailpit (http://localhost:8025). The link sets a
+# new password only: it never resets the second factor, so an email account
+# alone cannot get into a staff account.
+"$KC" update realms/loop "${CFG[@]}" -s resetPasswordAllowed=true -s actionTokenGeneratedByUserLifespan=1800 \
+  -s smtpServer.host=mailpit -s smtpServer.port=1025 -s smtpServer.starttls=true -s smtpServer.auth=true \
+  -s smtpServer.user=loop-mail -s "smtpServer.password=$(cat "$S/smtp-password")" \
+  -s smtpServer.from=no-reply@loop.test -s smtpServer.fromDisplayName=Loop
+"$KC" get "authentication/flows/reset%20credentials/executions" "${CFG[@]}" -r loop --fields id,displayName,level --format csv --noquotes |
+  while IFS=, read -r id name level; do
+    if [ "$level:$name" = "0:Reset - Conditional OTP" ]; then
+      "$KC" update "authentication/flows/reset%20credentials/executions" "${CFG[@]}" -r loop -b "{\"id\":\"$id\",\"requirement\":\"DISABLED\"}"
+    fi
+  done
+
 # Second factor (ADR 0026, OQ-RO2 default): a WebAuthn security key or an
 # OTP app; either reaches level 2 (acr "mfa", step-up). Someone with a
 # registered key is asked for the key; everyone else gets the OTP form,

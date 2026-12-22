@@ -46,6 +46,7 @@ export default function Feed() {
   const loadMore = useCallback(async () => {
     if (loading || cursor === null) return;
     setLoading(true);
+    setError(null);
     try {
       const page = unwrap(await api.GET("/feed", { params: { query: { limit: 10, ...(cursor ? { cursor } : {}) } } }));
       // A ranked scroll can repeat a sponsored video; show each once.
@@ -62,8 +63,9 @@ export default function Feed() {
   }, [api, cursor, loading]);
 
   useEffect(() => {
-    if (cursor === undefined) void loadMore();
-  }, [cursor, loadMore]);
+    // Not after a failure: that would ask again without a pause.
+    if (cursor === undefined && !error) void loadMore();
+  }, [cursor, error, loadMore]);
 
   const ref = (v: Video): VideoRef => ({ id: v.id, creator: creatorLabel(v.creator_id), creatorId: v.creator_id, caption: v.caption });
   const forYou = items.filter((v) => !eng.has("hide", v.id) && !eng.has("block", v.creator_id));
@@ -101,7 +103,10 @@ export default function Feed() {
                 {loading ? (
                   <ActivityIndicator color={color.muted} />
                 ) : error ? (
-                  <Notice title="Could not load the feed" detail={error} />
+                  <>
+                    <Notice title="Could not load the feed" detail={error} />
+                    <Button label="Try again" variant="secondary" onPress={() => void loadMore()} />
+                  </>
                 ) : tab === "Following" ? (
                   <Empty icon="group" title={tr("feed.emptyFollowing")} detail={tr("feed.emptyFollowingDetail")}>
                     <Button label={tr("feed.goForYou")} variant="secondary" onPress={() => setTab("For You")} />

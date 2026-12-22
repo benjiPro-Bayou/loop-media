@@ -336,7 +336,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	coinSales := coinsService(pool, cfg, stepUp, streams, payProvider, market, play)
+	coinSales := coinsService(pool, cfg, stepUp, streams, payProvider, market, play, soc, directory)
 	if play != nil {
 		go syncPlayVoided(ctx, coinSales)
 	}
@@ -501,6 +501,11 @@ func purgeExpired(ctx context.Context, pool *pgxpool.Pool, stats analytics.Servi
 		} else if n > 0 {
 			slog.Info("screen time purged", "days", n)
 		}
+		if n, err := social.PurgeComments(ctx, pool, time.Now()); err != nil {
+			slog.Error("deleted comments purge failed", "err", err)
+		} else if n > 0 {
+			slog.Info("deleted comments purged", "rows", n)
+		}
 		if n, err := notifications.Purge(ctx, pool, time.Now()); err != nil {
 			slog.Error("notifications purge failed", "err", err)
 		} else if n > 0 {
@@ -661,12 +666,34 @@ func paymentsFor(p coins.Provider) []shop.Option {
 
 // coinsService wires the coins module (ADR 0034). Webhooks that are not
 // about coin packs go to the Shop.
-func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy, streams live.Service, provider coins.Provider, market shop.Service, play coins.PlayAPI) coins.Service {
-	return coins.New(pool, stepUp, provider, coins.WithStreams(streams), coins.WithEarningsHold(cfg.GiftEarningsHold), coins.WithPlay(play),
+func coinsService(pool *pgxpool.Pool, cfg config.CoreAPI, stepUp authz.StepUpPolicy, streams live.Service, provider coins.Provider, market shop.Service, play coins.PlayAPI, soc social.Service, directory identity.Directory) coins.Service {
+	opts := []coins.Option{coins.WithStreams(streams), coins.WithEarningsHold(cfg.GiftEarningsHold), coins.WithPlay(play),
 		coins.WithOtherCheckouts(shop.CoinsWebhooks(market)),
 		coins.WithNewAccountLimit(cfg.CoinsNewAccountAge, cfg.CoinsNewAccountDailyCoins, func(ctx context.Context, id uuid.UUID) (time.Time, error) {
 			return users.CreatedAt(ctx, pool, id)
-		}))
+		})}
+	// Gifts for comments need the receiver's age, which only Keycloak knows.
+	if ages, ok := directory.(identity.BirthDates); ok {
+		opts = append(opts, coins.WithCommentGifts(commentGifting(soc, ages)))
+	}
+	return coins.New(pool, stepUp, provider, opts...)
+}
+
+// commentGifting connects comment gifts to comments and birth dates (ADR 0060).
+func commentGifting(soc social.Service, ages identity.BirthDates) coins.CommentGifting {
+	return coins.CommentGifting{
+		Comment: func(ctx context.Context, id uuid.UUID) (coins.GiftedComment, error) {
+			c, v, err := soc.Comment(ctx, id)
+			return coins.GiftedComment{AuthorID: c.AuthorID, VideoID: c.VideoID, VideoCreatorID: v.CreatorID}, err
+		},
+		Age: func(ctx context.Context, user uuid.UUID) (int, bool, error) {
+			born, err := ages.BirthDate(ctx, user)
+			if err != nil || born == nil {
+				return 0, false, err
+			}
+			return authz.YearsOld(*born, time.Now()), true, nil
+		},
+	}
 }
 
 // liveService wires the live module. LIVE is optional: without an ingest

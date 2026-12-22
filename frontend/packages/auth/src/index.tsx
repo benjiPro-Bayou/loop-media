@@ -31,6 +31,12 @@ export function createUserManager(cfg: AuthConfig): UserManager {
   });
 }
 
+// Where to go back to when the answer from Keycloak could not be used, and
+// how often that happened in a row. Neither is secret.
+const RETURN_KEY = "loop.signin.return";
+const TRIES_KEY = "loop.signin.tries";
+const RETRY_MS = 1500;
+
 /** Roles from the access token's realm_access claim (display only; the API enforces). */
 export function rolesOf(user: User | null): string[] {
   const token = user?.access_token;
@@ -43,12 +49,29 @@ export function rolesOf(user: User | null): string[] {
   }
 }
 
+/** Keycloak's own pages an app can send the user to (application initiated actions). */
+export type AccountAction = "UPDATE_PASSWORD" | "UPDATE_EMAIL" | "CONFIGURE_TOTP" | "webauthn-register-passwordless";
+/** How the last one ended, once the user is back. */
+export interface AccountActionResult {
+  action: string;
+  status: "success" | "cancelled" | "error";
+}
+
 interface AuthState {
   ready: boolean;
+  /** Sign-in did not work, also after another try: offer signIn again. */
+  failed: boolean;
   user: User | null;
   accessToken: () => string | undefined;
   signIn: (returnTo?: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /**
+   * Opens one of Keycloak's account pages, for example to change the
+   * password, and comes back to this page signed in. Loop never sees the
+   * password. The result is in accountResult.
+   */
+  accountAction: (action: AccountAction) => Promise<void>;
+  accountResult: AccountActionResult | null;
 }
 
 const Ctx = createContext<AuthState | null>(null);
@@ -74,6 +97,8 @@ export function AuthProvider({
 }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [accountResult, setAccountResult] = useState<AccountActionResult | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -89,6 +114,10 @@ export function AuthProvider({
       const params = new URLSearchParams(window.location.search);
       if (params.has("code") && params.has("state")) {
         const u = await manager.signinRedirectCallback();
+        sessionStorage.removeItem(TRIES_KEY);
+        const status = params.get("kc_action_status");
+        const action = params.get("kc_action");
+        if (live && status) setAccountResult({ action: action ?? "", status: status === "success" || status === "cancelled" ? status : "error" });
         const back = typeof u.state === "string" && u.state.startsWith("/") ? u.state : "/";
         if (onReturn) onReturn(back);
         else window.history.replaceState(null, "", back);
@@ -99,12 +128,32 @@ export function AuthProvider({
           if (live) setUser(u);
         } else if (required) {
           const extraQueryParams = extraParams?.();
-          await manager.signinRedirect({ state: window.location.pathname + window.location.search, ...(extraQueryParams ? { extraQueryParams } : {}) });
+          const here = window.location.pathname + window.location.search;
+          sessionStorage.setItem(RETURN_KEY, here);
+          await manager.signinRedirect({ state: here, ...(extraQueryParams ? { extraQueryParams } : {}) });
           return;
         }
       }
       if (live) setReady(true);
-    })().catch(() => live && setReady(true));
+    })().catch(async () => {
+      // The server was busy or restarting, or an old link was opened. Try
+      // once more on our own, then leave it to the person.
+      if (required && live && !sessionStorage.getItem(TRIES_KEY)) {
+        sessionStorage.setItem(TRIES_KEY, "1");
+        await new Promise((r) => setTimeout(r, RETRY_MS));
+        if (!live) return;
+        try {
+          return await manager.signinRedirect({ state: sessionStorage.getItem(RETURN_KEY) ?? "/" });
+        } catch {
+          // Still not reachable.
+        }
+      }
+      sessionStorage.removeItem(TRIES_KEY);
+      if (live) {
+        setFailed(true);
+        setReady(true);
+      }
+    });
     return () => {
       live = false;
       manager.events.removeUserLoaded(onLoaded);
@@ -117,7 +166,21 @@ export function AuthProvider({
   const accessToken = useCallback(() => user?.access_token, [user]);
   const signIn = useCallback((returnTo?: string) => manager.signinRedirect({ state: returnTo ?? window.location.pathname }), [manager]);
   const signOut = useCallback(() => manager.signoutRedirect(), [manager]);
-  const value = useMemo(() => ({ ready, user, accessToken, signIn, signOut }), [ready, user, accessToken, signIn, signOut]);
+  const accountAction = useCallback(
+    (action: AccountAction) => {
+      const username = user?.profile.preferred_username;
+      return manager.signinRedirect({
+        state: window.location.pathname + window.location.search,
+        extraQueryParams: { kc_action: action },
+        ...(username ? { login_hint: username } : {}),
+      });
+    },
+    [manager, user],
+  );
+  const value = useMemo(
+    () => ({ ready, failed, user, accessToken, signIn, signOut, accountAction, accountResult }),
+    [ready, failed, user, accessToken, signIn, signOut, accountAction, accountResult],
+  );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

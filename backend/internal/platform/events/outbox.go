@@ -16,6 +16,7 @@ import (
 const (
 	SubjectVideoUploaded   = "video.uploaded"
 	SubjectCommentCreated  = "comment.created"
+	SubjectCommentGifted   = "comment.gifted"
 	SubjectPayoutRequested = "payout.requested"
 	SubjectPayoutApproved  = "payout.approved"
 	SubjectUserFollowed    = "user.followed"

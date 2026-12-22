@@ -130,15 +130,146 @@ export interface paths {
         };
         /**
          * List comments on a video
-         * @description Oldest first.
+         * @description Top-level comments (ADR 0059): `replies_count` says how many replies each has. `oldest` lists the oldest first; `top` starts with the comment the creator pinned (on the first page, on top of `limit`), then the most liked. Comments by people the caller blocked or was blocked by are left out. Keep the same `sort` when following `next_cursor`.
          */
         get: operations["listComments"];
         put?: never;
         /**
          * Add a comment
-         * @description Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions.
+         * @description Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions. With `parent_id` it is a reply (ADR 0059); replies are one level deep, so a reply to a reply joins the same top comment, and the author of the comment answered is notified.
          */
         post: operations["createComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a comment
+         * @description A comment or reply on a video the caller may watch, for example to open the comment a notification is about.
+         */
+        get: operations["getComment"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a comment
+         * @description Removes a comment and its replies. Its author can delete it, and so can the creator of the video it is on; anyone else gets a 403. Gifts it received stay with its author.
+         */
+        delete: operations["deleteComment"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit your comment
+         * @description Replaces the text of the caller's own comment and marks it edited (ADR 0059). The text passes the same safety filter as a new comment. Mentions added by an edit notify nobody. Sending the same text again changes nothing. Someone else's comment is a 403.
+         */
+        patch: operations["editComment"];
+        trace?: never;
+    };
+    "/comments/{comment_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the replies to a comment
+         * @description Oldest first.
+         */
+        get: operations["listReplies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}/like": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Like a comment
+         * @description Safe to repeat.
+         */
+        put: operations["likeComment"];
+        post?: never;
+        /**
+         * Remove a like from a comment
+         * @description Safe to repeat.
+         */
+        delete: operations["unlikeComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin a comment on your video
+         * @description The pinned comment leads the `top` order. Pinning another comment replaces it. Only the video's creator; replies cannot be pinned (422 `reply-not-pinnable`). Safe to repeat.
+         */
+        put: operations["pinComment"];
+        post?: never;
+        /**
+         * Unpin a comment
+         * @description Only the video's creator. Safe to repeat.
+         */
+        delete: operations["unpinComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}/gifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a gift for a comment on your video
+         * @description A creator rewards a comment on their own video (ADR 0060). Spends `count` x the gift's coins from the caller's wallet (422 `insufficient-coins`), credits the comment's author one diamond per coin, shows the gift on the comment and notifies its author. The author must have confirmed they are 18 or older (422 `gift-not-receivable`). Only the video's creator (403), never for their own comment (422 `gift-to-self`).
+         */
+        post: operations["giftComment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -536,6 +667,29 @@ export interface paths {
          * @description Moderator role and step-up MFA required.
          */
         get: operations["getModerationReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A reported comment
+         * @description What the comment says, what it said before each edit, and whether it was deleted. Deleted comments can be read for 30 days and earlier texts for 90. Deciding a comment report with `action_taken` removes the comment. Moderator role and step-up MFA required.
+         */
+        get: operations["getCommentForReview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2907,7 +3061,7 @@ export interface paths {
         };
         /**
          * Gift catalogue
-         * @description Gifts a viewer can send during a LIVE stream, cheapest first. `icon` is a Material Symbols name.
+         * @description Gifts to send during a LIVE stream or for a comment on your own video, cheapest first. `icon` is a Material Symbols name.
          */
         get: operations["listGifts"];
         put?: never;
@@ -4410,7 +4564,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention";
+        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention" | "comment_reply" | "comment_gift";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -4436,7 +4590,7 @@ export interface components {
              * @description The appeal, for appeal_decided.
              */
             appeal_id: string | null;
-            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty. */
+            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); for comment_gift, the gift's name; otherwise empty. */
             status: string;
             read: boolean;
             /** Format: date-time */
@@ -4565,8 +4719,78 @@ export interface components {
         };
         CreateCommentRequest: {
             body: string;
+            /**
+             * Format: uuid
+             * @description The comment this one replies to, on the same video.
+             */
+            parent_id?: string;
+        };
+        EditCommentRequest: {
+            body: string;
         };
         Comment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            video_id: string;
+            /** Format: uuid */
+            author_id: string;
+            /**
+             * Format: uuid
+             * @description The top comment this reply is under; null for a top comment.
+             */
+            parent_id: string | null;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When its author last changed the text.
+             */
+            edited_at: string | null;
+            /** Format: int64 */
+            likes_count: number;
+            /** Format: int64 */
+            replies_count: number;
+            /** @description Whether the caller likes it. */
+            liked: boolean;
+            /** @description Whether the video's creator pinned it. */
+            pinned: boolean;
+            gifts?: components["schemas"]["CommentGifts"];
+        };
+        /** @description Gifts the video's creator sent for the comment. Left out when there are none. */
+        CommentGifts: {
+            /** Format: int64 */
+            count: number;
+            /**
+             * Format: int64
+             * @description Coins of all of them.
+             */
+            coins: number;
+            /** @description The most valuable gift. */
+            name: string;
+            /** @description Its Material Symbols name. */
+            icon: string;
+        };
+        CommentGiftSent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            comment_id: string;
+            /** Format: uuid */
+            gift_id: string;
+            count: number;
+            /** Format: int64 */
+            coins: number;
+            /**
+             * Format: int64
+             * @description The caller's coins after the gift.
+             */
+            balance: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ReviewComment: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -4576,6 +4800,16 @@ export interface components {
             body: string;
             /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
+            edited_at: string | null;
+            /** Format: date-time */
+            deleted_at: string | null;
+            /** @description What it said before each edit, latest first. */
+            earlier: {
+                body: string;
+                /** Format: date-time */
+                replaced_at: string;
+            }[];
         };
         CommentPage: {
             items: components["schemas"]["Comment"][];
@@ -4805,8 +5039,21 @@ export interface components {
             id: string;
             /** Format: uuid */
             sender_id: string;
-            /** Format: uuid */
-            stream_id: string;
+            /**
+             * Format: uuid
+             * @description The LIVE stream, for a LIVE gift.
+             */
+            stream_id: string | null;
+            /**
+             * Format: uuid
+             * @description The video, for a gift for a comment.
+             */
+            video_id: string | null;
+            /**
+             * Format: uuid
+             * @description The comment, for a gift for a comment.
+             */
+            comment_id: string | null;
             /** Format: uuid */
             gift_id: string;
             count: number;
@@ -6560,6 +6807,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Comment ID. */
+        CommentId: string;
         /** @description The paired teen's user ID. */
         TeenId: string;
         /**
@@ -6827,6 +7076,8 @@ export interface operations {
     listComments: {
         parameters: {
             query?: {
+                /** @description Order of the comments. */
+                sort?: "oldest" | "top";
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["Cursor"];
                 /** @description Page size. */
@@ -6890,6 +7141,274 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    editComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description The comment as it reads now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listReplies: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of replies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    likeComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Liked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unlikeComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not liked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    pinComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pinned. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unpinComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not pinned. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    giftComment: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiftRequest"];
+            };
+        };
+        responses: {
+            /** @description The gift was sent. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentGiftSent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
@@ -7598,6 +8117,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModerationReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCommentForReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewComment"];
                 };
             };
             401: components["responses"]["Unauthorized"];

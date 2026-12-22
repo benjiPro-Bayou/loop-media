@@ -150,6 +150,11 @@ type Service interface {
 	// SendGift spends the caller's coins on count gifts during a LIVE
 	// stream they may watch, and posts the gift to the stream's chat.
 	SendGift(ctx context.Context, streamID, giftID uuid.UUID, count int) (GiftSend, error)
+	// GiftComment spends the caller's coins on count gifts for a comment on
+	// their own video (ADR 0060).
+	GiftComment(ctx context.Context, commentID, giftID uuid.UUID, count int) (GiftSend, error)
+	// CommentGifts sums the gifts on each of the comments that has any.
+	CommentGifts(ctx context.Context, comments []uuid.UUID) (map[uuid.UUID]CommentGifts, error)
 	// Earnings is the caller's gift earnings as a creator.
 	Earnings(ctx context.Context) (Earnings, error)
 	// CustomerCoins is a customer's balance, history and purchases for the
@@ -172,6 +177,7 @@ type service struct {
 	stepUp   authz.StepUpPolicy
 	provider Provider
 	streams  Streams
+	comments *CommentGifting
 	hold     time.Duration
 	limit    *purchaseLimit
 	other    OtherCheckouts
