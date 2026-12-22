@@ -57,7 +57,7 @@ export function PeopleList({ fetchPage, empty, action }: { fetchPage: Fetch<Sche
         <ul className="people">
           {items.map((u) => (
             <li key={u.id} className="person">
-              <Avatar name={u.display_name || u.handle} size={44} />
+              <Avatar name={u.display_name || u.handle} src={u.photo_url} size={44} />
               <Link href={`/u/${u.id}`} className="grow">
                 <strong>{u.display_name}</strong>
                 <div className="muted small">@{u.handle}</div>

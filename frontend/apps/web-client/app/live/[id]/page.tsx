@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
+import { PersonAvatar } from "@/components/CreatorLink";
 import { LivePlayer } from "@/components/LivePlayer";
 import { PinnedProduct } from "@/components/PinnedProduct";
 import { useApi } from "@/lib/api";
@@ -154,7 +155,7 @@ export default function LivePage() {
           </div>
           {stream ? (
             <div className="live-host">
-              <Avatar name={host?.display_name ?? "?"} size={48} />
+              <Avatar name={host?.display_name ?? "?"} src={host?.photo_url} size={48} />
               <div className="grow">
                 <p className="live-host-line">
                   <strong>{host?.handle ?? " "}</strong>
@@ -184,7 +185,7 @@ export default function LivePage() {
           <ol className="live-chat-list" ref={list} aria-live="polite">
             {chat.map((m) => (
               <li key={m.id} className={m.gift ? "live-chat-gift" : undefined}>
-                {m.gift ? <Icon name={m.gift.icon} size={28} /> : <Avatar name={names[m.author_id] ?? "?"} size={28} />}
+                {m.gift ? <Icon name={m.gift.icon} size={28} /> : <PersonAvatar id={m.author_id} size={28} />}
                 <p>
                   <strong>{names[m.author_id] ?? "viewer"}</strong> {m.body}
                 </p>

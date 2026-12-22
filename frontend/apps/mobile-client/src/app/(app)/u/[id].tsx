@@ -64,6 +64,7 @@ export default function CreatorProfile() {
       ) : null}
       <ProfileBody
         name={name}
+        photo={profile?.photo_url}
         handle={handle}
         verified={sample}
         stats={

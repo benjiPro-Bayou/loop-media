@@ -45,7 +45,7 @@ export default function VideoPage() {
           <>
             <div className="creator-card">
               <div className="row">
-                <Avatar name={creator?.display_name ?? "?"} size={44} />
+                <Avatar name={creator?.display_name ?? "?"} src={creator?.photo_url} size={44} />
                 <div className="grow">
                   <CreatorLink id={video.creator_id} />
                   <div className="muted small">{timeAgo(video.published_at ?? video.created_at)}</div>

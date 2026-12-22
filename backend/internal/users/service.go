@@ -32,6 +32,8 @@ type User struct {
 	// Bio and Link are the profile extras (ADR 0041); Link is "" when unset.
 	Bio  string
 	Link string
+	// Photo names the profile photo (PhotoKey); nil shows initials.
+	Photo *uuid.UUID
 }
 
 // ProfileUpdate changes the caller's own profile. Nil fields stay as
@@ -40,6 +42,8 @@ type ProfileUpdate struct {
 	DisplayName *string
 	Bio         *string
 	Link        *string
+	// Handle is the username (ADR 0064).
+	Handle *string
 }
 
 // Profile limits.
@@ -53,6 +57,9 @@ func toUser(u store.UsersUser) User {
 	out := User{ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt, Bio: u.Bio}
 	if u.Link != nil {
 		out.Link = *u.Link
+	}
+	if u.Photo.Valid {
+		out.Photo = &u.Photo.UUID
 	}
 	return out
 }
@@ -68,20 +75,22 @@ type Service interface {
 	// Search is the staff directory, newest first: q matches an ID exactly
 	// or a handle or display name in part. Moderators only (ADR 0022).
 	Search(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[User], error)
-	// Update changes the caller's display name, bio and link. Text passes
+	// Update changes the caller's username, display name, bio and link. Text passes
 	// the caption filter (ADR 0024).
 	Update(ctx context.Context, in ProfileUpdate) (User, error)
+	PhotoService
 	SettingsService
 }
 
-// New returns the PostgreSQL-backed service.
-// Options are optional: WithFilter screens profile text.
+// Option configures the service: WithFilter screens profile text,
+// WithPhotos stores profile photos.
 type Option func(*service)
 
 // WithFilter screens display names and bios with the moderation rules
 // (ADR 0024); without it nothing is screened.
 func WithFilter(f rules.Filter) Option { return func(s *service) { s.filter = f } }
 
+// New returns the PostgreSQL-backed service.
 func New(pool *pgxpool.Pool, opts ...Option) Service {
 	s := &service{pool: pool, q: store.New(pool), filter: rules.None{}}
 	for _, o := range opts {
@@ -94,6 +103,7 @@ type service struct {
 	pool   *pgxpool.Pool
 	q      *store.Queries
 	filter rules.Filter
+	photos PhotoStore
 }
 
 func (s *service) Update(ctx context.Context, in ProfileUpdate) (User, error) {
@@ -106,6 +116,13 @@ func (s *service) Update(ctx context.Context, in ProfileUpdate) (User, error) {
 	}
 	arg := store.UpdateProfileParams{ID: p.UserID}
 	var text []string
+	handle := ""
+	if in.Handle != nil {
+		if handle, err = cleanHandle(*in.Handle); err != nil {
+			return User{}, err
+		}
+		text = append(text, handle)
+	}
 	if in.DisplayName != nil {
 		n := strings.TrimSpace(*in.DisplayName)
 		if n == "" || utf8.RuneCountInString(n) > MaxDisplayNameRunes {
@@ -145,7 +162,25 @@ func (s *service) Update(ctx context.Context, in ProfileUpdate) (User, error) {
 			return User{}, err
 		}
 	}
-	u, err := s.q.UpdateProfile(ctx, arg)
+	var u store.UsersUser
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		renamed := false
+		if handle != "" {
+			if renamed, err = rename(ctx, q, p.UserID, handle, time.Now().UTC()); err != nil {
+				return err
+			}
+		}
+		if u, err = q.UpdateProfile(ctx, arg); err != nil {
+			return err
+		}
+		if !renamed && in.DisplayName == nil {
+			return nil
+		}
+		// Search finds people by both names.
+		_, err := events.Write(ctx, tx, createdEvent(u))
+		return err
+	})
 	if err != nil {
 		return User{}, err
 	}

@@ -3,46 +3,98 @@ import { unwrap, type LoopClient, type Schemas } from "@loop/api-client";
 import { Avatar, Button, formatCount, Icon, onTabListKeyDown, ProblemNotice } from "@loop/ui";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { listQuery, savedVideos, VideoPages } from "@/components/People";
 import { ReportForm } from "@/components/ReportForm";
 import { VideoGrid } from "@/components/Tiles";
 import { useApi } from "@/lib/api";
+import { squarePhoto } from "@/lib/photo";
 import { followLabel, loadProfile, setFollow } from "@/lib/people";
 
 // Profile (phone screens 09/10 on the web): name, handle, counts, bio and
 // link, Follow/Message, the video grid, playlists, liked and saved videos,
 // and reporting or blocking the account (ADR 0062). Your own profile
-// edits name, bio and link (PATCH /users/me) and links to Settings and
+// edits photo, username, name, bio and link (ADR 0064) and links to Settings and
 // Coins. Private accounts show their videos to followers only (ADR 0042).
 type Profile = Schemas["UserProfile"];
 const TABS = ["Videos", "Playlists", "Liked", "Saved"] as const; // Saved: your own profile only
 
 function EditProfile({ me, onSaved }: { me: Profile; onSaved: () => void }) {
-  const { api } = useApi();
+  const { api, setMe } = useApi();
+  const [handle, setHandle] = useState(me.handle);
+  const [photo, setPhoto] = useState(me.photo_url);
+  const file = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(me.display_name);
   const [bio, setBio] = useState(me.bio ?? "");
   const [link, setLink] = useState(me.link ?? "");
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+  const newHandle = handle.trim().replace(/^@/, "").toLowerCase();
+  // The photo is saved at once; the rest with Save.
+  async function changePhoto(f: File | null) {
+    setBusy(true);
+    setError(null);
+    try {
+      if (f) {
+        const u = unwrap(
+          await api.PUT("/users/me/photo", {
+            body: (await squarePhoto(f)) as unknown as string,
+            bodySerializer: (b: unknown) => b as BodyInit,
+            headers: { "Content-Type": "image/jpeg" },
+          }),
+        );
+        setPhoto(u.photo_url);
+      } else {
+        unwrap(await api.DELETE("/users/me/photo"));
+        setPhoto(undefined);
+      }
+      setMe(unwrap(await api.GET("/users/me")));
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+      if (file.current) file.current.value = "";
+    }
+  }
   return (
     <form
       className="sc-form"
       onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
+        setError(null);
         api
-          .PATCH("/users/me", { body: { display_name: name.trim(), bio: bio.trim(), link: link.trim() } })
+          .PATCH("/users/me", { body: { ...(newHandle !== me.handle ? { handle: newHandle } : {}), display_name: name.trim(), bio: bio.trim(), link: link.trim() } })
           .then(unwrap)
-          .then(onSaved)
+          .then((u) => {
+            setMe(u);
+            onSaved();
+          })
           .catch((err: Error) => setError(err))
           .finally(() => setBusy(false));
       }}
     >
+      <div className="row">
+        <Avatar name={me.display_name || me.handle} src={photo} size={72} />
+        <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="Photo file" onChange={(e) => e.target.files?.[0] && void changePhoto(e.target.files[0])} />
+        <Button disabled={busy} onClick={() => file.current?.click()}>
+          {photo ? "Change photo" : "Add photo"}
+        </Button>
+        {photo ? (
+          <Button variant="ghost" disabled={busy} onClick={() => void changePhoto(null)}>
+            Remove photo
+          </Button>
+        ) : null}
+      </div>
+      <label>
+        Username
+        <input value={handle} minLength={3} maxLength={30} autoCapitalize="none" spellCheck={false} onChange={(e) => setHandle(e.target.value)} required />
+        <span className="muted small">You can change it once every 30 days. You still log in the same way as before.</span>
+      </label>
       <label>
         Name
-        <input value={name} maxLength={50} onChange={(e) => setName(e.target.value)} required />
+        <input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} required />
       </label>
       <label>
         Bio
@@ -136,7 +188,7 @@ export default function ProfilePage() {
         {p ? (
           <>
             <div className="profile-head">
-              <Avatar name={p.display_name || p.handle} size={112} />
+              <Avatar name={p.display_name || p.handle} src={p.photo_url} size={112} />
               <div className="grow">
                 <h1>{p.display_name}</h1>
                 <div className="muted">

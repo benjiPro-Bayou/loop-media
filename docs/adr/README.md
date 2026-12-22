@@ -68,6 +68,7 @@ lists the same decisions by D-number; this table links the two.
 | [0061](0061-passwords.md) | Changing and resetting passwords | Accepted | OQ-PW1 |
 | [0062](0062-own-videos-and-lists.md) | Own videos, lists of videos and people, and blocking | Accepted | OQ-OV1 |
 | [0063](0063-follow-requests.md) | Private accounts approve their followers | Accepted | OQ-FR1 |
+| [0064](0064-profile-photo-and-username.md) | Profile photo and changing the username | Accepted | OQ-PP1 |
 
 ## How to add one
 

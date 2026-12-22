@@ -23,7 +23,7 @@ export interface paths {
         head?: never;
         /**
          * Edit your profile
-         * @description Changes the caller's display name, bio (up to 80 characters) and link (https, up to 200 characters; an empty string removes it). Fields left out stay as they are. Text passes the safety filter's caption rules; a block rule returns 422. Safe to repeat.
+         * @description Changes the caller's username, display name, bio (up to 80 characters) and link (https, up to 200 characters; an empty string removes it). Fields left out stay as they are. Text passes the safety filter's caption rules; a block rule returns 422. The username can change once every 30 days (422 sooner), must be free (409), and the old one stays reserved for the caller for 30 days. Safe to repeat.
          */
         patch: operations["updateCurrentUser"];
         trace?: never;
@@ -417,6 +417,30 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set your profile photo
+         * @description One photo (JPEG or PNG, up to 5 MB and 4096 x 4096 pixels). The middle square is kept at up to 512 x 512 pixels and stored re-encoded as JPEG, without metadata. Replaces the old photo.
+         */
+        put: operations["setMyPhoto"];
+        post?: never;
+        /**
+         * Remove your profile photo
+         * @description Safe to repeat. The profile shows initials again.
+         */
+        delete: operations["removeMyPhoto"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1250,6 +1274,29 @@ export interface paths {
         get: operations["getAdminUser"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}/photo-removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove an account's profile photo
+         * @description For a photo that breaks the rules; the account shows initials again. Repeating it changes nothing. Moderator role and step-up MFA required; recorded in the audit log.
+         */
+        post: operations["removeUserPhoto"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4350,8 +4397,12 @@ export interface components {
             bio?: string;
             /** @description One https link shown on the profile. */
             link?: string | null;
+            /** @description The profile photo, a square JPEG; absent when there is none. */
+            photo_url?: string;
         };
         UpdateProfileRequest: {
+            /** @description The username, unique; letters are stored lower case. */
+            handle?: string;
             display_name?: string;
             bio?: string;
             /** @description An https link (the scheme may be left out); "" removes it. */
@@ -4698,6 +4749,8 @@ export interface components {
             viewer_blocks: boolean;
             bio?: string;
             link?: string | null;
+            /** @description The profile photo, a square JPEG; absent when there is none. */
+            photo_url?: string;
             /** @description Only followers see this account's videos and playlists; for anyone else those lists are empty. */
             private_account?: boolean;
         };
@@ -7099,6 +7152,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
@@ -7904,6 +7958,57 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/*": string;
+            };
+        };
+        responses: {
+            /** @description The profile with its new photo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No photo. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
@@ -9183,6 +9288,38 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeUserPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The account has no photo. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

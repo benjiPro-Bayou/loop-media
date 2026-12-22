@@ -214,7 +214,7 @@ function UserResult({ u }: { u: Schemas["User"] }) {
   return (
     <View style={styles.user}>
       <Pressable style={[styles.user, { flex: 1 }]} onPress={() => router.push({ pathname: "/u/[id]", params: { id: u.id } })} accessibilityRole="button">
-        <Avatar name={u.display_name} size={48} />
+        <Avatar name={u.display_name} src={u.photo_url} size={48} />
         <View style={{ flex: 1 }}>
           <Text style={styles.handle}>@{u.handle}</Text>
           <Text style={styles.meta}>
@@ -238,7 +238,7 @@ function VideoResult({ v }: { v: Video }) {
         {v.caption}
       </Text>
       <View style={styles.by}>
-        <Avatar name={name || "?"} size={18} />
+        <Avatar name={name || "?"} src={profile?.photo_url} size={18} />
         <Text style={[styles.meta, { flex: 1 }]} numberOfLines={1}>
           {name}
         </Text>

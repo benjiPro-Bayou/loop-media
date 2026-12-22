@@ -88,10 +88,12 @@ paths:
       tags: [users]
       summary: Edit your profile
       description: >-
-        Changes the caller's display name, bio (up to 80 characters) and
+        Changes the caller's username, display name, bio (up to 80 characters) and
         link (https, up to 200 characters; an empty string removes it).
         Fields left out stay as they are. Text passes the safety filter's
-        caption rules; a block rule returns 422. Safe to repeat.
+        caption rules; a block rule returns 422. The username can change once
+        every 30 days (422 sooner), must be free (409), and the old one stays
+        reserved for the caller for 30 days. Safe to repeat.
       requestBody:
         required: true
         content:
@@ -121,6 +123,8 @@ paths:
                     link: https://nadiacooks.example/book
         "400":
           $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
@@ -1165,6 +1169,64 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/photo:
+    put:
+      operationId: setMyPhoto
+      tags: [users]
+      summary: Set your profile photo
+      description: >-
+        One photo (JPEG or PNG, up to 5 MB and 4096 x 4096 pixels). The
+        middle square is kept at up to 512 x 512 pixels and stored
+        re-encoded as JPEG, without metadata. Replaces the old photo.
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The profile with its new photo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              examples:
+                user:
+                  value:
+                    id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    handle: mei.l
+                    display_name: Mei L.
+                    created_at: "2026-12-08T10:00:00Z"
+                    photo_url: https://loop.example/media/profiles/0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeMyPhoto
+      tags: [users]
+      summary: Remove your profile photo
+      description: Safe to repeat. The profile shows initials again.
+      responses:
+        "204":
+          description: No photo.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -2747,6 +2809,45 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/users/{user_id}/photo-removal:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      operationId: removeUserPhoto
+      tags: [moderation]
+      summary: Remove an account's profile photo
+      description: >-
+        For a photo that breaks the rules; the account shows initials
+        again. Repeating it changes nothing. Moderator role and step-up MFA
+        required; recorded in the audit log.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoActionRequest"
+            examples:
+              remove:
+                value: { reason: Nudity }
+      responses:
+        "204":
+          description: The account has no photo.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -10291,11 +10392,20 @@ components:
         link:
           description: One https link shown on the profile.
           type: [string, "null"]
+        photo_url:
+          description: The profile photo, a square JPEG; absent when there is none.
+          type: string
 
     UpdateProfileRequest:
       type: object
       additionalProperties: false
       properties:
+        handle:
+          description: The username, unique; letters are stored lower case.
+          type: string
+          minLength: 3
+          maxLength: 30
+          pattern: "^[A-Za-z0-9_][A-Za-z0-9._]+[A-Za-z0-9_]$"
         display_name:
           type: string
           minLength: 1
@@ -10891,6 +11001,9 @@ components:
           type: string
         link:
           type: [string, "null"]
+        photo_url:
+          description: The profile photo, a square JPEG; absent when there is none.
+          type: string
         private_account:
           type: boolean
           description: Only followers see this account's videos and playlists; for anyone else those lists are empty.

@@ -25,6 +25,12 @@ type UsersFamilyLink struct {
 	CreatedAt time.Time
 }
 
+type UsersOldHandle struct {
+	Handle    string
+	UserID    uuid.UUID
+	HeldUntil time.Time
+}
+
 type UsersScreenTime struct {
 	UserID  uuid.UUID
 	Day     pgtype.Date
@@ -38,10 +44,12 @@ type UsersSetting struct {
 }
 
 type UsersUser struct {
-	ID          uuid.UUID
-	Handle      string
-	DisplayName string
-	CreatedAt   time.Time
-	Bio         string
-	Link        *string
+	ID              uuid.UUID
+	Handle          string
+	DisplayName     string
+	CreatedAt       time.Time
+	Bio             string
+	Link            *string
+	Photo           uuid.NullUUID
+	HandleChangedAt *time.Time
 }

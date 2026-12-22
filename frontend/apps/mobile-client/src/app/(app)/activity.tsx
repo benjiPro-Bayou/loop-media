@@ -163,7 +163,7 @@ function NotificationRow({ n }: { n: Notification }) {
     <View style={styles.row}>
       <Pressable style={[styles.row, { flex: 1 }]} onPress={open} accessibilityRole="button">
         <View>
-          <Avatar name={who} size={48} />
+          <Avatar name={who} src={profile?.photo_url} size={48} />
           <View style={[styles.kind, { backgroundColor: look.bg }]}>
             <Icon name={look.icon} size={11} tint={color.onAccent} />
           </View>

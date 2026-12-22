@@ -98,7 +98,7 @@ export function UserPage({ id }: { id: string }) {
       {d && u ? (
         <>
           <section className="op-card op-card-pad ad-profile" aria-label="Account summary">
-            <OpsAvatar name={u.display_name || u.handle} />
+            <OpsAvatar name={u.display_name || u.handle} src={u.photo_url} />
             <div className="op-grow">
               <div className="op-row" style={{ flexWrap: "wrap" }}>
                 <h2 className="op-h2" style={{ margin: 0 }}>
@@ -138,6 +138,16 @@ export function UserPage({ id }: { id: string }) {
               </div>
             </dl>
           </section>
+          {u.photo_url ? (
+            <RemovePhoto
+              userId={id}
+              onDone={() => {
+                const { photo_url: _, ...user } = u;
+                setD({ ...d, user });
+                setDone("Profile photo removed · recorded in the audit trail.");
+              }}
+            />
+          ) : null}
           <div className="op-row ad-tabs" role="tablist" onKeyDown={onTabListKeyDown} aria-label="User sections">
             {TABS.map((t) => (
               <button key={t} type="button" role="tab" aria-selected={t === tab} tabIndex={t === tab ? 0 : -1} className="ad-tab" onClick={() => setTab(t)}>
@@ -151,6 +161,50 @@ export function UserPage({ id }: { id: string }) {
         </>
       ) : null}
     </AdminShell>
+  );
+}
+
+/** Takes down a photo that breaks the rules (ADR 0064). */
+function RemovePhoto({ userId, onDone }: { userId: string; onDone: () => void }) {
+  const api = useApi();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<string>(POLICY_REASONS[0]);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <button type="button" className="op-btn" onClick={() => setOpen(true)}>
+        Remove profile photo
+      </button>
+    );
+  }
+  const remove = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      unwrap(await api.POST("/admin/users/{user_id}/photo-removal", { params: { path: { user_id: userId } }, body: { reason } }));
+      onDone();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+  return (
+    <form className="op-card op-card-pad op-row" aria-label="Remove profile photo" onSubmit={(e) => void remove(e)}>
+      <label>
+        Reason{" "}
+        <select className="op-input" value={reason} onChange={(e) => setReason(e.target.value)}>
+          {POLICY_REASONS.map((r) => (
+            <option key={r}>{r}</option>
+          ))}
+        </select>
+      </label>
+      <button type="submit" className="op-btn" data-variant="danger">
+        Remove photo
+      </button>
+      <button type="button" className="op-btn" onClick={() => setOpen(false)}>
+        Cancel
+      </button>
+      {error ? <OpsNotice>{error}</OpsNotice> : null}
+    </form>
   );
 }
 

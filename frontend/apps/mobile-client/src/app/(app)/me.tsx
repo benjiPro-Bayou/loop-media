@@ -45,6 +45,7 @@ export default function Me() {
         <PreviewTag />
         <ProfileBody
           name={name}
+          photo={me?.photo_url}
           handle={handle}
           stats={
             profile

@@ -48,7 +48,8 @@ button { font: inherit; color: inherit; }
 .lp-logo { font-family: var(--lp-font-display); font-weight: 800; letter-spacing: -0.04em; font-size: 26px; }
 .lp-logo b { color: var(--lp-accent); }
 
-.lp-avatar { display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; color: #1a1917; flex: none; }
+.lp-avatar { display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; color: #1a1917; flex: none; overflow: hidden; }
+.lp-avatar img { width: 100%; height: 100%; object-fit: cover; }
 
 .lp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; cursor: pointer;
   height: 40px; padding: 0 18px; border-radius: 10px; font-weight: 600; font-size: 14px; background: var(--lp-surface-3); color: var(--lp-text); }

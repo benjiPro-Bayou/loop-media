@@ -13,7 +13,7 @@ export function ConversationRow({ c, mine }: { c: Conversation; mine: boolean })
   const last = c.last_message ? (mine ? `You: ${c.last_message.body}` : c.last_message.body) : "";
   return (
     <Pressable style={styles.row} onPress={() => router.push({ pathname: "/dm/[id]", params: { id: c.id } })} accessibilityRole="button">
-      <Avatar name={name} size={52} />
+      <Avatar name={name} src={profile?.photo_url} size={52} />
       <View style={{ flex: 1 }}>
         <Text style={styles.name} numberOfLines={1}>
           {name}

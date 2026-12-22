@@ -77,6 +77,15 @@ Phone: open your video from **Me**, tap **Share** (or hold the video), then
   Blocked accounts are under **Settings, Privacy, Blocked accounts**, where
   you can unblock them.
 
+## Profile photo and username
+
+Open **Me** (your profile on the web) and choose **Edit profile**.
+
+- **Add photo** or **Change photo** saves at once. The middle square of
+  the picture is used.
+- **Username** can change once every 30 days. Nobody else can take your
+  old one for 30 days. You still log in the same way as before.
+
 ## Private account
 
 Turn on **Settings, Privacy, Private account** to choose who follows you.

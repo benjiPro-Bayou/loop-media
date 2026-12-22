@@ -136,7 +136,7 @@ func (h *Handlers) GetCurrentUser(ctx context.Context, _ GetCurrentUserRequestOb
 	if err != nil {
 		return nil, err
 	}
-	return GetCurrentUser200JSONResponse(userOut(u)), nil
+	return GetCurrentUser200JSONResponse(h.userOut(u)), nil
 }
 
 func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadRequestObject) (StartVideoUploadResponseObject, error) {

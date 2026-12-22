@@ -185,7 +185,7 @@ export function CommentsSheet({ video, onClose }: { video: Video | null; onClose
               <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
                 {mode ? <ModeBar mode={mode} onCancel={() => start(null)} /> : null}
                 <View style={styles.composerRow}>
-                  <Avatar name={me?.display_name ?? "me"} size={36} />
+                  <Avatar name={me?.display_name ?? "me"} src={me?.photo_url} size={36} />
                   <View style={styles.inputWrap}>
                     <TextInput
                       ref={input}
@@ -250,7 +250,7 @@ function CommentRow({
   return (
     <View style={styles.comment}>
       <Pressable onPress={onProfile} accessibilityRole="link" accessibilityLabel={`${handle}’s profile`}>
-        <Avatar name={profile?.display_name ?? "?"} size={small ? 26 : 36} />
+        <Avatar name={profile?.display_name ?? "?"} src={profile?.photo_url} size={small ? 26 : 36} />
       </Pressable>
       <View style={{ flex: 1, gap: 3 }}>
         <View style={styles.names}>

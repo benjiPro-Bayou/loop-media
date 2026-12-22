@@ -82,7 +82,7 @@ func (h *Handlers) userList(ctx context.Context, kind social.ListKind, user uuid
 	}
 	out := UserPage{Items: make([]User, len(us)), NextCursor: next}
 	for i, u := range us {
-		out.Items[i] = userOut(u)
+		out.Items[i] = h.userOut(u)
 	}
 	return out, nil
 }

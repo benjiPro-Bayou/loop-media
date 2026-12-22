@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/images"
 	"github.com/benjipro-bayou/loop-media/backend/internal/shop"
 )
 
@@ -109,7 +110,7 @@ func (h *Handlers) UpdateProduct(ctx context.Context, req UpdateProductRequestOb
 }
 
 func (h *Handlers) AddProductImage(ctx context.Context, req AddProductImageRequestObject) (AddProductImageResponseObject, error) {
-	data, err := io.ReadAll(io.LimitReader(req.Body, shop.MaxImageBytes+1))
+	data, err := io.ReadAll(io.LimitReader(req.Body, images.MaxBytes+1))
 	if err != nil {
 		return nil, err
 	}

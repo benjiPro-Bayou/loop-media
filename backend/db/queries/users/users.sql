@@ -6,7 +6,9 @@ ON CONFLICT (id) DO NOTHING
 RETURNING *;
 
 -- name: HandleTaken :one
-SELECT EXISTS (SELECT 1 FROM users.users WHERE handle = sqlc.arg(handle) AND id <> sqlc.arg(id));
+-- In use by someone else, or given up by them lately.
+SELECT (EXISTS (SELECT 1 FROM users.users u WHERE u.handle = sqlc.arg(handle) AND u.id <> sqlc.arg(id))
+    OR EXISTS (SELECT 1 FROM users.old_handles o WHERE o.handle = sqlc.arg(handle) AND o.user_id <> sqlc.arg(id) AND o.held_until > now()))::boolean;
 
 -- name: GetUser :one
 SELECT * FROM users.users WHERE id = sqlc.arg(id);
@@ -43,3 +45,19 @@ SELECT id, handle FROM users.users WHERE handle = ANY(sqlc.arg(handles)::text[])
 
 -- name: UsersByIDs :many
 SELECT * FROM users.users WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: GetUserForUpdate :one
+SELECT * FROM users.users WHERE id = sqlc.arg(id) FOR UPDATE;
+
+-- name: SetHandle :one
+UPDATE users.users SET handle = sqlc.arg(handle), handle_changed_at = sqlc.arg(at)::timestamptz
+WHERE id = sqlc.arg(id)
+RETURNING *;
+
+-- name: HoldHandle :exec
+INSERT INTO users.old_handles (handle, user_id, held_until)
+VALUES (sqlc.arg(handle), sqlc.arg(user_id), sqlc.arg(held_until))
+ON CONFLICT (handle) DO UPDATE SET user_id = excluded.user_id, held_until = excluded.held_until;
+
+-- name: SetPhoto :one
+UPDATE users.users SET photo = sqlc.narg(photo) WHERE id = sqlc.arg(id) RETURNING *;

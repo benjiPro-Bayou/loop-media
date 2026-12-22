@@ -20,7 +20,7 @@ func (h *Handlers) SearchUsers(ctx context.Context, req SearchUsersRequestObject
 	}
 	items := make([]User, len(page.Items))
 	for i, u := range page.Items {
-		items[i] = userOut(u)
+		items[i] = h.userOut(u)
 	}
 	return SearchUsers200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }

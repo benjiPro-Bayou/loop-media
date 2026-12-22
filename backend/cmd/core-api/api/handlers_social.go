@@ -24,7 +24,7 @@ func (h *Handlers) GetUserProfile(ctx context.Context, req GetUserProfileRequest
 	}
 	return GetUserProfile200JSONResponse{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt, PrivateAccount: &private,
 		FollowersCount: st.Followers, FollowingCount: st.Following, LikesCount: st.Likes,
-		ViewerFollows: st.ViewerFollows, ViewerBlocks: st.ViewerBlocks, ViewerRequested: &st.ViewerRequested, Bio: &u.Bio, Link: userOut(u).Link}, nil
+		ViewerFollows: st.ViewerFollows, ViewerBlocks: st.ViewerBlocks, ViewerRequested: &st.ViewerRequested, Bio: &u.Bio, Link: h.userOut(u).Link, PhotoUrl: h.photoURL(u)}, nil
 }
 
 func (h *Handlers) ListUserVideos(ctx context.Context, req ListUserVideosRequestObject) (ListUserVideosResponseObject, error) {

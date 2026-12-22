@@ -202,7 +202,7 @@ func run() error {
 		return soc.HiddenFrom(ctx, viewer, owners)
 	}})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
-	people := users.New(pool, users.WithFilter(filter))
+	people := users.New(pool, users.WithFilter(filter), users.WithPhotos(storage.Bucket{Store: objects, Name: cfg.MediaBucket}))
 	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
 	// Who may be @mentioned and which pushes users want (ADR 0042).
 	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,

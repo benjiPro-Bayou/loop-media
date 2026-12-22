@@ -19,6 +19,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/images"
 	"github.com/benjipro-bayou/loop-media/backend/internal/shop/store"
 )
 
@@ -511,7 +512,10 @@ func (s *service) AddImage(ctx context.Context, id uuid.UUID, data []byte) (Prod
 	if s.images == nil {
 		return Product{}, httpx.Unprocessable("images-unavailable", "Photos unavailable", "this server has no media storage configured")
 	}
-	jpg, err := normalizeImage(data)
+	jpg, err := images.JPEG(data)
+	if errors.Is(err, images.ErrInvalid) {
+		return Product{}, httpx.Validation("", httpx.FieldError{Field: "body", Message: images.InvalidMessage})
+	}
 	if err != nil {
 		return Product{}, err
 	}

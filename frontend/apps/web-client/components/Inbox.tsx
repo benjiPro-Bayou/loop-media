@@ -68,7 +68,7 @@ function ActivityRow({ n }: { n: Notification }) {
   ) : null;
   return (
     <li data-unread={!n.read}>
-      <Avatar name={n.actor_id ? (actor?.display_name ?? "?") : "Loop"} size={40} />
+      <Avatar name={n.actor_id ? (actor?.display_name ?? "?") : "Loop"} src={actor?.photo_url} size={40} />
       <p>
         {who} {n.video_id ? <Link href={`/v/${n.video_id}`}>{text}</Link> : n.kind === "follow_request" ? <Link href="/follow-requests">{text}</Link> : text}
         <br />
@@ -83,7 +83,7 @@ function ConversationRow({ c, open }: { c: Conversation; open?: string | undefin
   return (
     <li>
       <Link href={`/messages/${c.id}`} className="inbox-item" aria-current={open === c.id ? "true" : undefined}>
-        <Avatar name={other?.display_name ?? "?"} size={44} />
+        <Avatar name={other?.display_name ?? "?"} src={other?.photo_url} size={44} />
         <div className="grow">
           <strong>{other?.display_name ?? "…"}</strong>
           <p className="muted small">{c.last_message?.body ?? "No messages yet"}</p>
@@ -163,7 +163,7 @@ function Thread({ id, onChanged }: { id: string; onChanged: () => void }) {
         <Link href="/inbox" className="round" aria-label="Back to inbox">
           <Icon name="arrow_back" />
         </Link>
-        <Avatar name={other?.display_name ?? "?"} size={40} />
+        <Avatar name={other?.display_name ?? "?"} src={other?.photo_url} size={40} />
         <div className="grow">
           {conv ? (
             <Link href={`/u/${conv.other_user_id}`}>

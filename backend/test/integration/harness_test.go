@@ -218,7 +218,7 @@ func run(m *testing.M) int {
 		return soc.HiddenFrom(ctx, viewer, owners)
 	}})
 	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
-	people := users.New(pool, users.WithFilter(filter))
+	people := users.New(pool, users.WithFilter(filter), users.WithPhotos(shopImages))
 	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
 	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
 		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {

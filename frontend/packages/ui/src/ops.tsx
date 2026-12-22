@@ -84,7 +84,7 @@ export function OpsShell({
 
 const TINTS = ["oklch(0.86 0.08 300)", "oklch(0.86 0.08 200)", "oklch(0.86 0.08 140)", "oklch(0.86 0.08 60)"];
 
-export function OpsAvatar({ name }: { name: string }) {
+export function OpsAvatar({ name, src }: { name: string; src?: string | undefined }) {
   const tint = TINTS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
   const ini = name
     .split(/[\s._-]+/)
@@ -94,7 +94,7 @@ export function OpsAvatar({ name }: { name: string }) {
     .join("");
   return (
     <span className="op-av" style={{ background: tint }} aria-hidden="true">
-      {ini}
+      {src ? <img src={src} alt="" style={{ width: "100%", height: "100%", borderRadius: "inherit", objectFit: "cover" }} /> : ini}
     </span>
   );
 }

@@ -340,7 +340,7 @@ function CommentItem({ comment: c, thread, actions, onReplied }: { comment: Comm
     });
   return (
     <div className="comment" role="group" aria-label={`Comment by ${handle}`}>
-      <Avatar name={profile?.display_name ?? "?"} size={c.parent_id ? 26 : 36} />
+      <Avatar name={profile?.display_name ?? "?"} src={profile?.photo_url} size={c.parent_id ? 26 : 36} />
       <div className="comment-main">
         <div className="muted small row comment-names">
           <Handle id={c.author_id} />

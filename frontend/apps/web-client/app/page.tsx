@@ -1,10 +1,11 @@
 "use client";
 import { unwrap, type Video } from "@loop/api-client";
-import { Avatar, Button, Icon, ProblemNotice } from "@loop/ui";
+import { Button, Icon, ProblemNotice } from "@loop/ui";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { LikeSave } from "@/components/VideoActions";
+import { PersonAvatar } from "@/components/CreatorLink";
 import { CaptionBlock, VideoFrame, creatorLabel } from "@/components/VideoCard";
 import { useWatchTime } from "@/lib/analytics";
 import { useApi } from "@/lib/api";
@@ -88,7 +89,9 @@ export default function FeedPage() {
               </VideoFrame>
             </article>
             <div className="feed-actions">
-              <Avatar name={creatorLabel(video.creator_id)} size={48} />
+              <Link href={`/u/${video.creator_id}`} aria-label="Creator’s profile">
+                <PersonAvatar id={video.creator_id} size={48} />
+              </Link>
               <LikeSave
                 video={video}
                 comments={
