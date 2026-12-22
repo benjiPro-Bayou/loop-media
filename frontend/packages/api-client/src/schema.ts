@@ -4546,6 +4546,10 @@ export interface components {
                 message: string;
             }[];
         };
+        /** @description A short list of users that has no further pages. */
+        UserList: {
+            items: components["schemas"]["User"][];
+        };
         UserPage: {
             items: components["schemas"]["User"][];
             next_cursor: string | null;
@@ -8563,7 +8567,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserPage"];
+                    "application/json": components["schemas"]["UserList"];
                 };
             };
             401: components["responses"]["Unauthorized"];

@@ -1604,12 +1604,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/UserPage"
+                $ref: "#/components/schemas/UserList"
               examples:
                 none:
                   value:
                     items: []
-                    next_cursor: null
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -10642,6 +10641,15 @@ components:
               message:
                 type: string
 
+    UserList:
+      type: object
+      description: A short list of users that has no further pages.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
     UserPage:
       type: object
       required: [items, next_cursor]
