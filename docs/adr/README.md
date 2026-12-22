@@ -71,6 +71,7 @@ lists the same decisions by D-number; this table links the two.
 | [0064](0064-profile-photo-and-username.md) | Profile photo and changing the username | Accepted | OQ-PP1 |
 | [0065](0065-following-feed.md) | The Following feed | Accepted | none |
 | [0066](0066-close-account-and-download-data.md) | Closing an account and downloading your data | Accepted | OQ-CA1, OQ-CA2 |
+| [0067](0067-reposts-post-notifications-and-sharing.md) | Reposts, post notifications, sharing to a chat, help center | Accepted | None |
 
 ## How to add one
 

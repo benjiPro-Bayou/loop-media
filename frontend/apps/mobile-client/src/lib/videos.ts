@@ -79,8 +79,8 @@ function usePaged<T>(fetchPage: ((cursor?: string) => Promise<{ items: T[]; next
   return { items: state.items, loading: state.loading, failed: state.failed, more };
 }
 
-/** Videos the caller saved, or a user liked (ADR 0062). */
-export function useVideoList(kind: "saved" | "liked", userId: string | undefined, enabled = true): Paged<Video> {
+/** Videos the caller saved, or a user liked (ADR 0062) or reposted (ADR 0067). */
+export function useVideoList(kind: "saved" | "liked" | "reposts", userId: string | undefined, enabled = true): Paged<Video> {
   const { api } = useApi();
   const on = enabled && !!userId && UUID.test(userId);
   const list = usePaged<Video>(
@@ -90,7 +90,7 @@ export function useVideoList(kind: "saved" | "liked", userId: string | undefined
           return unwrap(
             kind === "saved"
               ? await api.GET("/users/me/saves", { params: { query } })
-              : await api.GET("/users/{user_id}/likes", { params: { path: { user_id: userId! }, query } }),
+              : await api.GET(kind === "liked" ? "/users/{user_id}/likes" : "/users/{user_id}/reposts", { params: { path: { user_id: userId! }, query } }),
           );
         }
       : null,
@@ -99,8 +99,8 @@ export function useVideoList(kind: "saved" | "liked", userId: string | undefined
   return { ...list, items: useEdited(list.items) };
 }
 
-/** People: a user's followers or following, the accounts the caller blocked, or who asked to follow the caller. */
-export function usePeople(kind: "followers" | "following" | "blocked" | "requests", userId?: string): Paged<Schemas["User"]> {
+/** People: a user's followers or following, the accounts the caller blocked, who asked to follow the caller, or accounts like a user (ADR 0067). */
+export function usePeople(kind: "followers" | "following" | "blocked" | "requests" | "suggested", userId?: string): Paged<Schemas["User"]> {
   const { api } = useApi();
   return usePaged<Schemas["User"]>(
     kind === "blocked" || kind === "requests" || (userId && UUID.test(userId))
@@ -108,6 +108,7 @@ export function usePeople(kind: "followers" | "following" | "blocked" | "request
           const query = { limit: 50, ...(cursor ? { cursor } : {}) };
           if (kind === "blocked") return unwrap(await api.GET("/users/me/blocks", { params: { query } }));
           if (kind === "requests") return unwrap(await api.GET("/users/me/follow-requests", { params: { query } }));
+          if (kind === "suggested") return unwrap(await api.GET("/users/{user_id}/suggestions", { params: { path: { user_id: userId! } } }));
           const params = { path: { user_id: userId! }, query };
           return unwrap(kind === "followers" ? await api.GET("/users/{user_id}/followers", { params }) : await api.GET("/users/{user_id}/following", { params }));
         }
@@ -227,6 +228,7 @@ export function useVideoStats(videoId: string): { likes: number; comments: numbe
         if (!live) return;
         seed("like", videoId, s.liked);
         seed("save", videoId, s.saved);
+        seed("repost", videoId, !!s.reposted);
         setCommentChange(videoId, 0);
         setStats(s);
       })

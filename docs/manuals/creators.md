@@ -77,6 +77,23 @@ Phone: open your video from **Me**, tap **Share** (or hold the video), then
   Blocked accounts are under **Settings, Privacy, Blocked accounts**, where
   you can unblock them.
 
+## Repost, send and speed
+
+- **Repost** (phone: under **Share**; web: next to the video) shows someone
+  else's public video on your profile, under **Reposts**. Do it again to
+  take it back.
+- **Send** a video to a chat: **Share**, then **Message** on the phone, or
+  **Send** on the web. Pick people you chat with or follow, and add a
+  message if you like.
+- **Playback speed**: hold the video on the phone, or use the **1×** button
+  on the web.
+- The **bell** on the profile of someone you follow tells you about each
+  new video in Activity.
+- The arrow on a profile shows **suggested accounts**.
+
+**Help center** (Settings, or **Help** in the web menu) answers common
+questions.
+
 ## Profile photo and username
 
 Open **Me** (your profile on the web) and choose **Edit profile**.

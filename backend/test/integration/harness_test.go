@@ -221,7 +221,7 @@ func run(m *testing.M) int {
 	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
 	people := users.New(pool, users.WithFilter(filter), users.WithPhotos(shopImages))
 	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
-	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
+	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked, PostFollowers: soc.PostFollowers,
 		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {
 			return users.IDsByHandles(ctx, pool, h)
 		}}
@@ -260,9 +260,9 @@ func run(m *testing.M) int {
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
-			Users:   people,
+			Users:    people,
 			Closures: closures,
-			Content: videos,
+			Content:  videos,
 			Feed: feed.New(videos, feed.Deps{Ads: ads.NewServer(pool), Reports: standingCache,
 				Ranking: &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people), ShareFor: 0, Off: rankingOff.Load}}),
 			Social:        soc,

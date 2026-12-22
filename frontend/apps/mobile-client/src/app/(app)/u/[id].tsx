@@ -6,6 +6,7 @@ import { FollowButton } from "../../../components/FollowButton";
 import { ProfileBody } from "../../../components/Profile";
 import { ProfileExtras } from "../../../components/ProfileExtras";
 import { setWatchList } from "../../../lib/discover";
+import { SuggestedAccounts } from "../../../components/SuggestedAccounts";
 import { Button, Icon, Screen } from "../../../components/ui";
 import { useProfileView } from "../../../lib/analytics";
 import { useApi } from "../../../lib/api";
@@ -36,9 +37,17 @@ export default function CreatorProfile() {
   const handle = sample ? creator.handle : (profile?.handle ?? creatorLabel(id ?? ""));
   const following = eng.has("follow", id ?? "");
   const blocked = eng.has("block", id ?? "");
+  const notified = eng.has("notify", id ?? "");
+  const [similar, setSimilar] = useState(false);
   const [menu, setMenu] = useState<"more" | "block" | null>(null);
   const [tab, setTab] = useState("Videos");
   const liked = useVideoList("liked", real ? id : undefined, tab === "Liked");
+  const reposts = useVideoList("reposts", real ? id : undefined, tab === "Reposts");
+  async function bell() {
+    const on = !notified;
+    const ok = await eng.toggle("notify", id ?? "", on);
+    setNotice(!ok ? "That didn’t work. Try again." : on ? `You’ll hear about @${handle}’s new videos in Activity.` : null);
+  }
   async function block(on: boolean) {
     setMenu(null);
     setNotice(null);
@@ -51,7 +60,9 @@ export default function CreatorProfile() {
         title={name}
         right={
           <>
-            <IconButton icon="notifications-none" label="Post notifications" />
+            {following && real ? (
+              <IconButton icon={notified ? "notifications-active" : "notifications-none"} label={notified ? "Turn off post notifications" : "Turn on post notifications"} tint={notified ? color.accent : undefined} onPress={() => void bell()} />
+            ) : null}
             <IconButton icon="more-horiz" label="More" onPress={() => setMenu("more")} />
           </>
         }
@@ -91,7 +102,7 @@ export default function CreatorProfile() {
               }}
               style={{ minWidth: 110 }}
             />
-            <SmallButton label="" a11yLabel="Suggested accounts" icon="expand-more" />
+            {real ? <SmallButton label="" a11yLabel={similar ? "Hide suggested accounts" : "Suggested accounts"} icon={similar ? "expand-less" : "expand-more"} onPress={() => setSimilar(!similar)} /> : null}
           </>
           )
         }
@@ -114,7 +125,10 @@ export default function CreatorProfile() {
               </ScrollView>
             </>
           ) : real ? (
-            <ProfileExtras userId={id} link={profile?.link} />
+            <>
+              <ProfileExtras userId={id} link={profile?.link} />
+              {similar && !blocked ? <SuggestedAccounts id={id!} /> : null}
+            </>
           ) : null
         }
         onVideo={(shown, i) => {
@@ -136,7 +150,7 @@ export default function CreatorProfile() {
                   : "This account is private. Follow it to see its videos."
                 : "No videos yet",
           },
-          { key: "Reposts", icon: "repeat" },
+          { key: "Reposts", icon: "repeat", videos: blocked ? [] : reposts.items, loading: reposts.loading, more: reposts.more, emptyText: "No reposts yet" },
           { key: "Liked", icon: "favorite-border", videos: blocked ? [] : liked.items, loading: liked.loading, more: liked.more, emptyText: "Their liked videos are private, or there are none yet" },
         ]}
       />

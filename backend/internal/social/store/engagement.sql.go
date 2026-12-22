@@ -576,6 +576,7 @@ SELECT
     (SELECT count(*) FROM social.likes l WHERE l.creator_id = $1)::bigint AS likes,
     EXISTS (SELECT 1 FROM social.follows f3 WHERE f3.follower_id = $2 AND f3.followee_id = $1) AS viewer_follows,
     EXISTS (SELECT 1 FROM social.follow_requests r WHERE r.follower_id = $2 AND r.followee_id = $1) AS viewer_requested,
+    EXISTS (SELECT 1 FROM social.follows f4 WHERE f4.follower_id = $2 AND f4.followee_id = $1 AND f4.notify_posts) AS viewer_notified,
     EXISTS (SELECT 1 FROM social.blocks b WHERE b.blocker_id = $2 AND b.blocked_id = $1) AS viewer_blocks
 `
 
@@ -590,6 +591,7 @@ type ProfileStatsRow struct {
 	Likes           int64
 	ViewerFollows   bool
 	ViewerRequested bool
+	ViewerNotified  bool
 	ViewerBlocks    bool
 }
 
@@ -602,6 +604,7 @@ func (q *Queries) ProfileStats(ctx context.Context, arg ProfileStatsParams) (Pro
 		&i.Likes,
 		&i.ViewerFollows,
 		&i.ViewerRequested,
+		&i.ViewerNotified,
 		&i.ViewerBlocks,
 	)
 	return i, err
@@ -739,7 +742,9 @@ SELECT
     (SELECT count(*) FROM social.comments c WHERE c.video_id = $1 AND c.deleted_at IS NULL)::bigint AS comments,
     (SELECT count(*) FROM social.saves s WHERE s.video_id = $1)::bigint AS saves,
     EXISTS (SELECT 1 FROM social.likes l2 WHERE l2.video_id = $1 AND l2.user_id = $2) AS liked,
-    EXISTS (SELECT 1 FROM social.saves s2 WHERE s2.video_id = $1 AND s2.user_id = $2) AS saved
+    EXISTS (SELECT 1 FROM social.saves s2 WHERE s2.video_id = $1 AND s2.user_id = $2) AS saved,
+    (SELECT count(*) FROM social.reposts r WHERE r.video_id = $1)::bigint AS reposts,
+    EXISTS (SELECT 1 FROM social.reposts r2 WHERE r2.video_id = $1 AND r2.user_id = $2) AS reposted
 `
 
 type VideoStatsParams struct {
@@ -753,6 +758,8 @@ type VideoStatsRow struct {
 	Saves    int64
 	Liked    bool
 	Saved    bool
+	Reposts  int64
+	Reposted bool
 }
 
 func (q *Queries) VideoStats(ctx context.Context, arg VideoStatsParams) (VideoStatsRow, error) {
@@ -764,6 +771,8 @@ func (q *Queries) VideoStats(ctx context.Context, arg VideoStatsParams) (VideoSt
 		&i.Saves,
 		&i.Liked,
 		&i.Saved,
+		&i.Reposts,
+		&i.Reposted,
 	)
 	return i, err
 }

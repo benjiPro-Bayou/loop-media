@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +30,8 @@ type Audience struct {
 	Follows  users.FollowsFunc
 	Blocked  func(ctx context.Context, a, b uuid.UUID) (bool, error)
 	Handles  func(ctx context.Context, handles []string) (map[string]uuid.UUID, error)
+	// PostFollowers lists who asked to hear about creator's posts (ADR 0067).
+	PostFollowers func(ctx context.Context, creator uuid.UUID, friendsOnly bool) ([]uuid.UUID, error)
 }
 
 // WithAudience turns on @mentions and settings checks.
@@ -79,7 +82,7 @@ func (a Audience) mentioned(ctx context.Context, id uuid.UUID, subject string, p
 	case events.SubjectCommentCreated:
 		text, actor, skip = p.Body, p.AuthorID, p.CreatorID
 	case events.SubjectVideoPublished:
-		if p.PublishedAt == nil || now.Sub(*p.PublishedAt) > mentionFresh || p.Update || p.Audience == "only_me" {
+		if !p.freshPost(now) {
 			return nil, nil
 		}
 		text, actor = p.Caption, p.CreatorID
@@ -123,6 +126,34 @@ func (a Audience) mentioned(ctx context.Context, id uuid.UUID, subject string, p
 			}
 		}
 		out = append(out, mention{ID: uuid.NewSHA1(id, to[:]), UserID: to, ActorID: actor, VideoID: p.VideoID, Comment: p.CommentID})
+	}
+	return out, nil
+}
+
+// freshPost says whether a video.published event is a new video others may
+// watch, not a replay or an edit.
+func (p payload) freshPost(now time.Time) bool {
+	return p.PublishedAt != nil && now.Sub(*p.PublishedAt) <= mentionFresh && !p.Update && p.Audience != "only_me"
+}
+
+// postFollowers works out who hears about a new video: those who asked to,
+// except people its caption mentions, who hear that instead.
+func (a Audience) postFollowers(ctx context.Context, subject string, p payload, mentioned []mention, now time.Time) ([]mention, error) {
+	if a.PostFollowers == nil || subject != events.SubjectVideoPublished || !p.freshPost(now) {
+		return nil, nil
+	}
+	ids, err := a.PostFollowers(ctx, p.CreatorID, p.Audience == "friends")
+	if err != nil {
+		return nil, err
+	}
+	var out []mention
+	for _, to := range ids {
+		if slices.ContainsFunc(mentioned, func(m mention) bool { return m.UserID == to }) {
+			continue
+		}
+		// From the video, not the event: a video held and released, or taken
+		// down and restored, is announced once.
+		out = append(out, mention{ID: uuid.NewSHA1(p.VideoID, append([]byte("post"), to[:]...)), UserID: to, ActorID: p.CreatorID, VideoID: p.VideoID})
 	}
 	return out, nil
 }

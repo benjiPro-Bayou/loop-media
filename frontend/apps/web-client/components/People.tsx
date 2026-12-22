@@ -88,6 +88,17 @@ export function VideoPages({ fetchPage, empty }: { fetchPage: Fetch<Schemas["Vid
 
 export const listQuery = (cursor?: string) => ({ limit: 30, ...(cursor ? { cursor } : {}) });
 export const savedVideos: Fetch<Schemas["Video"]> = async (api, cursor) => unwrap(await api.GET("/users/me/saves", { params: { query: listQuery(cursor) } }));
+/** Accounts that a creator's followers also follow (ADR 0067). */
+export function SuggestedAccounts({ id, action }: { id: string; action: (u: Schemas["User"]) => ReactNode }) {
+  const load = useCallback<Fetch<Schemas["User"]>>(async (api) => unwrap(await api.GET("/users/{user_id}/suggestions", { params: { path: { user_id: id } } })), [id]);
+  return (
+    <section aria-label="Suggested accounts">
+      <h2 className="comments-h">Suggested accounts</h2>
+      <PeopleList fetchPage={load} empty="No suggested accounts yet." action={action} />
+    </section>
+  );
+}
+
 const blockedPeople: Fetch<Schemas["User"]> = async (api, cursor) => unwrap(await api.GET("/users/me/blocks", { params: { query: listQuery(cursor) } }));
 
 /** The accounts you blocked, each with Unblock. */

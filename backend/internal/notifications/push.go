@@ -61,6 +61,16 @@ func (p *Pusher) Handle(ctx context.Context, id uuid.UUID, subject string, body 
 			return err
 		}
 	}
+	posts, err := p.aud.postFollowers(ctx, subject, pl, mentions, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	for _, m := range posts {
+		data := map[string]string{"kind": KindNewPost, "video_id": m.VideoID.String()}
+		if err := p.deliver(ctx, m.ID, m.UserID, KindNewPost, "New video", "Someone you follow posted a video.", data); err != nil {
+			return err
+		}
+	}
 	if to := pl.replied(subject); to != uuid.Nil {
 		data := map[string]string{"kind": KindCommentReply, "video_id": pl.VideoID.String(), "comment_id": pl.CommentID.String()}
 		if err := p.deliver(ctx, replyID(id), to, KindCommentReply, "New reply", "Someone replied to your comment.", data); err != nil {

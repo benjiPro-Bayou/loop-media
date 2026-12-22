@@ -30,6 +30,7 @@ const (
 	SubjectVideoPublished  = "video.published"
 	SubjectTicketReplied   = "ticket.replied"
 	SubjectVideoRemoved    = "video.removed"
+	SubjectVideoRestored   = "video.restored" // a moderator put it back (ADR 0067)
 	SubjectVideoRejected   = "video.rejected"
 	SubjectLiveStarted     = "live.started"
 	SubjectLiveEnded       = "live.ended"

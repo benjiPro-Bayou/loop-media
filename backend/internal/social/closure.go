@@ -22,6 +22,7 @@ func Erase(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
 		q.EraseBlocks,
 		q.EraseLikes,
 		q.EraseSaves,
+		q.EraseReposts,
 	} {
 		if err := del(ctx, user); err != nil {
 			return err

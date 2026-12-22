@@ -643,6 +643,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/{user_id}/reposts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Videos a user reposted
+         * @description Latest first. Empty for a private account you do not follow. Videos the caller may not watch are left out, so a page can be short; follow `next_cursor`.
+         */
+        get: operations["listUserReposts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Accounts like this one
+         * @description Up to 20 accounts that this user's followers also follow, most shared first. Leaves out accounts the caller follows, blocks either way and people who turned off being suggested.
+         */
+        get: operations["listSuggestedUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/post-notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hear about someone's new videos
+         * @description Sends the caller a notification for each new video of someone they follow. 422 when they do not follow them. Unfollowing turns it off. Safe to repeat.
+         */
+        put: operations["turnOnPostNotifications"];
+        post?: never;
+        /**
+         * Stop hearing about someone's new videos
+         * @description Safe to repeat.
+         */
+        delete: operations["turnOffPostNotifications"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{user_id}/followers": {
         parameters: {
             query?: never;
@@ -792,6 +865,33 @@ export interface paths {
          * @description Safe to repeat.
          */
         delete: operations["unsaveVideo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/videos/{video_id}/repost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Repost a video
+         * @description Puts someone else's public video on the caller's profile. 409 unless it is published, 422 for your own video or one that is not for everyone. Safe to repeat.
+         */
+        put: operations["repostVideo"];
+        post?: never;
+        /**
+         * Undo a repost
+         * @description Safe to repeat.
+         */
+        delete: operations["unrepostVideo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4824,6 +4924,8 @@ export interface components {
             viewer_follows: boolean;
             /** @description You asked to follow this private account and it has not answered. */
             viewer_requested?: boolean;
+            /** @description You get a notification when they post. */
+            viewer_notified?: boolean;
             viewer_blocks: boolean;
             bio?: string;
             link?: string | null;
@@ -4841,6 +4943,9 @@ export interface components {
             saves_count: number;
             liked: boolean;
             saved: boolean;
+            /** Format: int64 */
+            reposts_count?: number;
+            reposted?: boolean;
         };
         /** @enum {string} */
         ReportTargetType: "video" | "user" | "comment";
@@ -4881,7 +4986,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention" | "comment_reply" | "comment_gift" | "follow_request" | "follow_accepted";
+        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention" | "comment_reply" | "comment_gift" | "follow_request" | "follow_accepted" | "new_post";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -4936,6 +5041,11 @@ export interface components {
             /** Format: uuid */
             sender_id: string;
             body: string;
+            /**
+             * Format: uuid
+             * @description A video shared with the message. The reader may not be allowed to watch it.
+             */
+            video_id?: string;
             /** Format: date-time */
             created_at: string;
         };
@@ -4967,6 +5077,11 @@ export interface components {
         };
         SendMessageRequest: {
             body: string;
+            /**
+             * Format: uuid
+             * @description A video to share, which the caller can watch.
+             */
+            video_id?: string;
         };
         ReportPage: {
             items: components["schemas"]["Report"][];
@@ -8397,6 +8512,116 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listUserReposts: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSuggestedUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    turnOnPostNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description On. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    turnOffPostNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Off. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
     listFollowers: {
         parameters: {
             query?: {
@@ -8670,6 +8895,59 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Not saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    repostVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reposted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unrepostVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not reposted. */
             204: {
                 headers: {
                     [name: string]: unknown;

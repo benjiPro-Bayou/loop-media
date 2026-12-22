@@ -177,6 +177,11 @@ export default function SettingsPage() {
                   <Row label="Password" sub="Change it, or set one if you signed up with your phone or Google">
                     <Button onClick={() => void accountAction("UPDATE_PASSWORD")}>Change password</Button>
                   </Row>
+                  <Row label="Help center" sub="Answers to common questions">
+                    <Link href="/help" className="lp-btn">
+                      Open
+                    </Link>
+                  </Row>
                   <Row label="Sign out" sub="Signs you out of Loop on this browser">
                     <Button onClick={() => void signOut()}>Sign out</Button>
                   </Row>

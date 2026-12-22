@@ -150,6 +150,10 @@ func TestAdminContentList(t *testing.T) {
 		t.Fatalf("state = %s", v.State)
 	}
 	expect(t, do(t, req{method: "GET", path: "/v1/videos/" + tk.VideoId.String(), as: &viewer}), 200)
+	// media-worker puts the served files back.
+	if n := outboxCount(t, "video.restored", "video_id", tk.VideoId.String()); n != 1 {
+		t.Fatalf("video.restored events = %d, want 1", n)
+	}
 	if rows := auditFor(t, "video", tk.VideoId); len(rows) != 3 {
 		t.Fatalf("audit rows = %d, want 3", len(rows))
 	}

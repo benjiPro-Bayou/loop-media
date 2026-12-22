@@ -21,6 +21,7 @@ const NAV = [
   { href: "/studio/analytics", icon: "insights", label: "Analytics", more: true },
   { href: "/seller", icon: "storefront", label: "Seller Center", more: true },
   { href: "/settings", icon: "settings", label: "Settings", more: true },
+  { href: "/help", icon: "help", label: "Help", more: true },
 ];
 
 function SearchBox() {

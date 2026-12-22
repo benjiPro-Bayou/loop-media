@@ -4,6 +4,7 @@ import { Avatar, Button, Icon, onTabListKeyDown, ProblemNotice, timeAgo } from "
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { SHARED_VIDEO, SharedVideo } from "@/components/SendVideo";
 import { useApi } from "@/lib/api";
 import { useProfile } from "@/lib/people";
 
@@ -42,6 +43,8 @@ function describe(n: Notification): string {
       return `sent you a ${n.status || "gift"} for your comment.`;
     case "mention":
       return n.comment_id ? "mentioned you in a comment." : "mentioned you in a video.";
+    case "new_post":
+      return "posted a new video.";
     case "report_decided":
       return n.status === "action_taken" ? "We reviewed your report and took action. Thanks for keeping Loop safe." : "We reviewed your report and found no violation.";
     case "upload_rejected":
@@ -128,7 +131,11 @@ function Thread({ id, onChanged }: { id: string; onChanged: () => void }) {
       .then(([a, b]) => setConv([...a.items, ...b.items].find((c) => c.id === id) ?? null))
       .catch(() => undefined);
   }, [api, id]);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [msgs.length]);
+  useEffect(() => {
+    // No implicit return: newer Chrome answers with a promise, which React
+    // would take for a cleanup function and crash on.
+    void end.current?.scrollIntoView({ block: "end" });
+  }, [msgs.length]);
 
   async function send() {
     const body = draft.trim();
@@ -183,8 +190,9 @@ function Thread({ id, onChanged }: { id: string; onChanged: () => void }) {
       ) : null}
       <ul className="thread-msgs" aria-label="Messages" aria-live="polite">
         {msgs.map((m) => (
-          <li key={m.id} className={`bubble${m.sender_id === me?.id ? " mine" : ""}`}>
-            {m.body}
+          <li key={m.id} className={m.video_id ? `shared${m.sender_id === me?.id ? " mine" : ""}` : `bubble${m.sender_id === me?.id ? " mine" : ""}`}>
+            {m.video_id ? <SharedVideo id={m.video_id} /> : null}
+            {!m.video_id ? m.body : m.body !== SHARED_VIDEO ? <span className={`bubble${m.sender_id === me?.id ? " mine" : ""}`}>{m.body}</span> : null}
           </li>
         ))}
         <li ref={end} aria-hidden style={{ listStyle: "none" }} />

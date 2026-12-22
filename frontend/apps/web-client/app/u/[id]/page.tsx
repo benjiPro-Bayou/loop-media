@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { listQuery, savedVideos, VideoPages } from "@/components/People";
+import { listQuery, savedVideos, SuggestedAccounts, VideoPages } from "@/components/People";
+import { FollowButton } from "@/components/VideoActions";
 import { ReportForm } from "@/components/ReportForm";
 import { VideoGrid } from "@/components/Tiles";
 import { useApi } from "@/lib/api";
@@ -18,7 +19,7 @@ import { followLabel, loadProfile, setFollow } from "@/lib/people";
 // edits photo, username, name, bio and link (ADR 0064) and links to Settings and
 // Coins. Private accounts show their videos to followers only (ADR 0042).
 type Profile = Schemas["UserProfile"];
-const TABS = ["Videos", "Playlists", "Liked", "Saved"] as const; // Saved: your own profile only
+const TABS = ["Videos", "Reposts", "Playlists", "Liked", "Saved"] as const; // Saved: your own profile only
 
 function EditProfile({ me, onSaved }: { me: Profile; onSaved: () => void }) {
   const { api, setMe } = useApi();
@@ -124,6 +125,7 @@ export default function ProfilePage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Videos");
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [similar, setSimilar] = useState(false);
   const [menu, setMenu] = useState<"menu" | "report" | "block" | null>(null);
   const [note, setNote] = useState("");
   const mine = me?.id === id;
@@ -145,7 +147,7 @@ export default function ProfilePage() {
     if (!p) return;
     try {
       const f = await setFollow(api, id, on);
-      setP({ ...p, ...f, followers_count: p.followers_count + Number(f.viewer_follows) - Number(p.viewer_follows) });
+      setP({ ...p, ...f, viewer_notified: f.viewer_follows && !!p.viewer_notified, followers_count: p.followers_count + Number(f.viewer_follows) - Number(p.viewer_follows) });
       // A private account's videos come and go with the follow.
       if (p.private_account) load();
     } catch (e) {
@@ -157,6 +159,24 @@ export default function ProfilePage() {
     async (client: LoopClient, cursor?: string) => unwrap(await client.GET("/users/{user_id}/likes", { params: { path: { user_id: id }, query: listQuery(cursor) } })),
     [id],
   );
+
+  const reposted = useCallback(
+    async (client: LoopClient, cursor?: string) => unwrap(await client.GET("/users/{user_id}/reposts", { params: { path: { user_id: id }, query: listQuery(cursor) } })),
+    [id],
+  );
+
+  /** The bell: hear about their new videos (ADR 0067). */
+  async function notify(on: boolean) {
+    if (!p) return;
+    const path = { params: { path: { user_id: id } } };
+    try {
+      unwrap(on ? await api.PUT("/users/{user_id}/post-notifications", path) : await api.DELETE("/users/{user_id}/post-notifications", path));
+      setP({ ...p, viewer_notified: on });
+      setNote(on ? `You’ll hear about @${p.handle}’s new videos in your inbox.` : "");
+    } catch (e) {
+      setError(e as Error);
+    }
+  }
 
   async function block(on: boolean) {
     setMenu(null);
@@ -227,6 +247,14 @@ export default function ProfilePage() {
                         {followLabel(p)}
                       </Button>
                       <Button onClick={() => void message()}>Message</Button>
+                      {p.viewer_follows ? (
+                        <Button aria-label="Post notifications" aria-pressed={!!p.viewer_notified} onClick={() => void notify(!p.viewer_notified)}>
+                          <Icon name={p.viewer_notified ? "notifications_active" : "notifications"} size={18} />
+                        </Button>
+                      ) : null}
+                      <Button aria-label="Suggested accounts" aria-expanded={similar} onClick={() => setSimilar(!similar)}>
+                        <Icon name={similar ? "expand_less" : "expand_more"} size={18} />
+                      </Button>
                       <Button aria-label="More" aria-expanded={menu === "menu"} onClick={() => setMenu(menu ? null : "menu")}>
                         <Icon name="more_horiz" size={18} />
                       </Button>
@@ -276,6 +304,7 @@ export default function ProfilePage() {
                 <Icon name="link" size={16} /> {p.link.replace(/^https:\/\//, "")}
               </a>
             ) : null}
+            {similar && !mine && !p.viewer_blocks ? <SuggestedAccounts key={id} id={id} action={(u) => <FollowButton id={u.id} />} /> : null}
             {mine && editing ? (
               <EditProfile
                 me={p}
@@ -303,6 +332,8 @@ export default function ProfilePage() {
                 ) : (
                   <p className="muted">Loading…</p>
                 )
+              ) : tab === "Reposts" ? (
+                <VideoPages key={`reposts-${id}`} fetchPage={reposted} empty={mine ? "Videos you repost will show here." : "No reposts yet."} />
               ) : tab === "Liked" ? (
                 <VideoPages key={id} fetchPage={liked} empty={mine ? "Videos you like will show here. Only you see them unless you change that in Settings." : "Their liked videos are private, or there are none yet."} />
               ) : tab === "Saved" ? (

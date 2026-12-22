@@ -31,7 +31,8 @@ s3 put-bucket-policy --bucket media --policy "$(cat <<JSON
  {"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::media/videos/*","arn:aws:s3:::media/products/*","arn:aws:s3:::media/profiles/*"]},
  {"Effect":"Allow","Principal":{"AWS":["$(user core-api)"]},"Action":["s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::media/products/*","arn:aws:s3:::media/profiles/*"]},
  {"Effect":"Allow","Principal":{"AWS":["$(user media-worker)"]},"Action":["s3:ListBucket"],"Resource":["arn:aws:s3:::media"]},
- {"Effect":"Allow","Principal":{"AWS":["$(user media-worker)"]},"Action":["s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::media/*"]}]}
+ {"Effect":"Allow","Principal":{"AWS":["$(user media-worker)"]},"Action":["s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::media/*"]},
+ {"Effect":"Allow","Principal":{"AWS":["$(user media-worker)"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::media/removed/*"]}]}
 JSON
 )"
 # media-worker also deletes originals, 30 days after their creator did (ADR 0062).

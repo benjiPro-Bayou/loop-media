@@ -48,9 +48,10 @@ type SocialCommentVersion struct {
 }
 
 type SocialFollow struct {
-	FollowerID uuid.UUID
-	FolloweeID uuid.UUID
-	CreatedAt  time.Time
+	FollowerID  uuid.UUID
+	FolloweeID  uuid.UUID
+	CreatedAt   time.Time
+	NotifyPosts bool
 }
 
 type SocialFollowRequest struct {
@@ -63,6 +64,12 @@ type SocialLike struct {
 	UserID    uuid.UUID
 	VideoID   uuid.UUID
 	CreatorID uuid.UUID
+	CreatedAt time.Time
+}
+
+type SocialRepost struct {
+	UserID    uuid.UUID
+	VideoID   uuid.UUID
 	CreatedAt time.Time
 }
 

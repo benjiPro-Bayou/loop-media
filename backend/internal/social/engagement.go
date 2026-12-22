@@ -21,12 +21,14 @@ type ProfileStats struct {
 	ViewerFollows, ViewerBlocks bool
 	// ViewerRequested: the caller asked to follow this private account.
 	ViewerRequested bool
+	// ViewerNotified: the caller asked to hear about their posts.
+	ViewerNotified bool
 }
 
 // VideoStats are a video's counts and the caller's own like and save.
 type VideoStats struct {
-	Likes, Comments, Saves int64
-	Liked, Saved           bool
+	Likes, Comments, Saves, Reposts int64
+	Liked, Saved, Reposted          bool
 }
 
 // SetFollow follows (on) or unfollows a user. Following yourself, a user
@@ -174,7 +176,7 @@ func (s *service) ProfileStats(ctx context.Context, userID uuid.UUID) (ProfileSt
 		return ProfileStats{}, err
 	}
 	return ProfileStats{Followers: r.Followers, Following: r.Following, Likes: r.Likes, ViewerFollows: r.ViewerFollows, ViewerBlocks: r.ViewerBlocks,
-		ViewerRequested: r.ViewerRequested}, nil
+		ViewerRequested: r.ViewerRequested, ViewerNotified: r.ViewerNotified}, nil
 }
 
 // VideoStats returns a visible video's counts and the caller's like and save.
@@ -190,7 +192,7 @@ func (s *service) VideoStats(ctx context.Context, videoID uuid.UUID) (VideoStats
 	if err != nil {
 		return VideoStats{}, err
 	}
-	return VideoStats{Likes: r.Likes, Comments: r.Comments, Saves: r.Saves, Liked: r.Liked, Saved: r.Saved}, nil
+	return VideoStats{Likes: r.Likes, Comments: r.Comments, Saves: r.Saves, Reposts: r.Reposts, Liked: r.Liked, Saved: r.Saved, Reposted: r.Reposted}, nil
 }
 
 func (s *service) Blocked(ctx context.Context, a, b uuid.UUID) (bool, error) {

@@ -89,6 +89,7 @@ const LOOK: Record<Notification["kind"], { icon: IconName; bg: string; text: str
   video_removed: { icon: "block", bg: color.live, text: "" },
   appeal_decided: { icon: "gavel", bg: color.accent, text: "" },
   mention: { icon: "alternate-email", bg: color.accent, text: "" },
+  new_post: { icon: "video-library", bg: color.accent, text: "posted a new video." },
 };
 
 const ACCOUNT_TEXT: Record<string, string> = {
@@ -146,7 +147,7 @@ function NotificationRow({ n }: { n: Notification }) {
       })
       .catch(() => undefined);
   const open = () =>
-    (n.kind === "mention" || n.kind === "like" || n.kind === "comment" || n.kind === "comment_reply" || n.kind === "comment_gift") && n.video_id
+    (n.kind === "mention" || n.kind === "like" || n.kind === "comment" || n.kind === "comment_reply" || n.kind === "comment_gift" || n.kind === "new_post") && n.video_id
       ? void openVideo(n.video_id, !!n.comment_id)
       : n.kind === "support_reply" && n.ticket_id
       ? router.push({ pathname: "/support/[id]", params: { id: n.ticket_id } })
@@ -178,7 +179,7 @@ function NotificationRow({ n }: { n: Notification }) {
       ) : n.kind === "follow_request" ? (
         <SmallButton label="Review" tone="accent" onPress={open} />
       ) : n.video_id ? (
-        <Tile style={styles.thumb} a11y={n.kind === "mention" || n.kind === "comment_reply" || n.kind === "comment_gift" ? "The video" : "Your video"} onPress={open} />
+        <Tile style={styles.thumb} a11y={n.kind === "mention" || n.kind === "comment_reply" || n.kind === "comment_gift" || n.kind === "new_post" ? "The video" : "Your video"} onPress={open} />
       ) : null}
     </View>
   );

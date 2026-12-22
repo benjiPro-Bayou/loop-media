@@ -105,7 +105,6 @@ export default function ReportDetails() {
           </Text>
         </View>
         <Group>
-          {p.video ? <Row icon="timer" label="Problem starts at" sub="Helps reviewers find it" value="0:00" /> : null}
           <Row icon="block" label={`Also block ${who}`} toggle={{ value: block, onChange: setBlock }} last />
         </Group>
         {failed ? <Notice title="Your report was not sent" detail={`${failed} If someone is in danger, contact local emergency services.`} /> : null}

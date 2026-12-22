@@ -38,6 +38,8 @@ const (
 	// KindFollowAccepted tells them it did (ADR 0063).
 	KindFollowRequest  = "follow_request"
 	KindFollowAccepted = "follow_accepted"
+	// KindNewPost: someone the user asked to hear from posted (ADR 0067).
+	KindNewPost = "new_post"
 	// KindMention: see mentions.go.
 )
 
@@ -156,6 +158,16 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 	for _, m := range mentions {
 		err := s.insert(ctx, store.InsertNotificationParams{ID: m.ID, UserID: m.UserID, Kind: KindMention, ActorID: ref(m.ActorID),
 			VideoID: ref(m.VideoID), CommentID: ref(m.Comment), CreatedAt: now})
+		if err != nil {
+			return err
+		}
+	}
+	posts, err := s.aud.postFollowers(ctx, subject, p, mentions, now)
+	if err != nil {
+		return err
+	}
+	for _, m := range posts {
+		err := s.insert(ctx, store.InsertNotificationParams{ID: m.ID, UserID: m.UserID, Kind: KindNewPost, ActorID: ref(m.ActorID), VideoID: ref(m.VideoID), CreatedAt: now})
 		if err != nil {
 			return err
 		}

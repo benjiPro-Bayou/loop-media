@@ -1553,6 +1553,108 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /users/{user_id}/reposts:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listUserReposts
+      tags: [social]
+      summary: Videos a user reposted
+      description: Latest first. Empty for a private account you do not follow. Videos the caller may not watch are left out, so a page can be short; follow `next_cursor`.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/suggestions:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listSuggestedUsers
+      tags: [social]
+      summary: Accounts like this one
+      description: >-
+        Up to 20 accounts that this user's followers also follow, most shared
+        first. Leaves out accounts the caller follows, blocks either way and
+        people who turned off being suggested.
+      responses:
+        "200":
+          description: The accounts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                none:
+                  value:
+                    items: []
+                    next_cursor: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/post-notifications:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: turnOnPostNotifications
+      tags: [social]
+      summary: Hear about someone's new videos
+      description: Sends the caller a notification for each new video of someone they follow. 422 when they do not follow them. Unfollowing turns it off. Safe to repeat.
+      responses:
+        "204":
+          description: On.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: turnOffPostNotifications
+      tags: [social]
+      summary: Stop hearing about someone's new videos
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Off.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /users/{user_id}/followers:
     parameters:
       - $ref: "#/components/parameters/UserId"
@@ -1782,6 +1884,48 @@ paths:
       responses:
         "204":
           description: Not saved.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /videos/{video_id}/repost:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    put:
+      operationId: repostVideo
+      tags: [social]
+      summary: Repost a video
+      description: Puts someone else's public video on the caller's profile. 409 unless it is published, 422 for your own video or one that is not for everyone. Safe to repeat.
+      responses:
+        "204":
+          description: Reposted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unrepostVideo
+      tags: [social]
+      summary: Undo a repost
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Not reposted.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -11153,6 +11297,9 @@ components:
         viewer_requested:
           type: boolean
           description: You asked to follow this private account and it has not answered.
+        viewer_notified:
+          type: boolean
+          description: You get a notification when they post.
         viewer_blocks:
           type: boolean
         bio:
@@ -11182,6 +11329,11 @@ components:
         liked:
           type: boolean
         saved:
+          type: boolean
+        reposts_count:
+          type: integer
+          format: int64
+        reposted:
           type: boolean
 
     ReportTargetType:
@@ -11258,7 +11410,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention, comment_reply, comment_gift, follow_request, follow_accepted]
+      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention, comment_reply, comment_gift, follow_request, follow_accepted, new_post]
 
     Notification:
       type: object
@@ -11327,6 +11479,10 @@ components:
         conversation_id: { type: string, format: uuid }
         sender_id: { type: string, format: uuid }
         body: { type: string }
+        video_id:
+          description: A video shared with the message. The reader may not be allowed to watch it.
+          type: string
+          format: uuid
         created_at: { type: string, format: date-time }
 
     MessagePage:
@@ -11386,6 +11542,10 @@ components:
           minLength: 1
           pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
           maxLength: 1000
+        video_id:
+          description: A video to share, which the caller can watch.
+          type: string
+          format: uuid
 
     ReportPage:
       type: object

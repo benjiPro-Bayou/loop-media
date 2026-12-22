@@ -587,6 +587,10 @@ func (s *service) Restore(ctx context.Context, id uuid.UUID) (Video, error) {
 		if v, err = s.q.WithTx(tx).RestoreVideo(ctx, id); err != nil {
 			return err
 		}
+		// media-worker puts the served files back.
+		if _, err = events.Write(ctx, tx, events.Event{Subject: events.SubjectVideoRestored, Payload: map[string]any{"video_id": id}}); err != nil {
+			return err
+		}
 		_, err = events.Write(ctx, tx, publishedEvent(v))
 		return err
 	})

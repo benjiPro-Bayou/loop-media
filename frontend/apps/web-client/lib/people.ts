@@ -35,6 +35,23 @@ export function useProfile(id: string | null | undefined): Profile | null {
   return p;
 }
 
+/** A video by ID: undefined while loading, null when it is gone or not for the caller. */
+export function useVideo(id: string): Schemas["Video"] | null | undefined {
+  const { api } = useApi();
+  const [v, setV] = useState<Schemas["Video"] | null>();
+  useEffect(() => {
+    let live = true;
+    api
+      .GET("/videos/{video_id}", { params: { path: { video_id: id } } })
+      .then((r) => live && setV(unwrap(r)))
+      .catch(() => live && setV(null));
+    return () => {
+      live = false;
+    };
+  }, [api, id]);
+  return v;
+}
+
 export type Follow = Pick<Profile, "viewer_follows" | "viewer_requested">;
 
 /** Follows or unfollows. A private account is asked first (ADR 0063), and unfollowing withdraws that. */

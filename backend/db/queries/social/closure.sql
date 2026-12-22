@@ -33,6 +33,7 @@ SELECT jsonb_build_object(
     'liked_videos', (SELECT coalesce(jsonb_agg(jsonb_build_object('video_id', l.video_id, 'at', l.created_at) ORDER BY l.created_at), '[]') FROM social.likes l WHERE l.user_id = sqlc.arg(user_id)),
     'liked_comments', (SELECT coalesce(jsonb_agg(jsonb_build_object('comment_id', cl.comment_id, 'at', cl.created_at) ORDER BY cl.created_at), '[]') FROM social.comment_likes cl WHERE cl.user_id = sqlc.arg(user_id)),
     'saved_videos', (SELECT coalesce(jsonb_agg(jsonb_build_object('video_id', s.video_id, 'at', s.created_at) ORDER BY s.created_at), '[]') FROM social.saves s WHERE s.user_id = sqlc.arg(user_id)),
+    'reposts', (SELECT coalesce(jsonb_agg(jsonb_build_object('video_id', rp.video_id, 'at', rp.created_at) ORDER BY rp.created_at), '[]') FROM social.reposts rp WHERE rp.user_id = sqlc.arg(user_id)),
     'following', (SELECT coalesce(jsonb_agg(jsonb_build_object('user_id', f.followee_id, 'since', f.created_at) ORDER BY f.created_at), '[]') FROM social.follows f WHERE f.follower_id = sqlc.arg(user_id)),
     'followers', (SELECT coalesce(jsonb_agg(jsonb_build_object('user_id', g.follower_id, 'since', g.created_at) ORDER BY g.created_at), '[]') FROM social.follows g WHERE g.followee_id = sqlc.arg(user_id)),
     'follow_requests_sent', (SELECT coalesce(jsonb_agg(jsonb_build_object('user_id', r.followee_id, 'at', r.created_at) ORDER BY r.created_at), '[]') FROM social.follow_requests r WHERE r.follower_id = sqlc.arg(user_id)),

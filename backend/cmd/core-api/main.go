@@ -206,7 +206,7 @@ func run() error {
 	people := users.New(pool, users.WithFilter(filter), users.WithPhotos(storage.Bucket{Store: objects, Name: cfg.MediaBucket}))
 	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
 	// Who may be @mentioned and which pushes users want (ADR 0042).
-	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
+	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked, PostFollowers: soc.PostFollowers,
 		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {
 			return users.IDsByHandles(ctx, pool, h)
 		}}

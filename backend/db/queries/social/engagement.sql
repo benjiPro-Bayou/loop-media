@@ -44,6 +44,7 @@ SELECT
     (SELECT count(*) FROM social.likes l WHERE l.creator_id = sqlc.arg(user_id))::bigint AS likes,
     EXISTS (SELECT 1 FROM social.follows f3 WHERE f3.follower_id = sqlc.arg(viewer_id) AND f3.followee_id = sqlc.arg(user_id)) AS viewer_follows,
     EXISTS (SELECT 1 FROM social.follow_requests r WHERE r.follower_id = sqlc.arg(viewer_id) AND r.followee_id = sqlc.arg(user_id)) AS viewer_requested,
+    EXISTS (SELECT 1 FROM social.follows f4 WHERE f4.follower_id = sqlc.arg(viewer_id) AND f4.followee_id = sqlc.arg(user_id) AND f4.notify_posts) AS viewer_notified,
     EXISTS (SELECT 1 FROM social.blocks b WHERE b.blocker_id = sqlc.arg(viewer_id) AND b.blocked_id = sqlc.arg(user_id)) AS viewer_blocks;
 
 -- name: VideoStats :one
@@ -52,7 +53,9 @@ SELECT
     (SELECT count(*) FROM social.comments c WHERE c.video_id = sqlc.arg(video_id) AND c.deleted_at IS NULL)::bigint AS comments,
     (SELECT count(*) FROM social.saves s WHERE s.video_id = sqlc.arg(video_id))::bigint AS saves,
     EXISTS (SELECT 1 FROM social.likes l2 WHERE l2.video_id = sqlc.arg(video_id) AND l2.user_id = sqlc.arg(viewer_id)) AS liked,
-    EXISTS (SELECT 1 FROM social.saves s2 WHERE s2.video_id = sqlc.arg(video_id) AND s2.user_id = sqlc.arg(viewer_id)) AS saved;
+    EXISTS (SELECT 1 FROM social.saves s2 WHERE s2.video_id = sqlc.arg(video_id) AND s2.user_id = sqlc.arg(viewer_id)) AS saved,
+    (SELECT count(*) FROM social.reposts r WHERE r.video_id = sqlc.arg(video_id))::bigint AS reposts,
+    EXISTS (SELECT 1 FROM social.reposts r2 WHERE r2.video_id = sqlc.arg(video_id) AND r2.user_id = sqlc.arg(viewer_id)) AS reposted;
 
 -- name: IsFollowing :one
 SELECT EXISTS (SELECT 1 FROM social.follows WHERE follower_id = sqlc.arg(follower_id) AND followee_id = sqlc.arg(followee_id));

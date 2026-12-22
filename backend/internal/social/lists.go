@@ -22,6 +22,7 @@ const (
 	ListFollowers                 // people who follow them
 	ListFollowing                 // people they follow
 	ListRequests                  // people asking to follow them (ADR 0063)
+	ListReposted                  // videos they reposted (ADR 0067)
 )
 
 type listed struct {
@@ -51,6 +52,8 @@ func (s *service) List(ctx context.Context, kind ListKind, userID uuid.UUID, aft
 		rows, err = collect(s.q.ListFollowers(ctx, store.ListFollowersParams(arg)))
 	case ListFollowing:
 		rows, err = collect(s.q.ListFollowing(ctx, store.ListFollowingParams(arg)))
+	case ListReposted:
+		rows, err = collect(s.q.ListReposts(ctx, store.ListRepostsParams(arg)))
 	case ListRequests:
 		rows, err = collect(s.q.ListFollowRequests(ctx, store.ListFollowRequestsParams(arg)))
 	}

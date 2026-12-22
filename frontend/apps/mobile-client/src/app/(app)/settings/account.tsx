@@ -47,16 +47,13 @@ export default function Account() {
               rows: [
                 { i: "person", n: "Account information", sub: me ? `@${me.handle} · ${me.display_name}` : undefined, go: kc("personal-info") },
                 password.row,
-                { i: "verified", n: "Request verification" },
-                { i: "storefront", n: "Switch to Business account" },
-                { i: "badge", n: "Creator tools", sample: "Eligible" },
+                { i: "insights", n: "Creator tools", sub: "How your videos and profile are doing", go: () => router.push("/analytics") },
               ],
             },
             {
               h: "Your data",
               rows: [
                 { i: "download", n: "Download your data", sub: data === "busy" ? "Collecting…" : "Everything Loop keeps about you, as a file", go: () => void download() },
-                { i: "swap-horiz", n: "Switch accounts", sample: "2" },
                 { i: "pause-circle", n: "Deactivate account", sub: "Hide it until you come back", go: close("deactivated") },
                 { i: "delete", n: "Delete account", sub: "30-day grace period", danger: true, go: close("deletion") },
               ],

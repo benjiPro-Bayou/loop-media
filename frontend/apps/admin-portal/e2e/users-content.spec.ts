@@ -43,7 +43,7 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   await page.getByLabel(/^Note/).fill("e2e restriction");
   await page.getByRole("button", { name: "Restrict", exact: true }).last().click();
   await expect(page.getByText("Restricted · recorded in the audit trail.")).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "e2e restriction" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "e2e restriction" }).first()).toBeVisible();
   const up = await fetch(`${API}/v1/videos/uploads`, {
     method: "POST",
     headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
@@ -62,6 +62,11 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   const video = newestPublished(c.id);
   expect(video, "the creator needs a processed, published video (critical.spec publishes one)").not.toBeNull();
   cleanup.push(() => republish(video!));
+  // The video's own files must go and come back with it.
+  const watch = await fetch(`${API}/v1/videos/${video}`, { headers: { Authorization: `Bearer ${c.token}` } });
+  const { hls_url } = ((await watch.json()) as { playback: { hls_url: string } }).playback;
+  const served = async () => (await fetch(hls_url)).status;
+  expect(await served()).toBe(200);
   await page.getByRole("link", { name: "Content" }).click();
   await expect(page.getByRole("heading", { name: "Content" })).toBeVisible();
   await page.getByLabel("Search videos").fill(video!);
@@ -77,6 +82,7 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   await expect(page.getByRole("cell", { name: "Removed" })).toBeVisible();
   const gone = await fetch(`${API}/v1/videos/${video}`, { headers: { Authorization: `Bearer ${c.token}` } });
   expect(((await gone.json()) as { state: string }).state).toBe("removed");
+  await expect.poll(served).toBe(404);
   await page.waitForLoadState("networkidle");
   await expectAccessible(page, "admin-content");
 
@@ -84,6 +90,7 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   await page.getByLabel("Reason").fill("e2e restore");
   await page.getByRole("button", { name: "Restore video" }).click();
   await expect(page.getByRole("cell", { name: "Published" })).toBeVisible();
+  await expect.poll(served).toBe(200);
 });
 
 test("moderator removes a profile photo", async ({ page }) => {

@@ -38,7 +38,6 @@ export default function Privacy() {
                 { i: "lock", n: "Private account", sub: "You approve who follows you, and only they see your videos and playlists", bind: sw("private_account") },
                 ...(p.private_account ? [{ i: "person-add", n: "Follow requests", go: () => router.push("/follow-requests") } as const] : []),
                 { i: "person-search", n: "Suggest your account to others", bind: sw("suggest_account") },
-                { i: "contacts", n: "Sync contacts", toggle: false },
               ],
             },
             {

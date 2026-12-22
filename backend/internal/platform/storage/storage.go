@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/minio/minio-go/v7"
@@ -124,6 +125,22 @@ func (m *MinIO) Move(ctx context.Context, srcBucket, srcKey, dstBucket, dstKey s
 		return err
 	}
 	return m.client.RemoveObject(ctx, srcBucket, srcKey, minio.RemoveObjectOptions{})
+}
+
+// MovePrefix moves every object under a folder of a bucket to another
+// folder; both should end in /. Running it again moves what is left.
+func (m *MinIO) MovePrefix(ctx context.Context, bucket, from, to string) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel() // ends the listing when a move fails
+	for o := range m.client.ListObjects(ctx, bucket, minio.ListObjectsOptions{Prefix: from, Recursive: true}) {
+		if o.Err != nil {
+			return o.Err
+		}
+		if err := m.Move(ctx, bucket, o.Key, bucket, to+strings.TrimPrefix(o.Key, from)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RemovePrefix deletes every object under prefix (which should end in /).

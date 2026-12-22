@@ -8,6 +8,7 @@ import { Comments } from "@/components/Comments";
 import { PinnedProduct } from "@/components/PinnedProduct";
 import { FollowButton, LikeSave, ManageVideo, ReportVideo } from "@/components/VideoActions";
 import { CreatorLink } from "@/components/CreatorLink";
+import { SendVideo } from "@/components/SendVideo";
 import { VideoFrame, renderCaption } from "@/components/VideoCard";
 import { useWatchTime } from "@/lib/analytics";
 import { useApi } from "@/lib/api";
@@ -68,6 +69,7 @@ export default function VideoPage() {
             <div className="video-actions">
               {video.state === "published" ? <LikeSave video={video} /> : null}
               <span className="grow" />
+              {me && video.state === "published" ? <SendVideo id={video.id} /> : null}
               {video.creator_id === me?.id ? (
                 <ManageVideo video={video} onChanged={setVideo} onDeleted={() => router.push(`/u/${video.creator_id}`)} />
               ) : me ? (

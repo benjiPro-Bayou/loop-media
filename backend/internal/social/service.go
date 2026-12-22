@@ -32,6 +32,17 @@ type Service interface {
 	SetBlock(ctx context.Context, userID uuid.UUID, on bool) error
 	SetLike(ctx context.Context, videoID uuid.UUID, on bool) error
 	SetSave(ctx context.Context, videoID uuid.UUID, on bool) error
+	// SetRepost puts someone else's public video on the caller's profile
+	// (on) or takes it off (ADR 0067).
+	SetRepost(ctx context.Context, videoID uuid.UUID, on bool) error
+	// SetPostNotifications turns on or off being told when a user the caller
+	// follows posts (ADR 0067).
+	SetPostNotifications(ctx context.Context, userID uuid.UUID, on bool) error
+	// PostFollowers lists who asked to hear about creator's posts: everyone,
+	// or friendsOnly those creator follows back. No caller check.
+	PostFollowers(ctx context.Context, creator uuid.UUID, friendsOnly bool) ([]uuid.UUID, error)
+	// Suggested lists whom a user's followers also follow, for the caller.
+	Suggested(ctx context.Context, userID uuid.UUID, limit int32) ([]uuid.UUID, error)
 	ProfileStats(ctx context.Context, userID uuid.UUID) (ProfileStats, error)
 	VideoStats(ctx context.Context, videoID uuid.UUID) (VideoStats, error)
 	// Blocked reports whether either user has blocked the other. For other
