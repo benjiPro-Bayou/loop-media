@@ -33,7 +33,8 @@ test("change the password in Settings, then reset a forgotten one by email", asy
   await page.locator("#password").fill(first!);
   await page.locator("#password-confirm").fill(first!);
   await page.locator("input[type=submit], button[type=submit]").first().click();
-  await expect(page.getByRole("tab", { name: "For You" })).toBeVisible();
+  // A new account lands on the welcome page.
+  await expect(page.getByRole("heading", { name: /^Welcome to Loop/ })).toBeVisible();
 
   const signIn = async (password: string) => {
     await page.locator("#username").fill(name);
