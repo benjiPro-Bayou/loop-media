@@ -24,6 +24,17 @@ WHERE state = 'published' AND audience = 'everyone'
 ORDER BY published_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
 
+-- name: ListFrom :many
+-- Newest videos of some creators (the Following feed, ADR 0065): those for
+-- everyone, and those for friends of creators who are friends.
+SELECT * FROM content.videos
+WHERE state = 'published' AND creator_id = ANY(sqlc.arg(creators)::uuid[])
+  AND (audience = 'everyone' OR (audience = 'friends' AND creator_id = ANY(sqlc.arg(friends)::uuid[])))
+  AND (sqlc.narg(after_at)::timestamptz IS NULL
+       OR (published_at, id) < (sqlc.narg(after_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY published_at DESC, id DESC
+LIMIT sqlc.arg(row_limit);
+
 -- name: PublishVideo :one
 -- Used by the moderation gate (later sprint) and by tests.
 UPDATE content.videos SET state = 'published', published_at = sqlc.arg(published_at)

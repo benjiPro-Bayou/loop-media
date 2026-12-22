@@ -147,6 +147,9 @@ type Service interface {
 	// Watchable returns those of the videos the caller may watch, in the
 	// order given (liked and saved lists).
 	Watchable(ctx context.Context, ids []uuid.UUID) ([]Video, error)
+	// ListFrom lists the creators' published videos, newest first: those
+	// for everyone, and of friends also those for friends (ADR 0065).
+	ListFrom(ctx context.Context, creators, friends []uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error)
 	// Visible leaves out videos of private accounts the caller does not
 	// follow, for lists shared between viewers (RankPool).
 	Visible(ctx context.Context, vs []Video) ([]Video, error)
@@ -420,6 +423,22 @@ func (s *service) ListPublished(ctx context.Context, after *httpx.Cursor, limit 
 	page := httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} })
 	page.Items, err = s.Visible(ctx, page.Items)
 	return page, err
+}
+
+func (s *service) ListFrom(ctx context.Context, creators, friends []uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Video], error) {
+	if _, err := authz.FromContext(ctx); err != nil || len(creators) == 0 {
+		return httpx.Page[Video]{}, err
+	}
+	at, aid := cursorArgs(after)
+	rows, err := s.q.ListFrom(ctx, store.ListFromParams{Creators: creators, Friends: friends, AfterAt: at, AfterID: aid, RowLimit: httpx.RowLimit(limit)})
+	if err != nil {
+		return httpx.Page[Video]{}, err
+	}
+	vs := make([]Video, len(rows))
+	for i, r := range rows {
+		vs[i] = toVideo(r)
+	}
+	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} }), nil
 }
 
 func (s *service) RankPool(ctx context.Context, since, asOf time.Time, max int) ([]Video, error) {

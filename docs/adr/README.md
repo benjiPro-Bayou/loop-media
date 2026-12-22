@@ -69,6 +69,7 @@ lists the same decisions by D-number; this table links the two.
 | [0062](0062-own-videos-and-lists.md) | Own videos, lists of videos and people, and blocking | Accepted | OQ-OV1 |
 | [0063](0063-follow-requests.md) | Private accounts approve their followers | Accepted | OQ-FR1 |
 | [0064](0064-profile-photo-and-username.md) | Profile photo and changing the username | Accepted | OQ-PP1 |
+| [0065](0065-following-feed.md) | The Following feed | Accepted | none |
 
 ## How to add one
 

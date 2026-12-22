@@ -223,3 +223,14 @@ func (s *service) FollowingAsOf(ctx context.Context, follower uuid.UUID, asOf ti
 func (s *service) BlockedIDs(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error) {
 	return s.q.BlockedEitherWayIDs(ctx, user)
 }
+
+func (s *service) FollowedIDs(ctx context.Context, user uuid.UUID) (followed, friends []uuid.UUID, err error) {
+	rows, err := s.q.ListFollowedIDs(ctx, user)
+	for _, r := range rows {
+		followed = append(followed, r.FolloweeID)
+		if r.Mutual {
+			friends = append(friends, r.FolloweeID)
+		}
+	}
+	return followed, friends, err
+}

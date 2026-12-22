@@ -21,6 +21,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/payments"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
 	"github.com/benjipro-bayou/loop-media/backend/internal/realtime"
 	"github.com/benjipro-bayou/loop-media/backend/internal/search"
@@ -220,12 +221,7 @@ func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFe
 	if err != nil {
 		return nil, err
 	}
-	// The caller's keyword filter (ADR 0042) leaves videos out of this
-	// page; the cursor still moves past them.
-	var keywords []string
-	if a, err := h.S.Users.Settings(ctx); err == nil {
-		keywords = a.Effective.Content.Keywords
-	}
+	keywords := h.keywords(ctx)
 	items := make([]Video, 0, len(page.Items))
 	for _, it := range page.Items {
 		if it.Promotion == nil && !keep(it.Video.Caption, keywords) {
@@ -238,6 +234,44 @@ func (h *Handlers) GetFeed(ctx context.Context, req GetFeedRequestObject) (GetFe
 		items = append(items, v)
 	}
 	return GetFeed200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
+}
+
+// keywords is the caller's keyword filter (ADR 0042), which leaves videos
+// out of a feed page; the cursor still moves past them.
+func (h *Handlers) keywords(ctx context.Context) []string {
+	a, err := h.S.Users.Settings(ctx)
+	if err != nil {
+		return nil
+	}
+	return a.Effective.Content.Keywords
+}
+
+// GetFollowingFeed lists new videos of everyone the caller follows (ADR 0065).
+func (h *Handlers) GetFollowingFeed(ctx context.Context, req GetFollowingFeedRequestObject) (GetFollowingFeedResponseObject, error) {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
+		return nil, err
+	}
+	after, err := httpx.DecodeCursor(req.Params.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	followed, friends, err := h.S.Social.FollowedIDs(ctx, p.UserID)
+	if err != nil {
+		return nil, err
+	}
+	page, err := h.S.Content.ListFrom(ctx, followed, friends, after, httpx.PageSize(req.Params.Limit))
+	if err != nil {
+		return nil, err
+	}
+	keywords := h.keywords(ctx)
+	items := make([]Video, 0, len(page.Items))
+	for _, v := range page.Items {
+		if keep(v.Caption, keywords) {
+			items = append(items, h.videoOut(v))
+		}
+	}
+	return GetFollowingFeed200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil
 }
 
 func (h *Handlers) RequestPayout(ctx context.Context, req RequestPayoutRequestObject) (RequestPayoutResponseObject, error) {

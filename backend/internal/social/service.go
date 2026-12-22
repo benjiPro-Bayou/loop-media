@@ -48,6 +48,9 @@ type Service interface {
 	EngagementAsOf(ctx context.Context, ids []uuid.UUID, asOf time.Time) (map[uuid.UUID]Engagement, error)
 	// FollowingAsOf lists whom follower followed up to asOf.
 	FollowingAsOf(ctx context.Context, follower uuid.UUID, asOf time.Time) ([]uuid.UUID, error)
+	// FollowedIDs lists everyone user follows, and those of them who
+	// follow back.
+	FollowedIDs(ctx context.Context, user uuid.UUID) (followed, friends []uuid.UUID, err error)
 	// BlockedIDs lists the users user blocked or was blocked by.
 	BlockedIDs(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error)
 }

@@ -152,3 +152,8 @@ LIMIT sqlc.arg(row_limit);
 -- Those of the users that follower follows.
 SELECT followee_id FROM social.follows
 WHERE follower_id = sqlc.arg(follower_id) AND followee_id = ANY(sqlc.arg(user_ids)::uuid[]);
+
+-- name: ListFollowedIDs :many
+-- Everyone a user follows, and whether they follow back.
+SELECT f.followee_id, EXISTS (SELECT 1 FROM social.follows b WHERE b.follower_id = f.followee_id AND b.followee_id = f.follower_id) AS mutual
+FROM social.follows f WHERE f.follower_id = sqlc.arg(follower_id);

@@ -350,6 +350,37 @@ func (q *Queries) ListFollowRequests(ctx context.Context, arg ListFollowRequests
 	return items, nil
 }
 
+const listFollowedIDs = `-- name: ListFollowedIDs :many
+SELECT f.followee_id, EXISTS (SELECT 1 FROM social.follows b WHERE b.follower_id = f.followee_id AND b.followee_id = f.follower_id) AS mutual
+FROM social.follows f WHERE f.follower_id = $1
+`
+
+type ListFollowedIDsRow struct {
+	FolloweeID uuid.UUID
+	Mutual     bool
+}
+
+// Everyone a user follows, and whether they follow back.
+func (q *Queries) ListFollowedIDs(ctx context.Context, followerID uuid.UUID) ([]ListFollowedIDsRow, error) {
+	rows, err := q.db.Query(ctx, listFollowedIDs, followerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFollowedIDsRow
+	for rows.Next() {
+		var i ListFollowedIDsRow
+		if err := rows.Scan(&i.FolloweeID, &i.Mutual); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFollowers = `-- name: ListFollowers :many
 SELECT follower_id AS id, created_at FROM social.follows
 WHERE followee_id = $1

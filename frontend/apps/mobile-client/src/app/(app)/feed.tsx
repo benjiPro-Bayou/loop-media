@@ -1,6 +1,6 @@
-import { unwrap, type Video } from "@loop/api-client";
+import type { Video } from "@loop/api-client";
 import { router } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ActivityIndicator, FlatList, type ListViewToken, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CommentsSheet } from "../../components/CommentsSheet";
@@ -10,8 +10,8 @@ import { TabBar } from "../../components/TabBar";
 import { Button, Icon, Notice, Screen } from "../../components/ui";
 import { VideoMenus, type VideoMenu } from "../../components/VideoSheets";
 import { useWatchTime } from "../../lib/analytics";
-import { useApi } from "../../lib/api";
 import { useEngagement } from "../../lib/engagement";
+import { useFeed } from "../../lib/feed";
 import { useLanguage } from "../../lib/i18n";
 import { color, font } from "../../lib/theme";
 import { useEdited } from "../../lib/videos";
@@ -23,15 +23,13 @@ const TOP = ["Following", "For You"] as const;
 const TOP_KEY = { Following: "feed.following", "For You": "feed.forYou" } as const;
 
 export default function Feed() {
-  const { api } = useApi();
   const insets = useSafeAreaInsets();
   const eng = useEngagement();
   const { t: tr } = useLanguage();
   const [tab, setTab] = useState<(typeof TOP)[number]>("For You");
-  const [items, setItems] = useState<Video[]>([]);
-  const [cursor, setCursor] = useState<string | null | undefined>(undefined);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const forYou = useFeed("forYou", true);
+  const following = useFeed("following", tab === "Following");
+  const { items, loading, error, more } = tab === "For You" ? forYou : following;
   const [height, setHeight] = useState(0);
   const [commentsFor, setCommentsFor] = useState<Video | null>(null);
   const [menu, setMenu] = useState<VideoMenu | null>(null);
@@ -41,45 +39,21 @@ export default function Feed() {
     setActiveId((viewableItems[0]?.item as Video | undefined)?.id ?? null);
   }).current;
 
-  const loadMore = useCallback(async () => {
-    if (loading || cursor === null) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const page = unwrap(await api.GET("/feed", { params: { query: { limit: 10, ...(cursor ? { cursor } : {}) } } }));
-      // A ranked scroll can repeat a sponsored video; show each once.
-      setItems((prev) => {
-        const have = new Set(prev.map((v) => v.id));
-        return [...prev, ...page.items.filter((v) => !have.has(v.id))];
-      });
-      setCursor(page.next_cursor);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setLoading(false);
-    }
-  }, [api, cursor, loading]);
-
-  useEffect(() => {
-    // Not after a failure: that would ask again without a pause.
-    if (cursor === undefined && !error) void loadMore();
-  }, [cursor, error, loadMore]);
-
-  const forYou = useEdited(items).filter((v) => !eng.has("hide", v.id) && !eng.has("block", v.creator_id));
-  const data = tab === "For You" ? forYou : forYou.filter((v) => eng.has("follow", v.creator_id));
+  const data = useEdited(items).filter((v) => !eng.has("hide", v.id) && !eng.has("block", v.creator_id));
 
   return (
     <Screen>
       <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
         {height > 0 ? (
           <FlatList
+            key={tab}
             data={data}
             keyExtractor={(v, i) => (v.promotion ? `${v.id}:ad:${i}` : v.id)}
             pagingEnabled
             snapToInterval={height}
             decelerationRate="fast"
             showsVerticalScrollIndicator={false}
-            onEndReached={() => void loadMore()}
+            onEndReached={() => more()}
             onEndReachedThreshold={2}
             getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
             viewabilityConfig={VIEWABILITY}
@@ -102,7 +76,7 @@ export default function Feed() {
                 ) : error ? (
                   <>
                     <Notice title="Could not load the feed" detail={error} />
-                    <Button label="Try again" variant="secondary" onPress={() => void loadMore()} />
+                    <Button label="Try again" variant="secondary" onPress={() => more()} />
                   </>
                 ) : tab === "Following" ? (
                   <Empty icon="group" title={tr("feed.emptyFollowing")} detail={tr("feed.emptyFollowingDetail")}>

@@ -333,6 +333,36 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /feed/following:
+    get:
+      operationId: getFollowingFeed
+      tags: [feed]
+      summary: New videos of the accounts you follow
+      description: Newest first, without sponsored videos. Includes videos for friends when you follow each other. The caller's muted keywords are left out, so a page can be short; follow `next_cursor`.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /feed:
     get:
       operationId: getFeed
