@@ -84,7 +84,7 @@ func (s *service) pinOut(ctx context.Context, r store.ShopPin) (Pin, error) {
 	if err != nil {
 		return Pin{}, err
 	}
-	if pr.Status != ProductLive || sl.Status != SellerApproved {
+	if pr.Status != ProductLive || sl.Status != SellerApproved || sl.Away {
 		return Pin{}, httpx.NotFound("nothing is pinned here")
 	}
 	out := toProduct(pr)

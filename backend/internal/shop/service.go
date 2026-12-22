@@ -621,7 +621,7 @@ func (s *service) Product(ctx context.Context, id uuid.UUID) (Product, error) {
 	if err != nil {
 		return Product{}, err
 	}
-	visible := r.Status == ProductLive && sl.Status == SellerApproved
+	visible := r.Status == ProductLive && sl.Status == SellerApproved && !sl.Away
 	if !visible && r.SellerID != p.UserID && !p.HasRole(authz.RoleModerator) {
 		return Product{}, httpx.NotFound("")
 	}

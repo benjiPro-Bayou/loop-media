@@ -3,6 +3,7 @@ package social
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -286,7 +287,21 @@ func (s *service) ListComments(ctx context.Context, videoID uuid.UUID, sort Comm
 	for i, r := range rows {
 		cs[i] = toComment(store.GetCommentViewRow(r))
 	}
-	return httpx.BuildPage(cs, limit, byTime), nil
+	return s.open(ctx, httpx.BuildPage(cs, limit, byTime))
+}
+
+// open leaves out comments of closed accounts (ADR 0066).
+func (s *service) open(ctx context.Context, page httpx.Page[Comment]) (httpx.Page[Comment], error) {
+	ids := make([]uuid.UUID, 0, len(page.Items))
+	for _, c := range page.Items {
+		ids = append(ids, c.AuthorID)
+	}
+	closed, err := s.users.ClosedAmong(ctx, ids)
+	if err != nil {
+		return httpx.Page[Comment]{}, err
+	}
+	page.Items = slices.DeleteFunc(page.Items, func(c Comment) bool { return slices.Contains(closed, c.AuthorID) })
+	return page, nil
 }
 
 func byTime(c Comment) httpx.Cursor { return httpx.Cursor{At: c.CreatedAt, ID: c.ID} }
@@ -304,9 +319,9 @@ func (s *service) topComments(ctx context.Context, videoID, viewer uuid.UUID, af
 	for i, r := range rows {
 		cs[i] = toComment(store.GetCommentViewRow(r))
 	}
-	page := httpx.BuildPage(cs, limit, func(c Comment) httpx.Cursor { return httpx.Cursor{N: c.Likes, At: c.CreatedAt, ID: c.ID} })
-	if after != nil {
-		return page, nil
+	page, err := s.open(ctx, httpx.BuildPage(cs, limit, func(c Comment) httpx.Cursor { return httpx.Cursor{N: c.Likes, At: c.CreatedAt, ID: c.ID} }))
+	if err != nil || after != nil {
+		return page, err
 	}
 	pin, err := s.q.PinnedCommentID(ctx, videoID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -327,7 +342,7 @@ func (s *service) topComments(ctx context.Context, videoID, viewer uuid.UUID, af
 	if !blocked {
 		page.Items = append([]Comment{toComment(c)}, page.Items...)
 	}
-	return page, nil
+	return s.open(ctx, page)
 }
 
 func (s *service) ListReplies(ctx context.Context, commentID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Comment], error) {
@@ -350,7 +365,7 @@ func (s *service) ListReplies(ctx context.Context, commentID uuid.UUID, after *h
 	for i, r := range rows {
 		cs[i] = toComment(store.GetCommentViewRow(r))
 	}
-	return httpx.BuildPage(cs, limit, byTime), nil
+	return s.open(ctx, httpx.BuildPage(cs, limit, byTime))
 }
 
 // visible returns a comment and its video if the caller may watch the

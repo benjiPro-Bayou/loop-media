@@ -284,6 +284,8 @@ type SettingsService interface {
 	Private(ctx context.Context, id uuid.UUID) (bool, error)
 	// PrivateAmong returns those of ids whose account is private.
 	PrivateAmong(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	// ClosedAmong returns those of ids whose account is closed (ADR 0066).
+	ClosedAmong(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
 	// SettingsOf returns any user's effective settings, for privacy checks
 	// on what others may see. No caller check.
 	SettingsOf(ctx context.Context, id uuid.UUID) (Settings, error)

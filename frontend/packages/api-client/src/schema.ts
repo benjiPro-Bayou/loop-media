@@ -442,6 +442,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/me/closure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Deactivate or delete your account
+         * @description Hides the caller's account, videos and comments from everyone at once. `deactivated` lasts until the caller comes back. `deletion` also erases the account 30 days later (`erase_at`). Until then nothing is lost, and DELETE brings everything back. While closed, other calls answer 403 `account-closed`. 422 while the caller is LIVE (`live-running`), has open Shop orders (`open-orders`) or has a staff role (`staff-account`). Safe to repeat.
+         */
+        put: operations["closeMyAccount"];
+        post?: never;
+        /**
+         * Bring your account back
+         * @description Undoes closing the account. An account that is open stays open. Safe to repeat.
+         */
+        delete: operations["reopenMyAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download your data
+         * @description Everything Loop keeps about the caller as one JSON object: profile and settings, posts, comments, likes, follows, messages, watch history, coins, orders, support tickets and reports. Video files are not included.
+         */
+        get: operations["exportMyData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/me/photo": {
         parameters: {
             query?: never;
@@ -4419,6 +4463,20 @@ export interface components {
             link?: string | null;
             /** @description The profile photo, a square JPEG; absent when there is none. */
             photo_url?: string;
+            closure?: components["schemas"]["AccountClosure"];
+        };
+        /** @enum {string} */
+        ClosureKind: "deactivated" | "deletion";
+        /** @description An account its owner closed. On `GET /users/me` only, while it is closed. */
+        AccountClosure: {
+            kind: components["schemas"]["ClosureKind"];
+            /** Format: date-time */
+            requested_at: string;
+            /**
+             * Format: date-time
+             * @description When a deletion becomes final.
+             */
+            erase_at?: string;
         };
         UpdateProfileRequest: {
             /** @description The username, unique; letters are stored lower case. */
@@ -8007,6 +8065,87 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    closeMyAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: components["schemas"]["ClosureKind"];
+                };
+            };
+        };
+        responses: {
+            /** @description The account is closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountClosure"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    reopenMyAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is open. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    exportMyData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's data. */
+            200: {
+                headers: {
+                    /** @description Suggests a file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

@@ -159,8 +159,12 @@ func (h *Handlers) GetTeenScreenTime(ctx context.Context, req GetTeenScreenTimeR
 }
 
 // hidden says whether owner's videos and playlists are hidden from the
-// caller: a private account seen by someone who does not follow it.
+// caller: a closed account (ADR 0066), or a private one
+// seen by someone who does not follow it.
 func (h *Handlers) hidden(ctx context.Context, owner uuid.UUID) (bool, error) {
+	if closed, err := h.S.Users.ClosedAmong(ctx, []uuid.UUID{owner}); err != nil || len(closed) > 0 {
+		return true, err
+	}
 	private, err := h.S.Users.Private(ctx, owner)
 	if err != nil || !private {
 		return false, err

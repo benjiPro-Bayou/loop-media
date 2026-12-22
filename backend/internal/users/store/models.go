@@ -11,6 +11,14 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type UsersClosure struct {
+	UserID      uuid.UUID
+	Kind        string
+	RequestedAt time.Time
+	EraseAt     *time.Time
+	ErasedAt    *time.Time
+}
+
 type UsersFamilyInvite struct {
 	CodeHash  string
 	ParentID  uuid.UUID

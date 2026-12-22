@@ -150,7 +150,10 @@ func other(c store.MessagesConversation, me uuid.UUID) uuid.UUID {
 	return c.UserA
 }
 
-var errBlocked = httpx.Forbidden("one of you has blocked the other")
+var (
+	errBlocked = httpx.Forbidden("one of you has blocked the other")
+	errClosed  = httpx.Unprocessable("account-unavailable", "Account not available", "this person is not on Loop any more")
+)
 
 func (s *service) Open(ctx context.Context, userID uuid.UUID) (Conversation, error) {
 	p, err := authz.FromContext(ctx)
@@ -266,6 +269,11 @@ func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message,
 		return Message{}, err
 	} else if blocked {
 		return Message{}, errBlocked
+	}
+	if closed, err := s.users.ClosedAmong(ctx, []uuid.UUID{to}); err != nil {
+		return Message{}, err
+	} else if len(closed) > 0 {
+		return Message{}, errClosed
 	}
 	if err := s.mayMessage(ctx, p.UserID, to); err != nil {
 		return Message{}, err

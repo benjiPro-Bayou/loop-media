@@ -95,15 +95,27 @@ func (s *service) AcceptAllFollows(ctx context.Context) error {
 }
 
 // HiddenFrom returns those of owners whose videos viewer may not see:
-// private accounts they do not follow.
+// private accounts they do not follow, and closed ones (ADR 0066).
 func (s *service) HiddenFrom(ctx context.Context, viewer uuid.UUID, owners []uuid.UUID) ([]uuid.UUID, error) {
-	private, err := s.users.PrivateAmong(ctx, owners)
-	if err != nil || len(private) == 0 {
+	hidden, err := s.users.ClosedAmong(ctx, owners)
+	if err != nil {
 		return nil, err
+	}
+	private, err := s.users.PrivateAmong(ctx, owners)
+	if err != nil {
+		return nil, err
+	}
+	if len(private) == 0 {
+		return hidden, nil
 	}
 	followed, err := s.q.FollowedAmong(ctx, store.FollowedAmongParams{FollowerID: viewer, UserIds: private})
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(private, func(id uuid.UUID) bool { return id == viewer || slices.Contains(followed, id) }), nil
+	for _, id := range private {
+		if id != viewer && !slices.Contains(followed, id) && !slices.Contains(hidden, id) {
+			hidden = append(hidden, id)
+		}
+	}
+	return hidden, nil
 }

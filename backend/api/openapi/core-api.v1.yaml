@@ -1206,6 +1206,113 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /users/me/closure:
+    put:
+      operationId: closeMyAccount
+      tags: [users]
+      summary: Deactivate or delete your account
+      description: >-
+        Hides the caller's account, videos and comments from everyone at
+        once. `deactivated` lasts until the caller comes back. `deletion`
+        also erases the account 30 days later (`erase_at`). Until then
+        nothing is lost, and DELETE brings everything back. While closed,
+        other calls answer 403 `account-closed`. 422 while the caller is
+        LIVE (`live-running`), has open Shop orders (`open-orders`) or has a
+        staff role (`staff-account`). Safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind:
+                  $ref: "#/components/schemas/ClosureKind"
+            examples:
+              delete:
+                value:
+                  kind: deletion
+      responses:
+        "200":
+          description: The account is closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountClosure"
+              examples:
+                deletion:
+                  value:
+                    kind: deletion
+                    requested_at: "2026-12-22T10:00:00Z"
+                    erase_at: "2027-01-21T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: reopenMyAccount
+      tags: [users]
+      summary: Bring your account back
+      description: Undoes closing the account. An account that is open stays open. Safe to repeat.
+      responses:
+        "204":
+          description: The account is open.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/export:
+    get:
+      operationId: exportMyData
+      tags: [users]
+      summary: Download your data
+      description: >-
+        Everything Loop keeps about the caller as one JSON object: profile
+        and settings, posts, comments, likes, follows, messages, watch
+        history, coins, orders, support tickets and reports. Video files are
+        not included.
+      responses:
+        "200":
+          description: The caller's data.
+          headers:
+            Content-Disposition:
+              description: Suggests a file name.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+              examples:
+                data:
+                  value:
+                    exported_at: "2026-12-22T10:00:00Z"
+                    account:
+                      profile:
+                        handle: mei.l
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /users/me/photo:
     put:
       operationId: setMyPhoto
@@ -10425,6 +10532,27 @@ components:
         photo_url:
           description: The profile photo, a square JPEG; absent when there is none.
           type: string
+        closure:
+          $ref: "#/components/schemas/AccountClosure"
+
+    ClosureKind:
+      type: string
+      enum: [deactivated, deletion]
+
+    AccountClosure:
+      description: An account its owner closed. On `GET /users/me` only, while it is closed.
+      type: object
+      required: [kind, requested_at]
+      properties:
+        kind:
+          $ref: "#/components/schemas/ClosureKind"
+        requested_at:
+          type: string
+          format: date-time
+        erase_at:
+          description: When a deletion becomes final.
+          type: string
+          format: date-time
 
     UpdateProfileRequest:
       type: object

@@ -111,6 +111,12 @@ func IsStatus(err error, status int) bool {
 	return errors.As(err, &p) && p.Status == status
 }
 
+// AccountClosed returns the 403 problem for an account its owner closed
+// (ADR 0066).
+func AccountClosed() *Problem {
+	return newProblem(http.StatusForbidden, "account-closed", "Account closed", "You closed this account. Open Loop to bring it back.")
+}
+
 // AccountStanding returns the 403 problem for an account under a
 // moderator's restriction, suspension or ban (ADR 0022).
 func AccountStanding(title, detail string) *Problem {

@@ -53,6 +53,34 @@ function minutes(s: number): string {
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 }
 
+/** Everything Loop keeps about the user, as a file (ADR 0066). */
+function DownloadData() {
+  const { api } = useApi();
+  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+  async function download() {
+    setState("busy");
+    try {
+      const all = unwrap(await api.GET("/users/me/export"));
+      const url = URL.createObjectURL(new Blob([JSON.stringify(all, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "loop-data.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setState("idle");
+    } catch {
+      setState("error");
+    }
+  }
+  return (
+    <Row label="Download your data" sub={state === "error" ? "That didn’t work. Please try again." : "Everything Loop keeps about you, as a file. Videos are not in it."}>
+      <Button disabled={state === "busy"} onClick={() => void download()}>
+        {state === "busy" ? "Collecting…" : "Download"}
+      </Button>
+    </Row>
+  );
+}
+
 export default function SettingsPage() {
   const { api, me } = useApi();
   const { signOut, accountAction, accountResult } = useAuth();
@@ -151,6 +179,17 @@ export default function SettingsPage() {
                   </Row>
                   <Row label="Sign out" sub="Signs you out of Loop on this browser">
                     <Button onClick={() => void signOut()}>Sign out</Button>
+                  </Row>
+                  <DownloadData />
+                  <Row label="Deactivate account" sub="Hide it until you come back">
+                    <Link href="/settings/close?kind=deactivated" className="lp-btn">
+                      Deactivate
+                    </Link>
+                  </Row>
+                  <Row label="Delete account" sub="You have 30 days to change your mind">
+                    <Link href="/settings/close?kind=deletion" className="lp-btn">
+                      Delete account
+                    </Link>
                   </Row>
                 </>
               ) : null}

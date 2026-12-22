@@ -68,7 +68,8 @@ func toUser(u store.UsersUser) User {
 type Service interface {
 	// Me returns the caller's profile, creating it on first use.
 	Me(ctx context.Context) (User, error)
-	// Get returns any user's public profile.
+	// Get returns any user's public profile. A closed account (ADR 0066) is
+	// there only for its owner and moderators.
 	Get(ctx context.Context, id uuid.UUID) (User, error)
 	// GetMany returns the profiles that exist, in the order given.
 	GetMany(ctx context.Context, ids []uuid.UUID) ([]User, error)
@@ -234,7 +235,8 @@ func (s *service) Me(ctx context.Context) (User, error) {
 }
 
 func (s *service) Get(ctx context.Context, id uuid.UUID) (User, error) {
-	if _, err := authz.FromContext(ctx); err != nil {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
 		return User{}, err
 	}
 	u, err := s.q.GetUser(ctx, id)
@@ -244,11 +246,23 @@ func (s *service) Get(ctx context.Context, id uuid.UUID) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
+	closed, err := s.closedTo(ctx, p, []uuid.UUID{id})
+	if err != nil {
+		return User{}, err
+	}
+	if closed[id] {
+		return User{}, httpx.NotFound("")
+	}
 	return toUser(u), nil
 }
 
 func (s *service) GetMany(ctx context.Context, ids []uuid.UUID) ([]User, error) {
-	if _, err := authz.FromContext(ctx); err != nil || len(ids) == 0 {
+	p, err := authz.FromContext(ctx)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	closed, err := s.closedTo(ctx, p, ids)
+	if err != nil {
 		return nil, err
 	}
 	rows, err := s.q.UsersByIDs(ctx, ids)
@@ -261,7 +275,7 @@ func (s *service) GetMany(ctx context.Context, ids []uuid.UUID) ([]User, error) 
 	}
 	out := make([]User, 0, len(rows))
 	for _, id := range ids {
-		if u, ok := byID[id]; ok {
+		if u, ok := byID[id]; ok && !closed[id] {
 			out = append(out, toUser(u))
 		}
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
+	"github.com/benjipro-bayou/loop-media/backend/internal/erasure"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
 	"github.com/benjipro-bayou/loop-media/backend/internal/identity"
@@ -34,6 +35,7 @@ import (
 // between the generated contract types and module types; every rule,
 // including authorization, lives in the modules.
 type Services struct {
+	Closures      *erasure.Service
 	Users         users.Service
 	Content       content.Service
 	Feed          feed.Service
@@ -137,7 +139,14 @@ func (h *Handlers) GetCurrentUser(ctx context.Context, _ GetCurrentUserRequestOb
 	if err != nil {
 		return nil, err
 	}
-	return GetCurrentUser200JSONResponse(h.userOut(u)), nil
+	out := h.userOut(u)
+	if c, err := h.S.Closures.Lookup(ctx, u.ID); err != nil {
+		return nil, err
+	} else if c != nil {
+		closure := closureOut(*c)
+		out.Closure = &closure
+	}
+	return GetCurrentUser200JSONResponse(out), nil
 }
 
 func (h *Handlers) StartVideoUpload(ctx context.Context, req StartVideoUploadRequestObject) (StartVideoUploadResponseObject, error) {

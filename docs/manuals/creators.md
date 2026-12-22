@@ -98,6 +98,22 @@ Only your followers then see your videos, anywhere in Loop.
   **Followers** and tap **Remove**.
 - Turning the setting off accepts everyone who is waiting.
 
+## Download your data, or close your account
+
+These are under Settings, Account, in the app and on the web.
+
+- **Download your data** saves one file, `loop-data.json`, with what Loop
+  keeps about you. Video files are not in it.
+- **Deactivate account** hides your profile, videos and comments. Nothing is
+  deleted. Sign in and choose Bring my account back when you want.
+- **Delete account** hides everything too, and asks for your username first.
+  You have 30 days to change your mind: sign in and choose Keep my account.
+  After that it is erased for good, with your unused coins and any earnings
+  not paid out yet.
+
+End your LIVE and finish your Shop orders first. If you work for Loop, ask
+an administrator to remove your staff roles.
+
 ## Filters, beauty and effects
 
 In the phone app's camera (**+**), tap **Filters**, **Beauty** or

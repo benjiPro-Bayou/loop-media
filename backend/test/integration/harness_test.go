@@ -39,6 +39,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
+	"github.com/benjipro-bayou/loop-media/backend/internal/erasure"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
 	"github.com/benjipro-bayou/loop-media/backend/internal/identity"
@@ -255,10 +256,12 @@ func run(m *testing.M) int {
 	standingCache := moderation.NewStandingCache(pool, 0)
 	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc, Blocks: soc})
 	market := shop.New(pool, stepUp, shopImages, shop.WithPayments(shop.CoinsProvider{P: fakePay}), shop.WithPinTargets(pinTargets(videos, streams)))
+	closures = &erasure.Service{Pool: pool, Deps: erasure.Deps{Accounts: signIns, Photos: shopImages}}
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
 			Users:   people,
+			Closures: closures,
 			Content: videos,
 			Feed: feed.New(videos, feed.Deps{Ads: ads.NewServer(pool), Reports: standingCache,
 				Ranking: &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people), ShareFor: 0, Off: rankingOff.Load}}),
@@ -295,6 +298,7 @@ func run(m *testing.M) int {
 		},
 		Verifier:    verifier,
 		Standing:    standingCache.Lookup,
+		Closed:      closures.Closed,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
 		RateLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: rateLimit, Window: time.Minute, Prefix: "rl:test:"},
 		Docs:        apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: "mfa"},

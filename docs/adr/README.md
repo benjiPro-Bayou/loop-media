@@ -70,6 +70,7 @@ lists the same decisions by D-number; this table links the two.
 | [0063](0063-follow-requests.md) | Private accounts approve their followers | Accepted | OQ-FR1 |
 | [0064](0064-profile-photo-and-username.md) | Profile photo and changing the username | Accepted | OQ-PP1 |
 | [0065](0065-following-feed.md) | The Following feed | Accepted | none |
+| [0066](0066-close-account-and-download-data.md) | Closing an account and downloading your data | Accepted | OQ-CA1, OQ-CA2 |
 
 ## How to add one
 

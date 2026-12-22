@@ -70,7 +70,7 @@ FROM shop.products WHERE seller_id = sqlc.arg(seller_id);
 -- name: ListLiveProducts :many
 -- The public catalogue, newest first. q matches title words.
 SELECT p.* FROM shop.products p
-JOIN shop.sellers s ON s.user_id = p.seller_id AND s.status = 'approved'
+JOIN shop.sellers s ON s.user_id = p.seller_id AND s.status = 'approved' AND NOT s.away
 WHERE p.status = 'live'
   AND (sqlc.narg(category)::text IS NULL OR p.category = sqlc.narg(category)::text)
   AND (sqlc.narg(seller_id)::uuid IS NULL OR p.seller_id = sqlc.narg(seller_id)::uuid)

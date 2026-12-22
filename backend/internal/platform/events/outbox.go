@@ -26,6 +26,7 @@ const (
 	SubjectReportDecided   = "report.decided"
 	SubjectMessageSent     = "message.sent"
 	SubjectUserCreated     = "user.created"
+	SubjectUserErased      = "user.erased" // a deleted account is gone (ADR 0066)
 	SubjectVideoPublished  = "video.published"
 	SubjectTicketReplied   = "ticket.replied"
 	SubjectVideoRemoved    = "video.removed"
