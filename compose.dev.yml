@@ -338,6 +338,7 @@ services:
         --hostname-backchannel-dynamic=true
         --proxy-headers=xforwarded
         --health-enabled=true
+        --truststore-paths=/run/secrets/smtp-ca.crt
     volumes:
       - keycloak-data:/opt/keycloak/data
       - ./infra/compose/keycloak/loop-realm.json:/opt/keycloak/data/import/loop-realm.json:ro

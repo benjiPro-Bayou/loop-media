@@ -32,6 +32,10 @@ function describe(n: Notification): string {
       return "liked your video.";
     case "comment":
       return "commented on your video.";
+    case "comment_reply":
+      return "replied to your comment.";
+    case "comment_gift":
+      return `sent you a ${n.status || "gift"} for your comment.`;
     case "mention":
       return n.comment_id ? "mentioned you in a comment." : "mentioned you in a video.";
     case "report_decided":

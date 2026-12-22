@@ -1,15 +1,17 @@
 "use client";
-import { idempotencyKey, ProblemError, unwrap, type Comment, type Video } from "@loop/api-client";
-import { Avatar, Button, Icon, ProblemNotice, timeAgo } from "@loop/ui";
+import { ProblemError, unwrap, type Video } from "@loop/api-client";
+import { Avatar, Icon, ProblemNotice, timeAgo } from "@loop/ui";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
+import { Comments } from "@/components/Comments";
 import { PinnedProduct } from "@/components/PinnedProduct";
 import { CreatorLink } from "@/components/CreatorLink";
-import { VideoFrame, creatorLabel, renderCaption } from "@/components/VideoCard";
+import { VideoFrame, renderCaption } from "@/components/VideoCard";
 import { useWatchTime } from "@/lib/analytics";
 import { useApi } from "@/lib/api";
 import { config } from "@/lib/config";
+import { useProfile } from "@/lib/people";
 
 // W2 Video detail: large player on the left, panel on the right with the
 // creator card, copy link, and the comments list with an input at the bottom.
@@ -18,58 +20,15 @@ export default function VideoPage() {
   const router = useRouter();
   const { api, me } = useApi();
   const [video, setVideo] = useState<Video | null>(null);
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [cursor, setCursor] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<Error | null>(null);
-  const [draft, setDraft] = useState("");
-  const [posting, setPosting] = useState(false);
-  const [postError, setPostError] = useState<Error | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     api.GET("/videos/{video_id}", { params: { path: { video_id: id } } }).then((r) => setVideo(unwrap(r))).catch((e: Error) => setError(e));
   }, [api, id]);
 
-  const loadComments = useCallback(async () => {
-    if (cursor === null) return;
-    try {
-      const page = unwrap(
-        await api.GET("/videos/{video_id}/comments", { params: { path: { video_id: id }, query: { limit: 20, ...(cursor ? { cursor } : {}) } } }),
-      );
-      setComments((prev) => [...prev, ...page.items]);
-      setCursor(page.next_cursor);
-    } catch (e) {
-      setError(e as Error);
-    }
-  }, [api, id, cursor]);
-
-  useEffect(() => {
-    if (video?.state === "published" && cursor === undefined) void loadComments();
-  }, [video, cursor, loadComments]);
-
-  async function post(e: FormEvent) {
-    e.preventDefault();
-    const body = draft.trim();
-    if (!body) return;
-    setPosting(true);
-    setPostError(null);
-    try {
-      const c = unwrap(
-        await api.POST("/videos/{video_id}/comments", {
-          params: { path: { video_id: id }, header: { "Idempotency-Key": idempotencyKey() } },
-          body: { body },
-        }),
-      );
-      setComments((prev) => [c, ...prev]);
-      setDraft("");
-    } catch (err) {
-      setPostError(err as Error);
-    } finally {
-      setPosting(false);
-    }
-  }
-
   useWatchTime(video?.state === "published" ? video.id : undefined, "link");
+  const creator = useProfile(video?.creator_id);
   const link = `${config.publicOrigin}/v/${id}`;
   return (
     <div className="video-page">
@@ -85,7 +44,7 @@ export default function VideoPage() {
           <>
             <div className="creator-card">
               <div className="row">
-                <Avatar name={creatorLabel(video.creator_id)} size={44} />
+                <Avatar name={creator?.display_name ?? "?"} size={44} />
                 <div>
                   <CreatorLink id={video.creator_id} />
                   <div className="muted small">{timeAgo(video.published_at ?? video.created_at)}</div>
@@ -117,52 +76,7 @@ export default function VideoPage() {
                 {copied ? "Copied" : "Copy link"}
               </button>
             </div>
-            <div className="panel-tabs" role="tablist">
-              <span role="tab" aria-selected="true">Comments</span>
-            </div>
-            <ul className="comments" aria-label="Comments">
-              {video.state !== "published" ? <li className="muted">Comments open when the video is published.</li> : null}
-              {video.state === "published" && comments.length === 0 ? <li className="muted">No comments yet. Be the first.</li> : null}
-              {comments.map((c) => {
-                const name = c.author_id === me?.id ? (me.handle ?? "you") : `user-${c.author_id.slice(0, 6)}`;
-                return (
-                  <li key={c.id} className="comment">
-                    <Avatar name={name} size={36} />
-                    <div>
-                      <div className="muted small">{name}</div>
-                      <div>{c.body}</div>
-                      <div className="muted small">{timeAgo(c.created_at)}</div>
-                    </div>
-                  </li>
-                );
-              })}
-              {cursor ? (
-                <li>
-                  <Button variant="ghost" onClick={() => void loadComments()}>Load more</Button>
-                </li>
-              ) : null}
-            </ul>
-            {video.allow_comments === false && video.creator_id !== me?.id ? (
-              <p className="muted small comment-input">The creator turned comments off for this video.</p>
-            ) : (
-              <form className="comment-input" onSubmit={post}>
-                {postError ? <ProblemNotice title="Comment not posted" detail={postError.message} /> : null}
-                <div className="row">
-                  <input
-                    className="lp-input lp-field"
-                    placeholder="Add comment…"
-                    aria-label="Add comment"
-                    maxLength={2000}
-                    value={draft}
-                    disabled={video.state !== "published"}
-                    onChange={(e) => setDraft(e.target.value)}
-                  />
-                  <button type="submit" className="link-btn" disabled={posting || !draft.trim() || video.state !== "published"}>
-                    Post
-                  </button>
-                </div>
-              </form>
-            )}
+            <Comments video={video} />
           </>
         ) : null}
         {!video && !error ? <div className="lp-empty">Loading…</div> : null}

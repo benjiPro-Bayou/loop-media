@@ -29,6 +29,9 @@ ADR 0016):
    review past decisions.
 3. **Case review** plays the reported video from the reported moment,
    shows the account, every report on the same target and the history.
+   For a comment it shows the text and what it said before each edit, even
+   if its author has deleted it (for 30 days); taking action removes the
+   comment and its replies.
    Choose **Take action** or **No violation**, add a note, and submit. The
    note is kept with the report and in the audit log. Prev and Next walk
    the open queue.

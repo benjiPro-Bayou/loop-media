@@ -1,5 +1,5 @@
 import { unwrap, type Schemas, type Video } from "@loop/api-client";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useApi } from "./api";
 import { seed, useEngagement } from "./engagement";
 
@@ -83,11 +83,29 @@ export function useProfile(userId: string | undefined, opts: { fresh?: boolean }
   return { profile, followers };
 }
 
+// Comments the caller added or deleted since a video's counts were read.
+const commentChanges = new Map<string, number>();
+const commentSubs = new Set<() => void>();
+function setCommentChange(videoId: string, n: number) {
+  commentChanges.set(videoId, n);
+  commentSubs.forEach((fn) => fn());
+}
+export function adjustComments(videoId: string, by: number) {
+  setCommentChange(videoId, (commentChanges.get(videoId) ?? 0) + by);
+}
+
 /** Like, comment and save counts for a video, following the caller's own taps. */
 export function useVideoStats(videoId: string): { likes: number; comments: number; saves: number } | null {
   const { api } = useApi();
   const eng = useEngagement();
   const [stats, setStats] = useState<Schemas["VideoStats"] | null>(null);
+  const commentChange = useSyncExternalStore(
+    (fn) => {
+      commentSubs.add(fn);
+      return () => commentSubs.delete(fn);
+    },
+    () => commentChanges.get(videoId) ?? 0,
+  );
   useEffect(() => {
     if (!UUID.test(videoId)) return;
     let live = true;
@@ -98,6 +116,7 @@ export function useVideoStats(videoId: string): { likes: number; comments: numbe
         if (!live) return;
         seed("like", videoId, s.liked);
         seed("save", videoId, s.saved);
+        setCommentChange(videoId, 0);
         setStats(s);
       })
       .catch(() => undefined);
@@ -108,7 +127,7 @@ export function useVideoStats(videoId: string): { likes: number; comments: numbe
   if (!stats) return null;
   return {
     likes: stats.likes_count - (stats.liked ? 1 : 0) + (eng.has("like", videoId) ? 1 : 0),
-    comments: stats.comments_count,
+    comments: Math.max(0, stats.comments_count + commentChange),
     saves: stats.saves_count - (stats.saved ? 1 : 0) + (eng.has("save", videoId) ? 1 : 0),
   };
 }

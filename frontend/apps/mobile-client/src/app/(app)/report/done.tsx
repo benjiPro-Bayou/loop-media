@@ -8,7 +8,7 @@ import { color, font } from "../../../lib/theme";
 
 // Screen R4 Report submitted.
 export default function ReportDone() {
-  const { creator, creatorId } = useLocalSearchParams<{ creator?: string; creatorId?: string }>();
+  const { creator, creatorId, comment } = useLocalSearchParams<{ creator?: string; comment?: string; creatorId?: string }>();
   const insets = useSafeAreaInsets();
   const who = creator ?? "this account";
   return (
@@ -20,7 +20,7 @@ export default function ReportDone() {
         <Text style={styles.h1} accessibilityRole="header">
           Thanks for reporting
         </Text>
-        <Text style={styles.body}>We’ve hidden this video from your feed. Our team will review it against the Community Guidelines and update you in your inbox.</Text>
+        <Text style={styles.body}>{comment ? "Our team will review the comment" : "We’ve hidden this video from your feed. Our team will review it"} against the Community Guidelines and update you in your inbox.</Text>
         <View style={styles.eta}>
           <Icon name="schedule" size={14} tint={color.muted} />
           <Text style={styles.etaText}>Most reports are reviewed within 24 hours</Text>
@@ -29,7 +29,7 @@ export default function ReportDone() {
       </View>
       <Group style={{ marginBottom: 12 }}>
         <Row icon="block" label={`Block ${who}`} onPress={() => { void toggle("block", creatorId ?? who, true); router.replace("/feed"); }} />
-        <Row icon="visibility-off" label="See fewer videos like this" onPress={() => router.push("/settings/content")} />
+        {comment ? null : <Row icon="visibility-off" label="See fewer videos like this" onPress={() => router.push("/settings/content")} />}
         <Row icon="receipt-long" label="View my reports" onPress={() => router.push("/reports")} last />
       </Group>
       <Button label="Back to feed" onPress={() => router.replace("/feed")} />

@@ -17,9 +17,27 @@ reach the end. Select **Comments** on a video to open its page.
 
 ## Comment
 
-On a video's page, type in **Add comment** and send. Comments up to 2,000
-characters. You can comment only on published videos. **Load more** shows
-older comments.
+On a video's page, type in **Add comment** and send. Comments are up to 500
+characters in the apps, on published videos only. **Top** shows the pinned
+and most liked comments first; **Oldest first** shows them in order.
+
+- **Reply** answers a comment; **View replies** opens the thread. The heart
+  likes it.
+- The **...** button has the rest: edit or delete your own comment, report
+  or block someone else. An edited comment shows "Edited".
+- Under your own videos you can also delete any comment, pin one to the
+  top, and **Send a gift**. Loop suggests your most liked comment ("Reward
+  your best commenter"). A gift costs you its coins, everyone sees it on the
+  comment, and its author earns from it like from a LIVE gift. Only people
+  who confirmed they are 18 or older can receive one.
+
+## Change your password
+
+In **Settings**, under **Account**, choose **Change password**. Loop's
+sign-in page asks for the new one and brings you back. If you signed up with
+your phone or Google, this sets your first password. If you forgot it,
+choose **Forgot password?** on the sign-in page: an email with a link
+arrives, which works for 30 minutes.
 
 ## Upload a video
 

@@ -261,3 +261,6 @@ button.ad-tab[aria-selected="true"] { background: var(--op-card); }
 .ad-incidents p { margin: 4px 0 0; font-size: 12.5px; }
 .ad-health { margin-top: 12px; }
 .ad-health td { height: 40px; padding: 0 16px; font-size: 13px; }
+
+/* A reported comment's own words on the case page. */
+.ad-quote { margin: 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--op-line, #ccc); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }

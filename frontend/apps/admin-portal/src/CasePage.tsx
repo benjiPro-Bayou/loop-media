@@ -14,6 +14,7 @@ import { AdminShell } from "./Shell";
 // queue. ML signals, strikes and "apply to matching videos" need services
 // that are not in scope yet, so they are not shown.
 type Profile = Schemas["UserProfile"];
+type ReviewComment = Schemas["ReviewComment"];
 
 export function CasePage({ id }: { id: string }) {
   const api = useApi();
@@ -21,12 +22,14 @@ export function CasePage({ id }: { id: string }) {
   const [related, setRelated] = useState<ModReport[]>([]);
   const [queue, setQueue] = useState<ModReport[]>([]);
   const [video, setVideo] = useState<Video | null | "gone">(null);
+  const [comment, setComment] = useState<ReviewComment | null | "gone">(null);
   const [person, setPerson] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
     setVideo(null);
+    setComment(null);
     setPerson(null);
     try {
       const r = unwrap(
@@ -54,6 +57,15 @@ export function CasePage({ id }: { id: string }) {
           setVideo(v.data);
           owner = v.data.creator_id;
         } else setVideo("gone");
+      }
+      if (r.target_type === "comment") {
+        const c = await api.GET("/moderation/comments/{comment_id}", {
+          params: { path: { comment_id: r.target_id } },
+        });
+        if (c.data) {
+          setComment(c.data);
+          owner = c.data.author_id;
+        } else setComment("gone");
       }
       if (owner) {
         const p = await api.GET("/users/{user_id}", {
@@ -140,6 +152,8 @@ export function CasePage({ id }: { id: string }) {
                   ) : null}
                 </div>
               </div>
+              {comment === "gone" ? <p className="op-mu" style={{ margin: 0 }}>The comment is no longer available.</p> : null}
+              {comment && comment !== "gone" ? <CommentText comment={comment} /> : null}
               {video && video !== "gone" && video.caption ? <p style={{ margin: 0 }}>“{video.caption}”</p> : null}
               <div className="op-row op-mono op-mu" style={{ flexWrap: "wrap" }}>
                 <span>{shortId(report.target_type[0]!.toUpperCase(), report.target_id)}</span>
@@ -207,6 +221,36 @@ export function CasePage({ id }: { id: string }) {
   );
 }
 
+/** What a reported comment says, and what it said before each edit (ADR 0059). */
+function CommentText({ comment }: { comment: ReviewComment }) {
+  return (
+    <>
+      <blockquote className="ad-quote">{comment.body}</blockquote>
+      <p className="op-mu" style={{ margin: 0 }}>
+        Written {when(comment.created_at)}
+        {comment.deleted_at ? ` · deleted ${when(comment.deleted_at)}` : ""}
+      </p>
+      {comment.earlier.length ? (
+        <details>
+          <summary>
+            Edited {comment.earlier.length} {comment.earlier.length === 1 ? "time" : "times"}
+          </summary>
+          <ol className="ad-history">
+            {comment.earlier.map((v) => (
+              <li key={v.replaced_at}>
+                <span className="op-grow">“{v.body}”</span>
+                <time className="op-mono op-mu" dateTime={v.replaced_at}>
+                  until {when(v.replaced_at)}
+                </time>
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+    </>
+  );
+}
+
 function Decision({ report, onDone }: { report: ModReport; onDone: (r: ModReport) => void }) {
   const api = useApi();
   const [status, setStatus] = useState<"action_taken" | "no_violation">("action_taken");
@@ -241,7 +285,7 @@ function Decision({ report, onDone }: { report: ModReport; onDone: (r: ModReport
       </section>
     );
   }
-  const action = report.target_type === "video" ? "Remove video" : "Take action";
+  const action = report.target_type === "video" ? "Remove video" : report.target_type === "comment" ? "Remove comment" : "Take action";
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -275,7 +319,11 @@ function Decision({ report, onDone }: { report: ModReport; onDone: (r: ModReport
           <span>
             <strong>{action}</strong>
             <small>
-              Violates {report.reason}. {report.target_type === "video" ? "The video is removed for everyone but its creator." : "Recorded on the case."}
+              Violates {report.reason}. {report.target_type === "video"
+                ? "The video is removed for everyone but its creator."
+                : report.target_type === "comment"
+                  ? "The comment and its replies are removed."
+                  : "Recorded on the case."}
             </small>
           </span>
         </label>
