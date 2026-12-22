@@ -104,7 +104,7 @@ test("follow lists, and blocking from a profile", async ({ browser }) => {
     const page = await openAs(browser, "leo.martins", `/u/${mayaId}`);
     await page.getByRole("link", { name: /Followers$/ }).click();
     await expect(page.getByRole("tab", { name: "Followers" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("link", { name: "@leo.martins" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Leo Martins @leo.martins" })).toBeVisible();
     await expectAccessible(page, "web-followers");
 
     await page.goto(`/u/${mayaId}`);
