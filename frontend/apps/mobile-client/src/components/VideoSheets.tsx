@@ -1,16 +1,135 @@
+import type { Schemas, Video } from "@loop/api-client";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { useApi } from "../lib/api";
 import { toggle } from "../lib/engagement";
+import { creatorLabel } from "../lib/format";
 import { videoLink } from "../lib/links";
 import { friends, preview, reportReasons } from "../lib/preview";
 import { useServer } from "../lib/server";
 import { color, font, radius } from "../lib/theme";
-import { Group, Row, Sheet, Tile } from "./kit";
-import { Avatar, Icon, type IconName } from "./ui";
+import { deleteVideo, updateVideo, useProfile } from "../lib/videos";
+import { Chip, Group, Row, Sheet, Tile } from "./kit";
+import { Avatar, Button, Icon, Notice, type IconName } from "./ui";
 
-export interface VideoRef {
+/** Which sheet is open over a video, if any. */
+export interface VideoMenu {
+  kind: "share" | "options" | "report" | "edit" | "delete";
+  video: Video;
+}
+
+/** The sheets over a video: share, long-press options, report, and edit or
+ * delete for your own (ADR 0062). One is open at a time, as iOS requires. */
+export function VideoMenus({ menu, onMenu }: { menu: VideoMenu | null; onMenu: (m: VideoMenu | null) => void }) {
+  const { me } = useApi();
+  const { profile } = useProfile(menu?.video.creator_id, { fresh: false });
+  const v = menu?.video;
+  const ref: VideoRef | null = v ? { id: v.id, creator: profile?.handle ?? creatorLabel(v.creator_id), creatorId: v.creator_id, caption: v.caption } : null;
+  const show = (kind: VideoMenu["kind"]) => (menu?.kind === kind ? ref : null);
+  const open = (kind: VideoMenu["kind"]) => v && onMenu({ kind, video: v });
+  const close = () => onMenu(null);
+  const own = v && v.creator_id === me?.id ? (open as (k: "edit" | "delete") => void) : undefined;
+  return (
+    <>
+      <ShareSheet video={show("share")} onClose={close} onReport={() => open("report")} onOwn={own} />
+      <OptionsSheet video={show("options")} onClose={close} onReport={() => open("report")} onOwn={own} />
+      <ReportSheet video={show("report")} onClose={close} />
+      <Sheet visible={menu?.kind === "edit"} onClose={close} title="Edit post" height="auto">
+        {v && menu?.kind === "edit" ? <EditPost key={v.id} video={v} onClose={close} onDelete={() => open("delete")} /> : null}
+      </Sheet>
+      <Sheet visible={menu?.kind === "delete"} onClose={close} title="Delete this video?" height="auto">
+        {v && menu?.kind === "delete" ? <DeletePost key={v.id} video={v} onClose={close} /> : null}
+      </Sheet>
+    </>
+  );
+}
+
+const WHO: [Schemas["VideoAudience"], string][] = [
+  ["everyone", "Everyone"],
+  ["friends", "Friends"],
+  ["only_me", "Only me"],
+];
+const MAX_CAPTION = 2200;
+
+function EditPost({ video, onClose, onDelete }: { video: Video; onClose: () => void; onDelete: () => void }) {
+  const { api } = useApi();
+  const [caption, setCaption] = useState(video.caption);
+  const [audience, setAudience] = useState(video.audience ?? "everyone");
+  const [comments, setComments] = useState(video.allow_comments !== false);
+  const [duet, setDuet] = useState(video.allow_duet !== false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const body = caption.trim();
+      // The caption goes along only when it changed: it is checked again.
+      await updateVideo(api, video.id, { ...(body !== video.caption ? { caption: body } : {}), audience, allow_comments: comments, allow_duet: duet });
+      onClose();
+    } catch (e) {
+      setError((e as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+      {error ? <Notice title="Not saved" detail={error} /> : null}
+      <TextInput
+        style={styles.caption}
+        multiline
+        maxLength={MAX_CAPTION}
+        value={caption}
+        onChangeText={setCaption}
+        placeholder="Describe your video. Add #hashtags."
+        placeholderTextColor={color.muted}
+        accessibilityLabel="Caption"
+      />
+      <Text style={styles.formLabel}>Who can watch</Text>
+      <View style={styles.chips}>
+        {WHO.map(([value, label]) => (
+          <Chip key={value} label={label} selected={audience === value} onPress={() => setAudience(value)} />
+        ))}
+      </View>
+      <Group>
+        <Row icon="chat" label="Allow comments" toggle={{ value: comments, onChange: setComments }} />
+        <Row icon="view-column" label="Allow Duet and Stitch" toggle={{ value: duet, onChange: setDuet }} last />
+      </Group>
+      <Button label="Save" onPress={() => void save()} busy={busy} disabled={busy} />
+      <Row icon="delete-outline" label="Delete video" tint={color.live} onPress={onDelete} chevron={false} last />
+    </ScrollView>
+  );
+}
+
+function DeletePost({ video, onClose }: { video: Video; onClose: () => void }) {
+  const { api } = useApi();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  function run() {
+    setBusy(true);
+    setError(null);
+    deleteVideo(api, video.id)
+      .then(onClose)
+      .catch((e: Error) => {
+        setError(e.message);
+        setBusy(false);
+      });
+  }
+  return (
+    <View style={styles.form}>
+      {error ? <Notice title="Not deleted" detail={error} /> : null}
+      <Text style={styles.formText}>It disappears for everyone right away, with its comments and likes. You can’t undo this.</Text>
+      <Button label="Delete video" icon="delete-outline" onPress={run} busy={busy} disabled={busy} />
+      <Button label="Keep it" variant="secondary" onPress={onClose} />
+    </View>
+  );
+}
+
+type OwnAction = (kind: "edit" | "delete") => void;
+
+interface VideoRef {
   id: string;
   creator: string;
   creatorId?: string;
@@ -19,7 +138,7 @@ export interface VideoRef {
 
 // Screen 06 Share. Friends appear once messaging exists (test builds show
 // sample friends). Copy link, SMS and More use the phone's own sharing.
-export function ShareSheet({ video, onClose, onReport }: { video: VideoRef | null; onClose: () => void; onReport: () => void }) {
+function ShareSheet({ video, onClose, onReport, onOwn }: { video: VideoRef | null; onClose: () => void; onReport: () => void; onOwn?: OwnAction }) {
   const { server } = useServer();
   const [copied, setCopied] = useState(false);
   if (!video) return <Sheet visible={false} onClose={onClose}>{null}</Sheet>;
@@ -35,8 +154,15 @@ export function ShareSheet({ video, onClose, onReport }: { video: VideoRef | nul
     { n: "Save video", i: "download", run: () => void toggle("save", video.id, true) },
     { n: "Duet", i: "view-column", run: () => { onClose(); router.push({ pathname: "/duet", params: { video: video.id, creator: video.creator } }); } },
     { n: "Stitch", i: "content-cut", run: () => { onClose(); router.push({ pathname: "/duet", params: { video: video.id, creator: video.creator, mode: "Stitch" } }); } },
-    { n: "Not interested", i: "heart-broken", run: () => { void toggle("hide", video.id, true); onClose(); } },
-    { n: "Report", i: "flag", run: onReport },
+    ...(onOwn
+      ? ([
+          { n: "Edit", i: "edit", run: () => onOwn("edit") },
+          { n: "Delete", i: "delete-outline", run: () => onOwn("delete") },
+        ] as const)
+      : ([
+          { n: "Not interested", i: "heart-broken", run: () => { void toggle("hide", video.id, true); onClose(); } },
+          { n: "Report", i: "flag", run: onReport },
+        ] as const)),
   ];
   return (
     <Sheet visible onClose={onClose} title="Share to" height="auto">
@@ -71,7 +197,7 @@ function Strip({ items, last }: { items: { n: string; node: React.ReactNode; run
 }
 
 // Screen R1: long-press options.
-export function OptionsSheet({ video, onClose, onReport }: { video: VideoRef | null; onClose: () => void; onReport: () => void }) {
+function OptionsSheet({ video, onClose, onReport, onOwn }: { video: VideoRef | null; onClose: () => void; onReport: () => void; onOwn?: OwnAction }) {
   const [speed, setSpeed] = useState(1);
   const [captions, setCaptions] = useState(false);
   if (!video) return <Sheet visible={false} onClose={onClose}>{null}</Sheet>;
@@ -91,21 +217,28 @@ export function OptionsSheet({ video, onClose, onReport }: { video: VideoRef | n
         <Group>
           <Row icon="download" label="Save video" onPress={() => { void toggle("save", video.id, true); onClose(); }} chevron={false} />
           <Row icon="speed" label="Playback speed" value={`${speed}×`} onPress={() => setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]!)} chevron={false} />
-          <Row icon="closed-caption" label="Captions" toggle={{ value: captions, onChange: setCaptions }} />
-          <Row icon="heart-broken" label="Not interested" onPress={() => { void toggle("hide", video.id, true); onClose(); }} chevron={false} last />
+          <Row icon="closed-caption" label="Captions" toggle={{ value: captions, onChange: setCaptions }} last={!!onOwn} />
+          {onOwn ? null : <Row icon="heart-broken" label="Not interested" onPress={() => { void toggle("hide", video.id, true); onClose(); }} chevron={false} last />}
         </Group>
+        {onOwn ? (
+          <Group>
+            <Row icon="edit" label="Edit post" onPress={() => onOwn("edit")} />
+            <Row icon="delete-outline" label="Delete video" tint={color.live} onPress={() => onOwn("delete")} last />
+          </Group>
+        ) : (
         <Pressable onPress={onReport} accessibilityRole="button" accessibilityLabel="Report" style={styles.reportBtn}>
           <Icon name="outlined-flag" size={20} tint={color.live} />
           <Text style={styles.reportText}>Report</Text>
           <Icon name="chevron-right" size={20} tint={color.live} />
         </Pressable>
+        )}
       </View>
     </Sheet>
   );
 }
 
 // Screen R2: pick a reason. The details step (R3) is its own screen.
-export function ReportSheet({ video, onClose }: { video: VideoRef | null; onClose: () => void }) {
+function ReportSheet({ video, onClose }: { video: VideoRef | null; onClose: () => void }) {
   if (!video) return <Sheet visible={false} onClose={onClose}>{null}</Sheet>;
   return (
     <Sheet visible onClose={onClose} title="Report" height="80%">
@@ -133,6 +266,11 @@ export function ReportSheet({ video, onClose }: { video: VideoRef | null; onClos
 }
 
 const styles = StyleSheet.create({
+  form: { paddingHorizontal: 16, paddingBottom: 8, gap: 14 },
+  formLabel: { fontFamily: font.uiBold, fontSize: 13, color: color.text2 },
+  formText: { fontFamily: font.ui, fontSize: 14, lineHeight: 20, color: color.text2 },
+  caption: { minHeight: 96, maxHeight: 180, backgroundColor: color.surface3, borderRadius: radius.md, padding: 12, color: color.text, fontFamily: font.ui, fontSize: 15, textAlignVertical: "top" },
+  chips: { flexDirection: "row", gap: 8 },
   circle: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center" },
   strip: { flexGrow: 0, paddingVertical: 14 },
   stripLine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.line2 },

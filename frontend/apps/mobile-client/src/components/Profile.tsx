@@ -1,7 +1,7 @@
 import type { Video } from "@loop/api-client";
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { color, font } from "../lib/theme";
 import { Empty, Tabs, Tile } from "./kit";
 import { Avatar, type IconName } from "./ui";
@@ -13,6 +13,18 @@ export interface ProfileStats {
   likes: string;
 }
 
+export interface ProfileTab {
+  key: string;
+  icon: IconName;
+  videos?: Video[];
+  loading?: boolean;
+  emptyText?: string;
+  /** Loads the next page when the grid is scrolled to its end. */
+  more?: () => void;
+  /** Design sample tiles in test builds. */
+  sample?: { v: string; pin: boolean }[];
+}
+
 export function ProfileBody({
   name,
   handle,
@@ -22,10 +34,8 @@ export function ProfileBody({
   bio,
   extra,
   tabs,
-  videos,
-  sample,
-  loading,
-  emptyText,
+  onTab,
+  onPeople,
   onVideo,
 }: {
   name: string;
@@ -35,19 +45,24 @@ export function ProfileBody({
   actions: ReactNode;
   bio?: string;
   extra?: ReactNode;
-  tabs: { key: string; icon: IconName }[];
-  videos: Video[];
-  sample?: { v: string; pin: boolean }[];
-  loading?: boolean;
-  emptyText: string;
-  /** Opens the i-th video; default goes to the feed. */
-  onVideo?: (i: number) => void;
+  tabs: ProfileTab[];
+  onTab?: (key: string) => void;
+  /** Opens the followers or following list. */
+  onPeople?: (list: "followers" | "following") => void;
+  /** Opens a video of the shown tab. */
+  onVideo: (videos: Video[], i: number) => void;
 }) {
   const [tab, setTab] = useState(tabs[0]!.key);
   const icons = Object.fromEntries(tabs.map((t) => [t.key, t.icon]));
-  const first = tab === tabs[0]!.key;
+  const { videos = [], sample, loading, more, emptyText = "Nothing here yet", icon } = tabs.find((t) => t.key === tab) ?? tabs[0]!;
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+    <ScrollView
+      contentContainerStyle={{ paddingBottom: 24 }}
+      scrollEventThrottle={200}
+      onScroll={({ nativeEvent: e }) => {
+        if (e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - 400) more?.();
+      }}
+    >
       <View style={styles.head}>
         <Avatar name={name} size={88} />
         <Text style={styles.handle}>
@@ -55,38 +70,47 @@ export function ProfileBody({
           {verified ? <Text style={{ color: color.accent }}> ✓</Text> : null}
         </Text>
         <View style={styles.stats}>
-          <Stat n={stats.following} l="Following" />
-          <Stat n={stats.followers} l="Followers" />
+          <Stat n={stats.following} l="Following" onPress={onPeople && (() => onPeople("following"))} />
+          <Stat n={stats.followers} l="Followers" onPress={onPeople && (() => onPeople("followers"))} />
           <Stat n={stats.likes} l="Likes" />
         </View>
         <View style={styles.actions}>{actions}</View>
         {bio ? <Text style={styles.bio}>{bio}</Text> : null}
         {extra}
       </View>
-      <Tabs tabs={tabs.map((t) => t.key)} value={tab} onChange={setTab} icons={icons} stretch />
-      {first && loading ? <ActivityIndicator color={color.muted} style={{ marginTop: 24 }} /> : null}
-      {first && (videos.length || sample?.length) ? (
+      <Tabs
+        tabs={tabs.map((t) => t.key)}
+        value={tab}
+        onChange={(t) => {
+          setTab(t);
+          onTab?.(t);
+        }}
+        icons={icons}
+        stretch
+      />
+      {videos.length || sample?.length ? (
         <View style={styles.grid}>
           {videos.map((v, i) => (
-            <Tile key={v.id} style={styles.cell} cover={v.playback?.thumbnail_url} a11y={v.caption || "Video"} onPress={() => (onVideo ? onVideo(i) : router.push("/feed"))} />
+            <Tile key={v.id} style={styles.cell} cover={v.playback?.thumbnail_url} a11y={v.caption || "Video"} onPress={() => onVideo(videos, i)} />
           ))}
           {sample?.map((g, i) => (
             <Tile key={i} style={styles.cell} label={g.v} pinned={g.pin} onPress={() => router.push("/feed")} />
           ))}
         </View>
-      ) : !loading || !first ? (
-        <Empty icon={tabs.find((t) => t.key === tab)!.icon} title={first ? emptyText : "Nothing here yet"} />
+      ) : !loading ? (
+        <Empty icon={icon} title={emptyText} />
       ) : null}
+      {loading ? <ActivityIndicator color={color.muted} style={{ marginTop: 24 }} /> : null}
     </ScrollView>
   );
 }
 
-function Stat({ n, l }: { n: string; l: string }) {
+function Stat({ n, l, onPress }: { n: string; l: string; onPress?: () => void }) {
   return (
-    <View style={styles.stat}>
+    <Pressable style={styles.stat} onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined}>
       <Text style={styles.statN}>{n}</Text>
       <Text style={styles.statL}>{l}</Text>
-    </View>
+    </Pressable>
   );
 }
 

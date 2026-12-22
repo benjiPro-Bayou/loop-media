@@ -4,6 +4,7 @@ import { Avatar, Button, Icon, ProblemNotice } from "@loop/ui";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { LikeSave } from "@/components/VideoActions";
 import { CaptionBlock, VideoFrame, creatorLabel } from "@/components/VideoCard";
 import { useWatchTime } from "@/lib/analytics";
 import { useApi } from "@/lib/api";
@@ -88,9 +89,14 @@ export default function FeedPage() {
             </article>
             <div className="feed-actions">
               <Avatar name={creatorLabel(video.creator_id)} size={48} />
-              <Link href={`/v/${video.id}`} className="action" aria-label="Comments">
-                <span className="action-icon"><Icon name="chat_bubble" filled /></span>
-              </Link>
+              <LikeSave
+                video={video}
+                comments={
+                  <Link href={`/v/${video.id}`} className="action" aria-label="Comments">
+                    <span className="action-icon"><Icon name="chat_bubble" filled /></span>
+                  </Link>
+                }
+              />
             </div>
             <div className="feed-nav">
               <button type="button" className="round" aria-label="Previous video" onClick={() => move(-1)} disabled={index === 0}>

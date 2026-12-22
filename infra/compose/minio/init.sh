@@ -3,7 +3,7 @@
 # what it needs (ADR 0015 for the media buckets).
 #   quarantine  uploads, unscanned            core-api (presign), media-worker (read, delete)
 #   media       HLS and thumbnails            media-worker (write); anyone may GET objects, not list
-#   originals   clean originals               media-worker (write)
+#   originals   clean originals               media-worker (write, delete)
 #   restricted  infected or unreadable files  media-worker (write)
 set -eu
 S=/run/secrets

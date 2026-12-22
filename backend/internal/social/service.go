@@ -32,6 +32,9 @@ type Service interface {
 	// Follows reports whether follower follows followee. For other
 	// modules' own checks.
 	Follows(ctx context.Context, follower, followee uuid.UUID) (bool, error)
+	// List returns one page of IDs, latest first (ADR 0062). Whether the
+	// caller may see the list is the caller's check.
+	List(ctx context.Context, kind ListKind, userID uuid.UUID, after *httpx.Cursor, limit int) (ids []uuid.UUID, next *string, err error)
 	// EngagementAsOf counts each video's likes, comments and saves made up
 	// to asOf (For You feed, ADR 0056).
 	EngagementAsOf(ctx context.Context, ids []uuid.UUID, asOf time.Time) (map[uuid.UUID]Engagement, error)

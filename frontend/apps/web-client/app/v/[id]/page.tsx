@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Comments } from "@/components/Comments";
 import { PinnedProduct } from "@/components/PinnedProduct";
+import { FollowButton, LikeSave, ManageVideo, ReportVideo } from "@/components/VideoActions";
 import { CreatorLink } from "@/components/CreatorLink";
 import { VideoFrame, renderCaption } from "@/components/VideoCard";
 import { useWatchTime } from "@/lib/analytics";
@@ -14,7 +15,7 @@ import { config } from "@/lib/config";
 import { useProfile } from "@/lib/people";
 
 // W2 Video detail: large player on the left, panel on the right with the
-// creator card, copy link, and the comments list with an input at the bottom.
+// creator card, like, save, report (or edit and delete for your own), copy link, and the comments list with an input at the bottom.
 export default function VideoPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -45,10 +46,11 @@ export default function VideoPage() {
             <div className="creator-card">
               <div className="row">
                 <Avatar name={creator?.display_name ?? "?"} size={44} />
-                <div>
+                <div className="grow">
                   <CreatorLink id={video.creator_id} />
                   <div className="muted small">{timeAgo(video.published_at ?? video.created_at)}</div>
                 </div>
+                <FollowButton id={video.creator_id} />
               </div>
               {video.caption ? <p>{renderCaption(video.caption)}</p> : null}
               {video.remix ? (
@@ -61,6 +63,15 @@ export default function VideoPage() {
                 <p className="muted small row">
                   <Icon name="location_on" size={16} /> {video.location}
                 </p>
+              ) : null}
+            </div>
+            <div className="video-actions">
+              {video.state === "published" ? <LikeSave video={video} /> : null}
+              <span className="grow" />
+              {video.creator_id === me?.id ? (
+                <ManageVideo video={video} onChanged={setVideo} onDeleted={() => router.push(`/u/${video.creator_id}`)} />
+              ) : me ? (
+                <ReportVideo video={video} />
               ) : null}
             </div>
             <PinnedProduct target="videos" id={video.id} mine={video.creator_id === me?.id} />

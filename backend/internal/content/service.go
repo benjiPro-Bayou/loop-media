@@ -142,6 +142,11 @@ type Service interface {
 	CountByCreator(ctx context.Context, creatorID uuid.UUID) (total, published int64, err error)
 	// UpdateOptions changes the post options of the caller's own video.
 	UpdateOptions(ctx context.Context, id uuid.UUID, in OptionsPatch) (Video, error)
+	// Delete takes the caller's own video down for good (ADR 0062).
+	Delete(ctx context.Context, id uuid.UUID) error
+	// Watchable returns those of the videos the caller may watch, in the
+	// order given (liked and saved lists).
+	Watchable(ctx context.Context, ids []uuid.UUID) ([]Video, error)
 }
 
 // AdminFilter narrows AdminList. Empty fields match everything.
@@ -368,6 +373,9 @@ func (s *service) Get(ctx context.Context, id uuid.UUID) (Video, error) {
 	}
 	if err != nil {
 		return Video{}, err
+	}
+	if v.DeletedAt != nil {
+		return Video{}, httpx.NotFound("")
 	}
 	// Moderators also see held videos, to review them.
 	held := v.State == store.ContentVideoStateInReview && p.HasRole(authz.RoleModerator)

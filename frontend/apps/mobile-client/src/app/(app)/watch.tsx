@@ -7,29 +7,27 @@ import { CommentsSheet } from "../../components/CommentsSheet";
 import { Slide } from "../../components/FeedSlide";
 import { Empty, IconButton, goBack } from "../../components/kit";
 import { Screen } from "../../components/ui";
-import { OptionsSheet, ReportSheet, ShareSheet, type VideoRef } from "../../components/VideoSheets";
+import { VideoMenus, type VideoMenu } from "../../components/VideoSheets";
 import { useWatchTime } from "../../lib/analytics";
 import { useWatchList } from "../../lib/discover";
-import { creatorLabel } from "../../lib/format";
+import { useEdited } from "../../lib/videos";
 
 // Watch: full-screen paging through one list (a sound's, a hashtag's, a
 // playlist's or a profile's videos), opened at the video that was tapped;
 // ?comments=1 opens its comments too (activity about a comment).
 export default function Watch() {
   const insets = useSafeAreaInsets();
-  const { videos, start } = useWatchList();
+  const { videos: list, start } = useWatchList();
+  const videos = useEdited(list);
   const [height, setHeight] = useState(0);
   const [activeId, setActiveId] = useState<string | null>(videos[start]?.id ?? null);
   const { comments } = useLocalSearchParams<{ comments?: string }>();
   const [commentsFor, setCommentsFor] = useState<Video | null>(comments ? (videos[start] ?? null) : null);
-  const [shareFor, setShareFor] = useState<VideoRef | null>(null);
-  const [optionsFor, setOptionsFor] = useState<VideoRef | null>(null);
-  const [reportFor, setReportFor] = useState<VideoRef | null>(null);
+  const [menu, setMenu] = useState<VideoMenu | null>(null);
   useWatchTime(activeId, "profile");
   const onViewable = useRef(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     setActiveId((viewableItems[0]?.item as Video | undefined)?.id ?? null);
   }).current;
-  const ref = (v: Video): VideoRef => ({ id: v.id, creator: creatorLabel(v.creator_id), creatorId: v.creator_id, caption: v.caption });
   return (
     <Screen>
       <View style={{ flex: 1 }} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
@@ -54,8 +52,8 @@ export default function Watch() {
                 height={height}
                 active={item.id === activeId}
                 onComments={() => setCommentsFor(item)}
-                onShare={() => setShareFor(ref(item))}
-                onLongPress={() => setOptionsFor(ref(item))}
+                onShare={() => setMenu({ kind: "share", video: item })}
+                onLongPress={() => setMenu({ kind: "options", video: item })}
               />
             )}
           />
@@ -65,9 +63,7 @@ export default function Watch() {
         </View>
       </View>
       <CommentsSheet video={commentsFor} onClose={() => setCommentsFor(null)} />
-      <ShareSheet video={shareFor} onClose={() => setShareFor(null)} onReport={() => { setReportFor(shareFor); setShareFor(null); }} />
-      <OptionsSheet video={optionsFor} onClose={() => setOptionsFor(null)} onReport={() => { setReportFor(optionsFor); setOptionsFor(null); }} />
-      <ReportSheet video={reportFor} onClose={() => setReportFor(null)} />
+      <VideoMenus menu={menu} onMenu={setMenu} />
     </Screen>
   );
 }

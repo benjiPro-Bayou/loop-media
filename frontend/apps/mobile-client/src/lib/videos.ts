@@ -1,9 +1,119 @@
 import { unwrap, type Schemas, type Video } from "@loop/api-client";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useApi } from "./api";
 import { seed, useEngagement } from "./engagement";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Api = ReturnType<typeof useApi>["api"];
+
+// Videos the caller changed (or deleted: null) since a list was loaded, so
+// every grid and player shows it at once (ADR 0062).
+const edits = new Map<string, Video | null>();
+const editSubs = new Set<() => void>();
+let editVersion = 0;
+function recordEdit(id: string, v: Video | null) {
+  edits.set(id, v);
+  editVersion++;
+  editSubs.forEach((fn) => fn());
+}
+
+/** The list with the caller's own changes applied and deleted videos left out. */
+export function useEdited(videos: Video[]): Video[] {
+  useSyncExternalStore(
+    (fn) => {
+      editSubs.add(fn);
+      return () => editSubs.delete(fn);
+    },
+    () => editVersion,
+  );
+  return videos.flatMap((v) => {
+    const e = edits.get(v.id);
+    // The feed's promotion is not part of a changed video.
+    return e === undefined ? [v] : e ? [{ ...e, promotion: v.promotion }] : [];
+  });
+}
+
+export async function updateVideo(api: Api, id: string, body: Schemas["VideoOptionsPatch"]): Promise<void> {
+  recordEdit(id, unwrap(await api.PATCH("/videos/{video_id}", { params: { path: { video_id: id } }, body })));
+}
+
+export async function deleteVideo(api: Api, id: string): Promise<void> {
+  unwrap(await api.DELETE("/videos/{video_id}", { params: { path: { video_id: id } } }));
+  recordEdit(id, null);
+}
+
+export interface Paged<T> {
+  items: T[];
+  loading: boolean;
+  failed: boolean;
+  /** Loads the next page, when there is one. */
+  more: () => void;
+}
+
+/** A cursor-paged list. A page can be short or empty before the end. */
+function usePaged<T>(fetchPage: ((cursor?: string) => Promise<{ items: T[]; next_cursor?: string | null }>) | null, key: string): Paged<T> {
+  const [state, setState] = useState<{ items: T[]; cursor?: string | null; loading: boolean; failed: boolean }>({ items: [], loading: !!fetchPage, failed: false });
+  const run = useRef(0);
+  const fetcher = useRef(fetchPage);
+  fetcher.current = fetchPage;
+  const load = useCallback(async (from?: string) => {
+    const mine = from ? run.current : ++run.current;
+    if (!fetcher.current) return setState({ items: [], loading: false, failed: false });
+    setState((s) => ({ items: from ? s.items : [], loading: true, failed: false }));
+    try {
+      let page = await fetcher.current(from);
+      // Skip pages whose videos are all hidden from the caller.
+      for (let i = 0; i < 5 && !page.items.length && page.next_cursor; i++) page = await fetcher.current(page.next_cursor);
+      if (mine === run.current) setState((s) => ({ items: [...s.items, ...page.items], cursor: page.next_cursor ?? null, loading: false, failed: false }));
+    } catch {
+      if (mine === run.current) setState((s) => ({ ...s, cursor: from, loading: false, failed: true }));
+    }
+  }, []);
+  useEffect(() => {
+    void load();
+  }, [load, key]);
+  const more = useCallback(() => {
+    if (state.cursor && !state.loading) void load(state.cursor);
+  }, [load, state.cursor, state.loading]);
+  return { items: state.items, loading: state.loading, failed: state.failed, more };
+}
+
+/** Videos the caller saved, or a user liked (ADR 0062). */
+export function useVideoList(kind: "saved" | "liked", userId: string | undefined, enabled = true): Paged<Video> {
+  const { api } = useApi();
+  const on = enabled && !!userId && UUID.test(userId);
+  const list = usePaged<Video>(
+    on
+      ? async (cursor) => {
+          const query = { limit: 30, ...(cursor ? { cursor } : {}) };
+          return unwrap(
+            kind === "saved"
+              ? await api.GET("/users/me/saves", { params: { query } })
+              : await api.GET("/users/{user_id}/likes", { params: { path: { user_id: userId! }, query } }),
+          );
+        }
+      : null,
+    `${kind}:${userId}:${on}`,
+  );
+  return { ...list, items: useEdited(list.items) };
+}
+
+/** People: a user's followers or following, or the accounts the caller blocked. */
+export function usePeople(kind: "followers" | "following" | "blocked", userId?: string): Paged<Schemas["User"]> {
+  const { api } = useApi();
+  return usePaged<Schemas["User"]>(
+    kind === "blocked" || (userId && UUID.test(userId))
+      ? async (cursor) => {
+          const query = { limit: 50, ...(cursor ? { cursor } : {}) };
+          if (kind === "blocked") return unwrap(await api.GET("/users/me/blocks", { params: { query } }));
+          const params = { path: { user_id: userId! }, query };
+          return unwrap(kind === "followers" ? await api.GET("/users/{user_id}/followers", { params }) : await api.GET("/users/{user_id}/following", { params }));
+        }
+      : null,
+    `${kind}:${userId ?? ""}`,
+  );
+}
 
 /** A creator's videos for profile grids (the creator also sees drafts). */
 export function useCreatorVideos(creatorId: string | undefined): { videos: Video[]; loading: boolean } {
@@ -38,7 +148,7 @@ export function useCreatorVideos(creatorId: string | undefined): { videos: Video
       live = false;
     };
   }, [api, creatorId]);
-  return { videos, loading };
+  return { videos: useEdited(videos), loading };
 }
 
 /**
