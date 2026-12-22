@@ -1,0 +1,26 @@
+# syntax=docker/dockerfile:1.7
+# Development only: the phone app (Expo) exported as a web page, for
+# compose.phone-web.yml. Build context: frontend/ (its own .dockerignore,
+# because frontend/.dockerignore leaves the mobile app out).
+ARG NODE_IMAGE=node:24-alpine@sha256:c20202e30389495313c0525dea9595a486ff2b09dda6bdf40bf95706e2498a54
+ARG NODE_RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe
+
+FROM ${NODE_IMAGE} AS build
+RUN --mount=type=secret,id=extra_ca,required=false \
+    if [ -s /run/secrets/extra_ca ]; then cat /run/secrets/extra_ca >> /etc/ssl/certs/ca-certificates.crt; fi
+ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt CI=1 EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund -w @loop/mobile-client
+RUN npm run export:web -w @loop/mobile-client
+
+FROM ${NODE_RUNTIME_IMAGE}
+WORKDIR /app
+COPY --from=build /src/apps/mobile-client/dist ./dist
+COPY --from=build /src/apps/mobile-client/scripts/serve-web.mjs ./scripts/serve-web.mjs
+USER 65532:65532
+ENV HOST=0.0.0.0 PORT=8081
+EXPOSE 8081
+HEALTHCHECK --interval=5s --timeout=3s --start-period=5s --retries=5 \
+  CMD ["/nodejs/bin/node", "-e", "fetch('http://127.0.0.1:8081/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["scripts/serve-web.mjs"]

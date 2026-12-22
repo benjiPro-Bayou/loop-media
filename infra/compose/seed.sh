@@ -18,9 +18,8 @@
 #   - earnings credited to each creator in the double-entry ledger
 #   - payouts (some pending approval, some approved) and 3 sandbox
 #     connectors, through the payments and integrations services
-# Needs curl and jq. If ffmpeg is installed each video is its own 4-second
-# clip; otherwise every video is the 2-second test clip. media-worker
-# transcodes them, so they play in the apps.
+# Needs curl and jq; runs on Linux and macOS (bash 3.2). media-worker
+# transcodes the videos, so they play in the apps.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 COMPOSE=(docker compose -f "${COMPOSE_FILE_PATH:-compose.dev.yml}")
@@ -29,7 +28,7 @@ TAG="#loopsample"
 say() { printf '%s\n' "$*"; }
 die() { printf 'seed: %s\n' "$*" >&2; exit 1; }
 sql() { "${COMPOSE[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d loop -qtA "$@"; }
-uuid() { cat /proc/sys/kernel/random/uuid; }
+. infra/compose/lib.sh # uuid, filesize (Linux and macOS)
 # The gateway allows 20 requests a second per address (burst 40); loops
 # that call the API many times pause between calls to stay under it.
 pace() { sleep 0.1; }
@@ -47,25 +46,45 @@ for u in maya.okafor leo.martins ana.silva kenji.watanabe finance finance-approv
 done
 password=$("${COMPOSE[@]}" exec -T vault-agent cat /secrets/keycloak-init/creator-password)
 
-declare -A token
+# token NAME -> access token. Files, not an associative array: macOS ships
+# bash 3.2, which has none.
+tokens=$(mktemp -d); work=$(mktemp -d); trap 'rm -rf "$tokens" "$work"' EXIT
+token() { cat "$tokens/$1"; }
 for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
   t=$(curl -sf "$BASE/auth/realms/loop/protocol/openid-connect/token" -d grant_type=password -d client_id=loop-dev-cli \
     -d "username=$u" --data-urlencode "password=$password" | jq -r .access_token)
   [ -n "$t" ] && [ "$t" != null ] || die "sign in as $u"
-  token[$u]=$t
+  printf %s "$t" >"$tokens/$u"
   curl -sf -H "Authorization: Bearer $t" "$BASE/v1/users/me" >/dev/null || die "create profile for $u"
 done
 
 say "2/7 videos"
-work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+# Eight looping clips, 6 seconds each: a moving gradient, a bouncing shape
+# and a quiet tone. Made with the media-worker image's own ffmpeg, so
+# nothing has to be installed. No magenta or orange: the classifier
+# stand-in (dev-classifier) would hold those for review.
+# first colour|second|third|shape|tone (Hz)
+looks=(
+  "0x3a7ca5|0x16425b|0xd9dcd6|0x81c3d7|262"
+  "0x9c6644|0x3b2417|0xe6ccb2|0xddb892|294"
+  "0x3ddc97|0x0b3d2e|0x46b1ff|0xeafff5|330"
+  "0x7ec8e3|0x2a3a8f|0xf4d6e2|0xffffff|349"
+  "0x58b368|0x103b22|0xd4f28a|0xf6ffe0|392"
+  "0x1d2b64|0x0a0a1a|0x8fb8de|0xf8e9a1|220"
+  "0x8b5a2b|0x2b140a|0xf5deb3|0xfff4dc|247"
+  "0x5b5f97|0x22223b|0xb8b8ff|0xfffffb|277"
+)
 clip() { # n -> file
-  local f="$work/clip$1.mp4"
-  if command -v ffmpeg >/dev/null; then
-    local hues=(0 60 120 200 280 330)
-    ffmpeg -loglevel error -f lavfi -i "color=c=0x1a1917:s=720x1280:d=4,hue=h=${hues[$(($1 % 6))]}" \
-      -f lavfi -i "sine=frequency=$((220 + $1 * 40)):duration=4" -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac "$f"
-  else
-    cp backend/internal/media/testdata/clip.mp4 "$f" # a real 2-second clip
+  local f="$work/clip$(($1 % ${#looks[@]})).mp4" c0 c1 c2 shape hz
+  if [ ! -s "$f" ]; then
+    IFS='|' read -r c0 c1 c2 shape hz <<<"${looks[$(($1 % ${#looks[@]}))]}"
+    "${COMPOSE[@]}" run --rm -T --no-deps --entrypoint ffmpeg media-worker -nostdin -loglevel error \
+      -f lavfi -i "gradients=s=720x1280:d=6:r=30:speed=0.02:c0=$c0:c1=$c1:c2=$c2:n=3:type=radial" \
+      -f lavfi -i "color=c=$shape:s=160x160:r=30:d=6" -f lavfi -i "sine=frequency=$hz:duration=6" \
+      -filter_complex "[0][1]overlay=x='(W-w)/2+(W-w)/2*sin(2*PI*t/6)':y='(H-h)/2+(H-h)/3*cos(2*PI*t/3)',format=yuv420p[v];[2]volume=0.1[a]" \
+      -map '[v]' -map '[a]' -c:v libx264 -preset veryfast -b:v 1500k -c:a aac \
+      -movflags frag_keyframe+empty_moov -f mp4 pipe:1 </dev/null >"$f" 2>/dev/null && [ -s "$f" ] ||
+      cp backend/internal/media/testdata/clip.mp4 "$f" # a real 2-second clip
   fi
   echo "$f"
 }
@@ -93,13 +112,13 @@ videos=()
 i=0
 for entry in "${captions[@]}"; do
   u=${entry%%|*}; caption=${entry#*|}
-  f=$(clip "$i"); size=$(stat -c %s "$f")
+  f=$(clip "$i"); size=$(filesize "$f")
   body=$(jq -nc --arg c "$caption" --argjson s "$size" '{content_type:"video/mp4", size_bytes:$s, caption:$c}')
-  up=$(curl -sf -H "Authorization: Bearer ${token[$u]}" -H "Idempotency-Key: $(uuid)" -H 'Content-Type: application/json' \
+  up=$(curl -sf -H "Authorization: Bearer $(token "$u")" -H "Idempotency-Key: $(uuid)" -H 'Content-Type: application/json' \
     -d "$body" "$BASE/v1/videos/uploads") || die "start upload $i"
   vid=$(jq -r .video_id <<<"$up"); url=$(jq -r .upload_url <<<"$up")
   curl -sf -X PUT -H 'Content-Type: video/mp4' --data-binary @"$f" "$url" -o /dev/null || die "upload $i to object storage"
-  curl -sf -X POST -H "Authorization: Bearer ${token[$u]}" "$BASE/v1/videos/$vid/complete" -o /dev/null || die "complete upload $i"
+  curl -sf -X POST -H "Authorization: Bearer $(token "$u")" "$BASE/v1/videos/$vid/complete" -o /dev/null || die "complete upload $i"
   videos+=("$vid|$u")
   i=$((i + 1))
 done
@@ -107,7 +126,7 @@ done
 for v in "${videos[@]}"; do
   vid=${v%%|*}; owner=${v#*|}; state=""
   for _ in $(seq 1 120); do
-    state=$(curl -sf -H "Authorization: Bearer ${token[$owner]}" "$BASE/v1/videos/$vid" | jq -r .state) || state=""
+    state=$(curl -sf -H "Authorization: Bearer $(token "$owner")" "$BASE/v1/videos/$vid" | jq -r .state) || state=""
     [ "$state" = published ] && break
     [ "$state" = rejected ] && die "video $vid was rejected by the media pipeline"
     sleep 2
@@ -127,7 +146,7 @@ for v in "${videos[@]}"; do
     [ "$u" = "$owner" ] && continue
     k=$((k + 1)); [ $(((c + k) % 3)) = 0 ] && continue # not everyone comments on everything
     body=$(jq -nc --arg b "${lines[$(((c + k) % ${#lines[@]}))]}" '{body:$b}')
-    curl -sf -H "Authorization: Bearer ${token[$u]}" -H "Idempotency-Key: $(uuid)" -H 'Content-Type: application/json' \
+    curl -sf -H "Authorization: Bearer $(token "$u")" -H "Idempotency-Key: $(uuid)" -H 'Content-Type: application/json' \
       -d "$body" "$BASE/v1/videos/$vid/comments" -o /dev/null || die "comment on $vid"
     c=$((c + 1))
   done
@@ -139,7 +158,7 @@ f=0
 for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
   for o in maya.okafor leo.martins ana.silva kenji.watanabe; do
     [ "$u" = "$o" ] && continue
-    curl -sf -X PUT -H "Authorization: Bearer ${token[$u]}" "$BASE/v1/users/$(idof "$o")/follow" -o /dev/null || die "$u follow $o"
+    curl -sf -X PUT -H "Authorization: Bearer $(token "$u")" "$BASE/v1/users/$(idof "$o")/follow" -o /dev/null || die "$u follow $o"
     pace
     f=$((f + 1))
   done
@@ -152,7 +171,7 @@ for v in "${videos[@]}"; do
   for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
     [ "$u" = "$owner" ] && continue
     k=$((k + 1)); [ $(((n + k) % 4)) = 0 ] && continue # uneven, so some videos rank higher
-    curl -sf -X PUT -H "Authorization: Bearer ${token[$u]}" "$BASE/v1/videos/$vid/like" -o /dev/null || die "$u like $vid"
+    curl -sf -X PUT -H "Authorization: Bearer $(token "$u")" "$BASE/v1/videos/$vid/like" -o /dev/null || die "$u like $vid"
     pace
     l=$((l + 1))
   done
@@ -161,14 +180,14 @@ done
 say "   $f follows, $l likes"
 
 say "5/7 coins"
-pack=$(curl -sf -H "Authorization: Bearer ${token[maya.okafor]}" "$BASE/v1/coins/packs?currency=ETB" |
+pack=$(curl -sf -H "Authorization: Bearer $(token maya.okafor)" "$BASE/v1/coins/packs?currency=ETB" |
   jq -r '[.items[] | select(.coins <= 700)] | max_by(.coins) | "\(.id) \(.coins) \(.price.minor_units)"') || die "coin packs"
 read -r pack_id pack_coins pack_minor <<<"$pack"
 [ -n "$pack_id" ] && [ "$pack_id" != null ] || die "no ETB coin pack"
 for u in maya.okafor leo.martins ana.silva kenji.watanabe; do
   bought=0
   while [ "$bought" -lt 700 ]; do
-    p=$(curl -sf -H "Authorization: Bearer ${token[$u]}" -H "Idempotency-Key: $(uuid)" -H 'Content-Type: application/json' \
+    p=$(curl -sf -H "Authorization: Bearer $(token "$u")" -H "Idempotency-Key: $(uuid)" -H 'Content-Type: application/json' \
       -d "{\"pack_id\":\"$pack_id\"}" "$BASE/v1/coins/purchases") || die "start coin purchase for $u"
     ref=$(jq -r .checkout_url <<<"$p" | sed -n 's/.*ref=\([^&]*\).*/\1/p')
     curl -sf --noproxy '*' -o /dev/null -d "ref=$ref" -d currency=ETB -d "amount=$pack_minor" -d result=paid \
@@ -190,7 +209,7 @@ bash infra/compose/dev-credit.sh "$(idof creator)" USD 150000 >/dev/null
 say "   credited 5 creators"
 
 say "7/7 payouts and connectors"
-"${COMPOSE[@]}" --profile tools run --rm -T dev-seed \
+"${COMPOSE[@]}" --profile tools run --rm -T --no-deps dev-seed \
   -finance "$(idof finance)" -approver "$(idof finance-approver)" -admin "$(idof admin)" \
   -payee "$(idof maya.okafor)" -payee "$(idof leo.martins)" -payee "$(idof ana.silva)" -payee "$(idof kenji.watanabe)" |
   sed 's/^/   /'

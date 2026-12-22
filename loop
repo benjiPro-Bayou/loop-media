@@ -1,0 +1,175 @@
+#!/usr/bin/env bash
+# Runs the whole of Loop on your own computer (macOS or Linux).
+#
+#   ./loop start            build and start everything, add sample data, show the addresses
+#   ./loop start --full     the same with the full virus database and the logs, metrics and traces stack
+#   ./loop stop             stop; your data is kept
+#   ./loop status           what is running
+#   ./loop accounts         sign-in names and passwords
+#   ./loop phone            connect an Android phone (USB) or emulator to this Loop
+#   ./loop reset-otp NAME   lost the authenticator app: enrol again at the next sign-in
+#   ./loop logs [SERVICE]   follow the logs
+#   ./loop check            end-to-end check of the running stack
+#   ./loop reset            delete all local data and start from nothing next time
+#
+# Guide: docs/local-setup.md
+#
+# Needs Docker, curl and jq. Written for bash 3.2, the version macOS ships.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+say() { printf '%s\n' "$*"; }
+die() { printf '\nloop: %s\n' "$*" >&2; exit 1; }
+
+# Which mode is in use is remembered, so stop, logs and start agree.
+MODE_FILE=.loop-local
+mode() { cat "$MODE_FILE" 2>/dev/null || echo lite; }
+dc() {
+  if [ "$(mode)" = full ]; then
+    docker compose -f compose.dev.yml -f compose.phone-web.yml "$@"
+  else
+    docker compose -f compose.dev.yml -f compose.phone-web.yml -f compose.local.yml "$@"
+  fi
+}
+
+# Laptop mode starts these and what they depend on: everything except
+# prometheus, alertmanager, loki, alloy, docker-proxy and tempo.
+LITE="gateway media-worker live-tls dev-pay dev-fcm mailpit web-client admin-portal finance-portal helpdesk-portal business-portal phone-web"
+# Images made from this repository, smallest set first.
+BUILDS="minio minio-init oauth2-proxy migrate core-api media-worker dev-pay dev-fcm dev-classifier dev-seed web-client admin-portal finance-portal helpdesk-portal business-portal phone-web"
+PORTS="1936 3000 3001 3002 3003 3004 4004 4005 4006 8025 8080 8081 9000"
+
+need_docker() {
+  command -v docker >/dev/null 2>&1 || die "Docker is not installed. Install Docker Desktop from https://www.docker.com/products/docker-desktop/, open it once, then run this again."
+  docker info >/dev/null 2>&1 || die "Docker is installed but not running. Open Docker Desktop, wait until it says it is running, then run this again."
+  local v major minor
+  v=$(docker compose version --short 2>/dev/null) || die "Docker Compose is missing. Update Docker Desktop."
+  v=${v#v}; major=${v%%.*}; minor=${v#*.}; minor=${minor%%.*}
+  if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 27 ]; }; then
+    die "Docker Compose $v is too old; 2.27 or later is needed. Update Docker Desktop."
+  fi
+}
+
+port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+preflight() {
+  local missing="" p busy="" mem want
+  for p in curl jq; do command -v "$p" >/dev/null 2>&1 || missing="$missing $p"; done
+  [ -z "$missing" ] || die "missing:$missing. On a Mac: brew install$missing"
+  if [ -z "$(dc ps -q 2>/dev/null)" ]; then
+    for p in $PORTS; do if port_busy "$p"; then busy="$busy $p"; fi; done
+    [ -z "$busy" ] || die "these ports are used by another program:$busy. Close it (on a Mac, 'lsof -nP -iTCP:PORT -sTCP:LISTEN' names it) and run this again."
+  fi
+  mem=$(($(docker info -f '{{.MemTotal}}') / 1048576))
+  want=5500; [ "$(mode)" = full ] && want=9500
+  if [ "$mem" -lt "$want" ]; then
+    say "Note: Docker has $((mem / 1024)).$((mem % 1024 * 10 / 1024)) GB of memory; about $((want / 1000)) GB or more is recommended here."
+    say "If something stops by itself, raise it in Docker Desktop: Settings > Resources > Memory."
+  fi
+}
+
+build() {
+  # One image at a time: building them all at once can run a laptop out of memory.
+  local n=0 total s
+  total=$(set -- $BUILDS; echo $#)
+  for s in $BUILDS; do
+    n=$((n + 1))
+    say "   building $n of $total: $s"
+    dc --profile tools build -q "$s" >/dev/null || die "building $s failed. The lines above say why; running ./loop start again continues where it stopped."
+  done
+}
+
+password() { dc exec -T vault-agent cat "/secrets/keycloak-init/$1-password"; }
+
+addresses() {
+  cat <<TXT
+
+Loop is running. Open:
+
+  Web app            http://localhost:3000
+  Phone app          http://localhost:8081   (in the browser; for a real phone see ./loop phone)
+  Admin portal       http://localhost:3001   sign in as admin (or staff, for moderation)
+  Finance portal     http://localhost:3002   finance, finance-approver
+  Help desk portal   http://localhost:3003   staff
+  Business portal    http://localhost:3004   staff
+  Emails it sends    http://localhost:8025
+TXT
+}
+
+accounts() {
+  local c
+  c=$(password creator) || die "Loop is not running. Start it with ./loop start"
+  cat <<TXT
+
+Accounts (made on this computer, for this computer only):
+
+  creator, maya.okafor, leo.martins, ana.silva, kenji.watanabe
+                     $c
+  staff              $(password staff)
+  finance            $(password finance)
+  finance-approver   $(password finance-approver)
+  admin              $(password admin-user)
+
+The portals ask for an authenticator app (Google Authenticator or similar):
+scan the code once per account. Phone number sign-up: the code is always 123456.
+TXT
+}
+
+start() {
+  case "${1:-}" in
+    "") ;;
+    --full) echo full >"$MODE_FILE" ;;
+    --lite) echo lite >"$MODE_FILE" ;;
+    *) die "unknown option $1 (use --full or --lite)" ;;
+  esac
+  need_docker
+  preflight
+  say "1/3 Building (the first time downloads a few GB and takes 10 to 30 minutes; later only what changed)"
+  build
+  say "2/3 Starting (1 to 5 minutes)"
+  local services=$LITE
+  [ "$(mode)" = full ] && services=""
+  # shellcheck disable=SC2086 # a list of service names
+  if ! dc up -d --wait --wait-timeout 900 --quiet-pull $services; then
+    say ""
+    dc ps -a --format '{{.Service}}\t{{.Status}}' | grep -vE 'healthy\)|Exited \(0\)' || true
+    die "not everything started; the list above shows what is not ready. ./loop logs SERVICE says why. Running ./loop start again is safe."
+  fi
+  say "3/3 Sample data (first time only, 1 to 3 minutes)"
+  bash infra/compose/seed.sh || die "the sample data did not finish, but Loop itself is running. To try again: bash infra/compose/seed.sh --force"
+  addresses
+  accounts
+}
+
+phone() {
+  local adb=adb p
+  command -v adb >/dev/null 2>&1 || adb="$HOME/Library/Android/sdk/platform-tools/adb"
+  [ -x "$adb" ] || command -v "$adb" >/dev/null 2>&1 || die "adb is not installed. On a Mac: brew install --cask android-platform-tools"
+  "$adb" get-state >/dev/null 2>&1 || die "no phone found. Turn on USB debugging on the phone, connect it with a cable, and accept the question it shows. With several devices, set ANDROID_SERIAL."
+  # API and sign-in, uploads, LIVE, test checkout.
+  for p in 8080 9000 1936 4005; do "$adb" reverse "tcp:$p" "tcp:$p" >/dev/null; done
+  say "The phone now reaches this Loop at http://localhost:8080, which is the test app's default server."
+  say "Run this again after unplugging the phone. The app itself: docs/manuals/testers.md."
+}
+
+cmd=${1:-help}
+[ $# -eq 0 ] || shift
+case "$cmd" in
+  start) start "$@" ;;
+  stop) need_docker; dc --profile tools down --remove-orphans; say "Stopped. Your data is kept; ./loop start continues." ;;
+  status) need_docker; dc ps -a --format 'table {{.Service}}\t{{.Status}}' ;;
+  accounts) need_docker; accounts ;;
+  phone) phone ;;
+  reset-otp) need_docker; [ $# -eq 1 ] || die "usage: ./loop reset-otp NAME"; bash infra/compose/dev-reset-otp.sh "$1"; say "$1 sets up the authenticator again at the next sign-in." ;;
+  logs) need_docker; dc logs --tail 100 -f "$@" ;;
+  check) need_docker; if [ "$(mode)" = full ]; then bash infra/compose/smoke-test.sh; else LOOP_SMOKE_LITE=1 bash infra/compose/smoke-test.sh; fi ;;
+  reset)
+    need_docker
+    if [ "${1:-}" != --yes ]; then
+      printf 'This deletes every local account, video and message in this Loop. Type yes to go on: '
+      read -r answer; [ "$answer" = yes ] || die "nothing was deleted"
+    fi
+    dc --profile tools down -v --remove-orphans; say "Deleted. ./loop start begins from nothing." ;;
+  help | -h | --help) sed -n '2,/^# Guide/p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command $cmd; ./loop help lists them" ;;
+esac
