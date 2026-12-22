@@ -8,7 +8,8 @@ image classifier are local stand-ins; nothing leaves the computer.
 
 - **Docker Desktop**, open and running
   (<https://www.docker.com/products/docker-desktop/>; on Apple silicon pick
-  the Apple chip version). Give it at least 6 GB of memory: Settings >
+  the Apple chip version). Give it at least 4 GB of memory (6 GB if the Mac
+  has 16 GB or more): Settings >
   Resources > Memory. 25 GB of free disk is enough.
 - **git**, **curl** and **jq**. Recent macOS has all three (git comes with
   `xcode-select --install`); if jq is missing: `brew install jq`.
@@ -66,7 +67,8 @@ and never talks to a server.
 
 ## 5. Laptop mode and full mode
 
-`./loop start` uses less memory than the full development stack:
+`./loop start` uses about 2 GB of memory once it runs, much less than the
+full development stack:
 
 - The virus scanner knows only the harmless EICAR test file, not real
   viruses. Only upload files you trust.

@@ -64,9 +64,9 @@ preflight() {
     [ -z "$busy" ] || die "these ports are used by another program:$busy. Close it (on a Mac, 'lsof -nP -iTCP:PORT -sTCP:LISTEN' names it) and run this again."
   fi
   mem=$(($(docker info -f '{{.MemTotal}}') / 1048576))
-  want=5500; [ "$(mode)" = full ] && want=9500
+  want=3700; [ "$(mode)" = full ] && want=9500
   if [ "$mem" -lt "$want" ]; then
-    say "Note: Docker has $((mem / 1024)).$((mem % 1024 * 10 / 1024)) GB of memory; about $((want / 1000)) GB or more is recommended here."
+    say "Note: Docker has $((mem / 1024)).$((mem % 1024 * 10 / 1024)) GB of memory; about $((want / 900)) GB or more is needed here."
     say "If something stops by itself, raise it in Docker Desktop: Settings > Resources > Memory."
   fi
 }
