@@ -17,9 +17,11 @@ mkdir -p backups/zap && chmod 777 backups/zap
 # The live event stream (/events, ADR 0032) stays open until the token
 # expires, so every attack request on it would hang until ZAP's timeout;
 # its auth and limits are covered by the integration tests instead.
-awk '/^  \/events:$/ {skip=1; next} skip && /^  \/[a-z]/ {skip=0} !skip' \
+# Closing the account (ADR 0066) is left out too: it would answer the rest
+# of the scan, and the load test after it, with 403 account-closed.
+awk '/^  \/(events|users\/me\/closure):$/ {skip=1; next} skip && /^(  \/)?[a-z]/ {skip=0} !skip' \
   backend/api/openapi/core-api.v1.yaml > backups/zap/openapi.yaml
-grep -q '^  /events:' backups/zap/openapi.yaml && { echo "could not drop /events from the ZAP spec" >&2; exit 1; }
+grep -qE '^  /(events|users/me/closure):' backups/zap/openapi.yaml && { echo "could not drop paths from the ZAP spec" >&2; exit 1; }
 cp security/scan/zap-rules.tsv backups/zap/rules.tsv
 docker run --rm --network host -v "$PWD/backups/zap:/zap/wrk:rw" \
   -e ZAP_AUTH_HEADER=Authorization -e ZAP_AUTH_HEADER_VALUE="Bearer $token" \
