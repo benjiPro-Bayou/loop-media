@@ -55,12 +55,16 @@ type Gift struct {
 	Coins int64
 }
 
-// GiftSend is a gift a viewer sent.
+// GiftSend is a gift someone sent: during a LIVE stream, or for a comment.
 type GiftSend struct {
-	ID        uuid.UUID
-	SenderID  uuid.UUID
+	ID       uuid.UUID
+	SenderID uuid.UUID
+	// CreatorID is who receives it: the LIVE creator or the comment's author.
 	CreatorID uuid.UUID
-	StreamID  uuid.UUID
+	// StreamID is set for LIVE gifts, VideoID and CommentID for comment gifts.
+	StreamID  *uuid.UUID
+	VideoID   *uuid.UUID
+	CommentID *uuid.UUID
 	GiftID    uuid.UUID
 	Count     int
 	Coins     int64
@@ -124,8 +128,8 @@ func (s *service) SendGift(ctx context.Context, streamID, giftID uuid.UUID, coun
 	if err != nil {
 		return GiftSend{}, err
 	}
-	if count < 1 || count > MaxGiftCount {
-		return GiftSend{}, httpx.Validation("", httpx.FieldError{Field: "count", Message: "must be 1 to 99"})
+	if err := checkCount(count); err != nil {
+		return GiftSend{}, err
 	}
 	if s.streams == nil {
 		return GiftSend{}, httpx.Unprocessable("gifts-unavailable", "Gifts are not available", "this server has no LIVE streaming")
@@ -137,38 +141,71 @@ func (s *service) SendGift(ctx context.Context, streamID, giftID uuid.UUID, coun
 	if creator == p.UserID {
 		return GiftSend{}, httpx.Unprocessable("gift-to-self", "You can't send yourself a gift", "gifts go to the creator of someone else's stream")
 	}
-	g, err := s.q.GetGift(ctx, giftID)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !g.Active) {
-		return GiftSend{}, httpx.Validation("", httpx.FieldError{Field: "gift_id", Message: "is not a gift on sale"})
-	} else if err != nil {
+	g, err := s.giftOnSale(ctx, giftID)
+	if err != nil {
 		return GiftSend{}, err
 	}
-	total := g.Coins * int64(count)
+	out, err := s.spend(ctx, p.UserID, giftTarget{to: creator, stream: uuid.NullUUID{UUID: streamID, Valid: true}}, g, count, nil)
+	if err != nil {
+		return GiftSend{}, err
+	}
+	if _, err := s.streams.AnnounceGift(ctx, streamID, p.UserID, live.ChatGift{ID: g.ID, Name: g.Name, Icon: g.Icon, Coins: g.Coins, Count: count}); err != nil {
+		// The gift and its money stand; only the chat line is missing.
+		slog.ErrorContext(ctx, "coins: gift not announced in chat", "gift_send", out.ID, "err", err)
+	}
+	return out, nil
+}
+
+func checkCount(count int) error {
+	if count < 1 || count > MaxGiftCount {
+		return httpx.Validation("", httpx.FieldError{Field: "count", Message: "must be 1 to 99"})
+	}
+	return nil
+}
+
+func (s *service) giftOnSale(ctx context.Context, id uuid.UUID) (store.CoinsGift, error) {
+	g, err := s.q.GetGift(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !g.Active) {
+		return g, httpx.Validation("", httpx.FieldError{Field: "gift_id", Message: "is not a gift on sale"})
+	}
+	return g, err
+}
+
+// giftTarget is who receives a gift and what it is for.
+type giftTarget struct {
+	to                     uuid.UUID
+	stream, video, comment uuid.NullUUID
+}
+
+// spend takes count gifts out of sender's wallet and credits the receiver's
+// earnings, on hold. also, if set, runs in the same transaction.
+func (s *service) spend(ctx context.Context, sender uuid.UUID, to giftTarget, g store.CoinsGift, count int, also func(tx pgx.Tx, send store.CoinsGiftSend) error) (GiftSend, error) {
+	creator, total := to.to, g.Coins*int64(count)
 	now := s.now()
 	var out GiftSend
-	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err := db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		bal, err := walletBalance(ctx, tx, p.UserID)
+		bal, err := walletBalance(ctx, tx, sender)
 		if err != nil {
 			return err
 		}
 		if bal < total {
 			return httpx.Unprocessable("insufficient-coins", "Not enough coins", "buy more coins to send this gift")
 		}
-		send, err := q.InsertGiftSend(ctx, store.InsertGiftSendParams{ID: uuid.New(), SenderID: p.UserID, CreatorID: creator, StreamID: streamID,
-			GiftID: g.ID, Count: int32(count), Coins: total, ReleaseAt: now.Add(s.hold)}) // #nosec G115 -- count is 1 to 99
+		send, err := q.InsertGiftSend(ctx, store.InsertGiftSendParams{ID: uuid.New(), SenderID: sender, CreatorID: creator,
+			StreamID: to.stream, VideoID: to.video, CommentID: to.comment, GiftID: g.ID, Count: int32(count), Coins: total, ReleaseAt: now.Add(s.hold)}) // #nosec G115 -- count is 1 to 99
 		if err != nil {
 			return err
 		}
 		// Coins: from the sender's wallet to coins spent.
-		if err := payments.PostTx(ctx, tx, "gift_sent", send.ID, p.UserID, payments.CoinCurrency,
-			payments.Leg{Code: payments.AccountCoinWallet, Owner: p.UserID, Amount: total},
+		if err := payments.PostTx(ctx, tx, "gift_sent", send.ID, sender, payments.CoinCurrency,
+			payments.Leg{Code: payments.AccountCoinWallet, Owner: sender, Amount: total},
 			payments.Leg{Code: payments.AccountCoinSpent, Amount: -total}); err != nil {
 			return err
 		}
 		// Money: the share of what the sender paid for these coins becomes
 		// revenue, per currency they paid in.
-		liab, err := payments.OwnerBalancesTx(ctx, tx, payments.AccountCoinLiability, p.UserID)
+		liab, err := payments.OwnerBalancesTx(ctx, tx, payments.AccountCoinLiability, sender)
 		if err != nil {
 			return err
 		}
@@ -186,8 +223,8 @@ func (s *service) SendGift(ctx context.Context, streamID, giftID uuid.UUID, coun
 			if total < bal {
 				release = mulDiv(held, total, bal)
 			}
-			if err := payments.PostTx(ctx, tx, "gift_sent", send.ID, p.UserID, c,
-				payments.Leg{Code: payments.AccountCoinLiability, Owner: p.UserID, Amount: release},
+			if err := payments.PostTx(ctx, tx, "gift_sent", send.ID, sender, c,
+				payments.Leg{Code: payments.AccountCoinLiability, Owner: sender, Amount: release},
 				payments.Leg{Code: payments.AccountGiftRevenue, Amount: -release}); err != nil {
 				return err
 			}
@@ -199,7 +236,7 @@ func (s *service) SendGift(ctx context.Context, streamID, giftID uuid.UUID, coun
 		}
 		diamonds := t.Diamonds + total
 		held := creatorShare(diamonds)
-		if err := payments.PostTx(ctx, tx, "gift_earnings", send.ID, p.UserID, EarningsCurrency,
+		if err := payments.PostTx(ctx, tx, "gift_earnings", send.ID, sender, EarningsCurrency,
 			payments.Leg{Code: payments.AccountGiftCreatorShare, Amount: held - t.HeldMinor},
 			payments.Leg{Code: payments.AccountEarningsHold, Owner: creator, Amount: -(held - t.HeldMinor)}); err != nil {
 			return err
@@ -207,25 +244,31 @@ func (s *service) SendGift(ctx context.Context, streamID, giftID uuid.UUID, coun
 		if err := q.UpdateCreatorHeld(ctx, store.UpdateCreatorHeldParams{CreatorID: creator, Diamonds: diamonds, HeldMinor: held}); err != nil {
 			return err
 		}
-		if err := q.InsertTransaction(ctx, store.InsertTransactionParams{ID: uuid.New(), UserID: p.UserID, Kind: KindGiftSent, Coins: -total, Reference: send.ID}); err != nil {
+		if err := q.InsertTransaction(ctx, store.InsertTransactionParams{ID: uuid.New(), UserID: sender, Kind: KindGiftSent, Coins: -total, Reference: send.ID}); err != nil {
 			return err
 		}
 		out = toGiftSend(send)
 		out.Balance = bal - total
+		if also != nil {
+			return also(tx, send)
+		}
 		return nil
 	})
 	if err != nil {
 		return GiftSend{}, err
 	}
-	if _, err := s.streams.AnnounceGift(ctx, streamID, p.UserID, live.ChatGift{ID: g.ID, Name: g.Name, Icon: g.Icon, Coins: g.Coins, Count: count}); err != nil {
-		// The gift and its money stand; only the chat line is missing.
-		slog.ErrorContext(ctx, "coins: gift not announced in chat", "gift_send", out.ID, "err", err)
-	}
 	return out, nil
 }
 
+func ptrID(n uuid.NullUUID) *uuid.UUID {
+	if !n.Valid {
+		return nil
+	}
+	return &n.UUID
+}
+
 func toGiftSend(r store.CoinsGiftSend) GiftSend {
-	return GiftSend{ID: r.ID, SenderID: r.SenderID, CreatorID: r.CreatorID, StreamID: r.StreamID, GiftID: r.GiftID, Count: int(r.Count),
+	return GiftSend{ID: r.ID, SenderID: r.SenderID, CreatorID: r.CreatorID, StreamID: ptrID(r.StreamID), VideoID: ptrID(r.VideoID), CommentID: ptrID(r.CommentID), GiftID: r.GiftID, Count: int(r.Count),
 		Coins: r.Coins, CreatedAt: r.CreatedAt, ReleaseAt: r.ReleaseAt}
 }
 

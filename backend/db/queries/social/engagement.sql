@@ -48,7 +48,7 @@ SELECT
 -- name: VideoStats :one
 SELECT
     (SELECT count(*) FROM social.likes l WHERE l.video_id = sqlc.arg(video_id))::bigint AS likes,
-    (SELECT count(*) FROM social.comments c WHERE c.video_id = sqlc.arg(video_id))::bigint AS comments,
+    (SELECT count(*) FROM social.comments c WHERE c.video_id = sqlc.arg(video_id) AND c.deleted_at IS NULL)::bigint AS comments,
     (SELECT count(*) FROM social.saves s WHERE s.video_id = sqlc.arg(video_id))::bigint AS saves,
     EXISTS (SELECT 1 FROM social.likes l2 WHERE l2.video_id = sqlc.arg(video_id) AND l2.user_id = sqlc.arg(viewer_id)) AS liked,
     EXISTS (SELECT 1 FROM social.saves s2 WHERE s2.video_id = sqlc.arg(video_id) AND s2.user_id = sqlc.arg(viewer_id)) AS saved;
@@ -62,7 +62,8 @@ SELECT EXISTS (SELECT 1 FROM social.follows WHERE follower_id = sqlc.arg(followe
 -- on every page of one scroll.
 SELECT ids.video_id::uuid AS video_id,
     (SELECT count(*) FROM social.likes l WHERE l.video_id = ids.video_id AND l.created_at <= sqlc.arg(as_of)::timestamptz)::bigint AS likes,
-    (SELECT count(*) FROM social.comments c WHERE c.video_id = ids.video_id AND c.created_at <= sqlc.arg(as_of)::timestamptz)::bigint AS comments,
+    (SELECT count(*) FROM social.comments c WHERE c.video_id = ids.video_id AND c.created_at <= sqlc.arg(as_of)::timestamptz
+        AND (c.deleted_at IS NULL OR c.deleted_at > sqlc.arg(as_of)::timestamptz))::bigint AS comments,
     (SELECT count(*) FROM social.saves s WHERE s.video_id = ids.video_id AND s.created_at <= sqlc.arg(as_of)::timestamptz)::bigint AS saves
 FROM unnest(sqlc.arg(video_ids)::uuid[]) AS ids(video_id);
 

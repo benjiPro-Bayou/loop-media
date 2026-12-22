@@ -354,8 +354,23 @@ paths:
       operationId: listComments
       tags: [comments]
       summary: List comments on a video
-      description: Oldest first.
+      description: >-
+        Top-level comments (ADR 0059): `replies_count` says how many replies
+        each has. `oldest` lists the oldest first; `top` starts with the
+        comment the creator pinned (on the first page, on top of `limit`),
+        then the most liked. Comments by people the caller blocked or was
+        blocked by are left out. Keep the same `sort` when following
+        `next_cursor`.
       parameters:
+        - name: sort
+          in: query
+          required: false
+          description: Order of the comments.
+          schema:
+            type: string
+            enum: [oldest, top]
+            x-enum-varnames: [CommentSortOldest, CommentSortTop]
+            default: oldest
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -372,8 +387,14 @@ paths:
                       - id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
                         video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
                         author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        parent_id: null
                         body: Love this
                         created_at: "2026-12-08T10:06:00Z"
+                        edited_at: null
+                        likes_count: 0
+                        replies_count: 0
+                        liked: false
+                        pinned: false
                     next_cursor: null
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -389,7 +410,7 @@ paths:
       operationId: createComment
       tags: [comments]
       summary: Add a comment
-      description: Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions.
+      description: Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions. With `parent_id` it is a reply (ADR 0059); replies are one level deep, so a reply to a reply joins the same top comment, and the author of the comment answered is notified.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -402,6 +423,10 @@ paths:
               comment:
                 value:
                   body: Love this
+              reply:
+                value:
+                  body: Same here
+                  parent_id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
       responses:
         "201":
           description: Comment created.
@@ -415,12 +440,313 @@ paths:
                     id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
                     video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
                     author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    parent_id: null
                     body: Love this
                     created_at: "2026-12-08T10:06:00Z"
+                    edited_at: null
+                    likes_count: 0
+                    replies_count: 0
+                    liked: false
+                    pinned: false
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    get:
+      operationId: getComment
+      tags: [comments]
+      summary: Get a comment
+      description: A comment or reply on a video the caller may watch, for example to open the comment a notification is about.
+      responses:
+        "200":
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+              examples:
+                comment:
+                  value:
+                    id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    parent_id: null
+                    body: Love this
+                    created_at: "2026-12-08T10:06:00Z"
+                    edited_at: null
+                    likes_count: 0
+                    replies_count: 0
+                    liked: false
+                    pinned: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: editComment
+      tags: [comments]
+      summary: Edit your comment
+      description: >-
+        Replaces the text of the caller's own comment and marks it edited
+        (ADR 0059). The text passes the same safety filter as a new comment.
+        Mentions added by an edit notify nobody. Sending the same text again
+        changes nothing. Someone else's comment is a 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditCommentRequest"
+            examples:
+              edit:
+                value:
+                  body: Love this so much
+      responses:
+        "200":
+          description: The comment as it reads now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+              examples:
+                edited:
+                  value:
+                    id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    parent_id: null
+                    body: Love this so much
+                    created_at: "2026-12-08T10:06:00Z"
+                    edited_at: "2026-12-08T10:09:00Z"
+                    likes_count: 0
+                    replies_count: 0
+                    liked: false
+                    pinned: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteComment
+      tags: [comments]
+      summary: Delete a comment
+      description: >-
+        Removes a comment and its replies. Its author can delete it, and so
+        can the creator of the video it is on; anyone else gets a 403.
+        Gifts it received stay with its author.
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}/replies:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    get:
+      operationId: listReplies
+      tags: [comments]
+      summary: List the replies to a comment
+      description: Oldest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of replies.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}/like:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    put:
+      operationId: likeComment
+      tags: [comments]
+      summary: Like a comment
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Liked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unlikeComment
+      tags: [comments]
+      summary: Remove a like from a comment
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Not liked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}/pin:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    put:
+      operationId: pinComment
+      tags: [comments]
+      summary: Pin a comment on your video
+      description: The pinned comment leads the `top` order. Pinning another comment replaces it. Only the video's creator; replies cannot be pinned (422 `reply-not-pinnable`). Safe to repeat.
+      responses:
+        "204":
+          description: Pinned.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unpinComment
+      tags: [comments]
+      summary: Unpin a comment
+      description: Only the video's creator. Safe to repeat.
+      responses:
+        "204":
+          description: Not pinned.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}/gifts:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    post:
+      operationId: giftComment
+      tags: [comments, coins]
+      summary: Send a gift for a comment on your video
+      description: >-
+        A creator rewards a comment on their own video (ADR 0060). Spends
+        `count` x the gift's coins from the caller's wallet (422
+        `insufficient-coins`), credits the comment's author one diamond per
+        coin, shows the gift on the comment and notifies its author. The
+        author must have confirmed they are 18 or older (422
+        `gift-not-receivable`). Only the video's creator (403), never for
+        their own comment (422 `gift-to-self`).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GiftRequest"
+            examples:
+              star:
+                value:
+                  gift_id: 7c0a0003-0000-4000-8000-000000000020
+                  count: 1
+      responses:
+        "201":
+          description: The gift was sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentGiftSent"
+              examples:
+                sent:
+                  value:
+                    id: 8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c4e
+                    comment_id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    gift_id: 7c0a0003-0000-4000-8000-000000000020
+                    count: 1
+                    coins: 20
+                    balance: 1380
+                    created_at: "2026-12-12T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -1328,6 +1654,49 @@ paths:
                     decision_note: ""
                     created_at: "2026-12-09T20:31:00Z"
                     decided_at: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/comments/{comment_id}:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    get:
+      operationId: getCommentForReview
+      tags: [moderation]
+      summary: A reported comment
+      description: >-
+        What the comment says, what it said before each edit, and whether it
+        was deleted. Deleted comments can be read for 30 days and earlier
+        texts for 90. Deciding a comment report with `action_taken` removes
+        the comment. Moderator role and step-up MFA required.
+      responses:
+        "200":
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewComment"
+              examples:
+                comment:
+                  value:
+                    id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    body: Nothing to see here
+                    created_at: "2026-12-08T10:06:00Z"
+                    edited_at: "2026-12-08T10:09:00Z"
+                    deleted_at: null
+                    earlier:
+                      - body: Something unkind
+                        replaced_at: "2026-12-08T10:09:00Z"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -6506,7 +6875,7 @@ paths:
       operationId: listGifts
       tags: [coins]
       summary: Gift catalogue
-      description: Gifts a viewer can send during a LIVE stream, cheapest first. `icon` is a Material Symbols name.
+      description: Gifts to send during a LIVE stream or for a comment on your own video, cheapest first. `icon` is a Material Symbols name.
       responses:
         "200":
           description: The catalogue.
@@ -6584,6 +6953,8 @@ paths:
                       - id: 8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c4e
                         sender_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
                         stream_id: 1c3e5a7b-9d1f-4b3d-8f5a-7c9e1b3d5f7a
+                        video_id: null
+                        comment_id: null
                         gift_id: 7c0a0003-0000-4000-8000-000000000020
                         count: 2
                         coins: 40
@@ -9115,6 +9486,14 @@ components:
         type: integer
 
   parameters:
+    CommentId:
+      name: comment_id
+      in: path
+      required: true
+      description: Comment ID.
+      schema:
+        type: string
+        format: uuid
     TeenId:
       name: teen_id
       in: path
@@ -10323,7 +10702,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention]
+      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention, comment_reply, comment_gift]
 
     Notification:
       type: object
@@ -10348,7 +10727,7 @@ components:
           type: [string, "null"]
           format: uuid
         status:
-          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty.
+          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); for comment_gift, the gift's name; otherwise empty.
           type: string
         read: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -10597,10 +10976,111 @@ components:
           minLength: 1
           pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
           maxLength: 2000
+        parent_id:
+          type: string
+          format: uuid
+          description: The comment this one replies to, on the same video.
+
+    EditCommentRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
+          maxLength: 2000
 
     Comment:
       type: object
-      required: [id, video_id, author_id, body, created_at]
+      required: [id, video_id, author_id, parent_id, body, created_at, edited_at, likes_count, replies_count, liked, pinned]
+      properties:
+        id:
+          type: string
+          format: uuid
+        video_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        parent_id:
+          type: [string, "null"]
+          format: uuid
+          description: The top comment this reply is under; null for a top comment.
+        body:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: [string, "null"]
+          format: date-time
+          description: When its author last changed the text.
+        likes_count:
+          type: integer
+          format: int64
+        replies_count:
+          type: integer
+          format: int64
+        liked:
+          type: boolean
+          description: Whether the caller likes it.
+        pinned:
+          type: boolean
+          description: Whether the video's creator pinned it.
+        gifts:
+          $ref: "#/components/schemas/CommentGifts"
+
+    CommentGifts:
+      type: object
+      description: Gifts the video's creator sent for the comment. Left out when there are none.
+      required: [count, coins, name, icon]
+      properties:
+        count:
+          type: integer
+          format: int64
+        coins:
+          type: integer
+          format: int64
+          description: Coins of all of them.
+        name:
+          type: string
+          description: The most valuable gift.
+        icon:
+          type: string
+          description: Its Material Symbols name.
+
+    CommentGiftSent:
+      type: object
+      required: [id, comment_id, gift_id, count, coins, balance, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        comment_id:
+          type: string
+          format: uuid
+        gift_id:
+          type: string
+          format: uuid
+        count:
+          type: integer
+        coins:
+          type: integer
+          format: int64
+        balance:
+          type: integer
+          format: int64
+          description: The caller's coins after the gift.
+        created_at:
+          type: string
+          format: date-time
+
+    ReviewComment:
+      type: object
+      required: [id, video_id, author_id, body, created_at, edited_at, deleted_at, earlier]
       properties:
         id:
           type: string
@@ -10616,6 +11096,24 @@ components:
         created_at:
           type: string
           format: date-time
+        edited_at:
+          type: [string, "null"]
+          format: date-time
+        deleted_at:
+          type: [string, "null"]
+          format: date-time
+        earlier:
+          type: array
+          description: What it said before each edit, latest first.
+          items:
+            type: object
+            required: [body, replaced_at]
+            properties:
+              body:
+                type: string
+              replaced_at:
+                type: string
+                format: date-time
 
     CommentPage:
       type: object
@@ -10974,7 +11472,7 @@ components:
 
     GiftReceived:
       type: object
-      required: [id, sender_id, stream_id, gift_id, count, coins, created_at, release_at]
+      required: [id, sender_id, stream_id, video_id, comment_id, gift_id, count, coins, created_at, release_at]
       properties:
         id:
           type: string
@@ -10983,8 +11481,17 @@ components:
           type: string
           format: uuid
         stream_id:
-          type: string
+          type: [string, "null"]
           format: uuid
+          description: The LIVE stream, for a LIVE gift.
+        video_id:
+          type: [string, "null"]
+          format: uuid
+          description: The video, for a gift for a comment.
+        comment_id:
+          type: [string, "null"]
+          format: uuid
+          description: The comment, for a gift for a comment.
         gift_id:
           type: string
           format: uuid

@@ -65,7 +65,8 @@ type mention struct {
 }
 
 // mentioned works out who an event mentions and may be told: not the actor,
-// not the video's creator for a comment (they get the comment), nobody
+// not the video's creator for a comment (they get the comment) or whoever
+// it replies to (they get the reply), nobody
 // blocked either way, and only people whose mention setting lets the actor
 // reach them.
 func (a Audience) mentioned(ctx context.Context, id uuid.UUID, subject string, p payload, now time.Time) ([]mention, error) {
@@ -96,7 +97,7 @@ func (a Audience) mentioned(ctx context.Context, id uuid.UUID, subject string, p
 	var out []mention
 	for _, h := range handles {
 		to, ok := ids[h]
-		if !ok || to == actor || to == skip {
+		if !ok || to == actor || to == skip || to == p.ParentAuthorID {
 			continue
 		}
 		if a.Blocked != nil {
@@ -139,7 +140,7 @@ func (a Audience) wants(ctx context.Context, user uuid.UUID, kind string) (bool,
 	switch kind {
 	case KindLike:
 		return n.Likes, nil
-	case KindComment:
+	case KindComment, KindCommentReply:
 		return n.Comments, nil
 	case KindFollow:
 		return n.NewFollowers, nil

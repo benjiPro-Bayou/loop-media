@@ -95,9 +95,20 @@ WHERE creator_id = sqlc.arg(creator_id);
 SELECT * FROM coins.creator_totals WHERE creator_id = sqlc.arg(creator_id);
 
 -- name: InsertGiftSend :one
-INSERT INTO coins.gift_sends (id, sender_id, creator_id, stream_id, gift_id, count, coins, release_at)
-VALUES (sqlc.arg(id), sqlc.arg(sender_id), sqlc.arg(creator_id), sqlc.arg(stream_id), sqlc.arg(gift_id), sqlc.arg(count), sqlc.arg(coins), sqlc.arg(release_at))
+INSERT INTO coins.gift_sends (id, sender_id, creator_id, stream_id, video_id, comment_id, gift_id, count, coins, release_at)
+VALUES (sqlc.arg(id), sqlc.arg(sender_id), sqlc.arg(creator_id), sqlc.arg(stream_id), sqlc.arg(video_id), sqlc.arg(comment_id),
+        sqlc.arg(gift_id), sqlc.arg(count), sqlc.arg(coins), sqlc.arg(release_at))
 RETURNING *;
+
+-- name: CommentGiftTotals :many
+-- Gifts on each comment, named after the most valuable one. Gifts taken
+-- back after a refund do not count.
+SELECT s.comment_id::uuid AS comment_id, sum(s.count)::bigint AS count, sum(s.coins - s.reversed_coins)::bigint AS coins,
+       (array_agg(g.name ORDER BY g.coins DESC, s.created_at))[1]::text AS name,
+       (array_agg(g.icon ORDER BY g.coins DESC, s.created_at))[1]::text AS icon
+FROM coins.gift_sends s JOIN coins.gifts g ON g.id = s.gift_id
+WHERE s.comment_id = ANY(sqlc.arg(comment_ids)::uuid[]) AND s.reversed_coins < s.coins
+GROUP BY s.comment_id;
 
 -- name: DueCreators :many
 -- Creators with gifts whose hold has ended.

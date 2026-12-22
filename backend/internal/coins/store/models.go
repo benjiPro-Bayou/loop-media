@@ -34,7 +34,7 @@ type CoinsGiftSend struct {
 	ID            uuid.UUID
 	SenderID      uuid.UUID
 	CreatorID     uuid.UUID
-	StreamID      uuid.UUID
+	StreamID      uuid.NullUUID
 	GiftID        uuid.UUID
 	Count         int32
 	Coins         int64
@@ -42,6 +42,8 @@ type CoinsGiftSend struct {
 	ReleaseAt     time.Time
 	ReleasedAt    *time.Time
 	ReversedCoins int64
+	VideoID       uuid.NullUUID
+	CommentID     uuid.NullUUID
 }
 
 type CoinsPack struct {

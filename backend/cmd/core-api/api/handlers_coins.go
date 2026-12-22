@@ -137,7 +137,7 @@ func (h *Handlers) SendGift(ctx context.Context, req SendGiftRequestObject) (Sen
 	if err != nil {
 		return nil, err
 	}
-	return SendGift201JSONResponse{Id: g.ID, StreamId: g.StreamID, GiftId: g.GiftID, Count: g.Count, Coins: g.Coins, Balance: g.Balance, CreatedAt: g.CreatedAt}, nil
+	return SendGift201JSONResponse{Id: g.ID, StreamId: req.StreamId, GiftId: g.GiftID, Count: g.Count, Coins: g.Coins, Balance: g.Balance, CreatedAt: g.CreatedAt}, nil
 }
 
 func (h *Handlers) GetGiftEarnings(ctx context.Context, _ GetGiftEarningsRequestObject) (GetGiftEarningsResponseObject, error) {
@@ -159,7 +159,8 @@ func (h *Handlers) ListGiftsReceived(ctx context.Context, req ListGiftsReceivedR
 	}
 	items := make([]GiftReceived, len(page.Items))
 	for i, g := range page.Items {
-		items[i] = GiftReceived{Id: g.ID, SenderId: g.SenderID, StreamId: g.StreamID, GiftId: g.GiftID, Count: g.Count, Coins: g.Coins,
+		items[i] = GiftReceived{Id: g.ID, SenderId: g.SenderID, StreamId: g.StreamID, VideoId: g.VideoID, CommentId: g.CommentID,
+			GiftId: g.GiftID, Count: g.Count, Coins: g.Coins,
 			CreatedAt: g.CreatedAt, ReleaseAt: g.ReleaseAt}
 	}
 	return ListGiftsReceived200JSONResponse{Items: items, NextCursor: page.NextCursor}, nil

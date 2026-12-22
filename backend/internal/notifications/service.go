@@ -30,13 +30,17 @@ const (
 	KindAccountAction  = "account_action"
 	KindVideoRemoved   = "video_removed"
 	KindAppealDecided  = "appeal_decided"
+	// KindCommentReply is a reply to the user's comment (ADR 0059),
+	// KindCommentGift a gift for it from the video's creator (ADR 0060).
+	KindCommentReply = "comment_reply"
+	KindCommentGift  = "comment_gift"
 	// KindMention: see mentions.go.
 )
 
 // Subjects are the events the consumer subscribes to.
 var Subjects = []string{events.SubjectUserFollowed, events.SubjectVideoLiked, events.SubjectCommentCreated, events.SubjectReportDecided, events.SubjectVideoRejected,
 	events.SubjectTicketReplied, events.SubjectAccountActioned, events.SubjectContentRemoved, events.SubjectAppealDecided,
-	events.SubjectVideoPublished}
+	events.SubjectVideoPublished, events.SubjectCommentGifted}
 
 // Notification is one item in a user's activity.
 type Notification struct {
@@ -50,8 +54,8 @@ type Notification struct {
 	AppealID  *uuid.UUID
 	// Status is the report outcome for report_decided, the reason for
 	// upload_rejected and video_removed, the ticket status for
-	// support_reply, the action for account_action and the outcome for
-	// appeal_decided.
+	// support_reply, the action for account_action, the outcome for
+	// appeal_decided and the gift's name for comment_gift.
 	Status    string
 	CreatedAt time.Time
 	Read      bool
@@ -110,6 +114,10 @@ type payload struct {
 	CreatorID  uuid.UUID `json:"creator_id"`
 	CommentID  uuid.UUID `json:"comment_id"`
 	AuthorID   uuid.UUID `json:"author_id"`
+	// ParentAuthorID wrote the comment a reply answers (comment.created).
+	ParentAuthorID uuid.UUID `json:"parent_author_id"`
+	// Gift is the gift's name (comment.gifted).
+	Gift       string    `json:"gift"`
 	ReportID   uuid.UUID `json:"report_id"`
 	ReporterID uuid.UUID `json:"reporter_id"`
 	Status     string    `json:"status"`
@@ -147,6 +155,13 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 			return err
 		}
 	}
+	if to := p.replied(subject); to != uuid.Nil {
+		err := s.insert(ctx, store.InsertNotificationParams{ID: replyID(id), UserID: to, Kind: KindCommentReply, ActorID: ref(p.AuthorID),
+			VideoID: ref(p.VideoID), CommentID: ref(p.CommentID), CreatedAt: now})
+		if err != nil {
+			return err
+		}
+	}
 	n := store.InsertNotificationParams{ID: id, CreatedAt: now}
 	switch subject {
 	case events.SubjectUserFollowed:
@@ -155,6 +170,8 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 		n.UserID, n.Kind, n.ActorID, n.VideoID = p.CreatorID, KindLike, ref(p.UserID), ref(p.VideoID)
 	case events.SubjectCommentCreated:
 		n.UserID, n.Kind, n.ActorID, n.VideoID, n.CommentID = p.CreatorID, KindComment, ref(p.AuthorID), ref(p.VideoID), ref(p.CommentID)
+	case events.SubjectCommentGifted:
+		n.UserID, n.Kind, n.ActorID, n.VideoID, n.CommentID, n.Status = p.AuthorID, KindCommentGift, ref(p.CreatorID), ref(p.VideoID), ref(p.CommentID), clip(p.Gift)
 	case events.SubjectReportDecided:
 		n.UserID, n.Kind, n.ReportID, n.Status = p.ReporterID, KindReportDecided, ref(p.ReportID), p.Status
 	case events.SubjectVideoRejected:
@@ -176,6 +193,20 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 	}
 	return s.insert(ctx, n)
 }
+
+// replied returns who a comment.created event answers: the author of the
+// comment replied to, unless they wrote the reply themselves or own the
+// video (they already get the comment).
+func (p payload) replied(subject string) uuid.UUID {
+	if subject != events.SubjectCommentCreated || p.ParentAuthorID == p.AuthorID || p.ParentAuthorID == p.CreatorID {
+		return uuid.Nil
+	}
+	return p.ParentAuthorID
+}
+
+// replyID derives the reply notification's ID from its event, so
+// redelivery is harmless.
+func replyID(event uuid.UUID) uuid.UUID { return uuid.NewSHA1(event, []byte("reply")) }
 
 func (s *service) insert(ctx context.Context, n store.InsertNotificationParams) error {
 	if err := s.q.InsertNotification(ctx, n); err != nil {
