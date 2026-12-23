@@ -94,6 +94,18 @@ test("the creator edits and deletes a video; a viewer finds it under Liked and S
   await expect(api("maya.okafor", "GET", `/videos/${id}`)).rejects.toThrow("404");
 });
 
+test("Following shows the newest video of an account you follow", async ({ page }) => {
+  test.setTimeout(90_000);
+  const stamp = Date.now();
+  const id = await upload("maya.okafor", `followed ${stamp}`);
+  const { creator_id } = await api<{ creator_id: string }>("maya.okafor", "GET", `/videos/${id}`);
+  await api("leo.martins", "PUT", `/users/${creator_id}/follow`);
+  await signIn(page, "leo.martins");
+  await page.getByRole("tab", { name: "Following" }).click();
+  await expect(page.getByLabel("Video by maya.okafor").first()).toContainText(`followed ${stamp}`);
+  await api("maya.okafor", "DELETE", `/videos/${id}`);
+});
+
 test("followers open from a profile, and an account can be blocked and unblocked", async ({ page }) => {
   const mayaId = (await api<{ id: string }>("maya.okafor", "GET", "/users/me")).id;
   const leoId = (await api<{ id: string }>("leo.martins", "GET", "/users/me")).id;

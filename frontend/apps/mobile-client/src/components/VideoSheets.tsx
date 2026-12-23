@@ -4,36 +4,39 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useApi } from "../lib/api";
-import { toggle } from "../lib/engagement";
+import { toggle, useEngagement } from "../lib/engagement";
 import { creatorLabel } from "../lib/format";
 import { videoLink } from "../lib/links";
 import { friends, preview, reportReasons } from "../lib/preview";
+import { nextPlaybackSpeed, usePlaybackSpeed } from "../lib/playback";
 import { useServer } from "../lib/server";
 import { color, font, radius } from "../lib/theme";
 import { deleteVideo, updateVideo, useProfile } from "../lib/videos";
 import { Chip, Group, Row, Sheet, Tile } from "./kit";
+import { SendSheet } from "./SendSheet";
 import { Avatar, Button, Icon, Notice, type IconName } from "./ui";
 
 /** Which sheet is open over a video, if any. */
 export interface VideoMenu {
-  kind: "share" | "options" | "report" | "edit" | "delete";
+  kind: "share" | "send" | "options" | "report" | "edit" | "delete";
   video: Video;
 }
 
-/** The sheets over a video: share, long-press options, report, and edit or
+/** The sheets over a video: share, send to a chat, long-press options, report, and edit or
  * delete for your own (ADR 0062). One is open at a time, as iOS requires. */
 export function VideoMenus({ menu, onMenu }: { menu: VideoMenu | null; onMenu: (m: VideoMenu | null) => void }) {
   const { me } = useApi();
   const { profile } = useProfile(menu?.video.creator_id, { fresh: false });
   const v = menu?.video;
-  const ref: VideoRef | null = v ? { id: v.id, creator: profile?.handle ?? creatorLabel(v.creator_id), creatorId: v.creator_id, caption: v.caption } : null;
+  const ref: VideoRef | null = v ? { id: v.id, creator: profile?.handle ?? creatorLabel(v.creator_id), creatorId: v.creator_id, caption: v.caption, repostable: v.state === "published" && (v.audience ?? "everyone") === "everyone" && v.creator_id !== me?.id } : null;
   const show = (kind: VideoMenu["kind"]) => (menu?.kind === kind ? ref : null);
   const open = (kind: VideoMenu["kind"]) => v && onMenu({ kind, video: v });
   const close = () => onMenu(null);
   const own = v && v.creator_id === me?.id ? (open as (k: "edit" | "delete") => void) : undefined;
   return (
     <>
-      <ShareSheet video={show("share")} onClose={close} onReport={() => open("report")} onOwn={own} />
+      <ShareSheet video={show("share")} onClose={close} onReport={() => open("report")} onSend={() => open("send")} onOwn={own} />
+      <SendSheet video={show("send")} onClose={close} />
       <OptionsSheet video={show("options")} onClose={close} onReport={() => open("report")} onOwn={own} />
       <ReportSheet video={show("report")} onClose={close} />
       <Sheet visible={menu?.kind === "edit"} onClose={close} title="Edit post" height="auto">
@@ -134,19 +137,23 @@ interface VideoRef {
   creator: string;
   creatorId?: string;
   caption: string;
+  /** Someone else's public video. */
+  repostable: boolean;
 }
 
-// Screen 06 Share. Friends appear once messaging exists (test builds show
+// Screen 06 Share. Message picks who gets the video (test builds also show
 // sample friends). Copy link, SMS and More use the phone's own sharing.
-function ShareSheet({ video, onClose, onReport, onOwn }: { video: VideoRef | null; onClose: () => void; onReport: () => void; onOwn?: OwnAction }) {
+function ShareSheet({ video, onClose, onReport, onSend, onOwn }: { video: VideoRef | null; onClose: () => void; onReport: () => void; onSend: () => void; onOwn?: OwnAction }) {
   const { server } = useServer();
+  const eng = useEngagement();
   const [copied, setCopied] = useState(false);
   if (!video) return <Sheet visible={false} onClose={onClose}>{null}</Sheet>;
+  const reposted = eng.has("repost", video.id);
   const link = videoLink(server.origin, video.id);
   const apps: { n: string; i: IconName; bg: string; fg: string; run: () => void }[] = [
     { n: copied ? "Copied" : "Copy link", i: copied ? "check" : "link", bg: color.text, fg: color.onAccent, run: () => void Clipboard.setStringAsync(link).then(() => setCopied(true)) },
-    { n: "Message", i: "send", bg: color.accent, fg: color.onAccent, run: () => { onClose(); router.push("/inbox"); } },
-    { n: "Story", i: "add-circle", bg: color.live, fg: color.onAccent, run: () => { onClose(); router.push("/camera"); } },
+    { n: "Message", i: "send", bg: color.accent, fg: color.onAccent, run: onSend },
+    ...(video.repostable || reposted ? [{ n: reposted ? "Undo repost" : "Repost", i: "repeat" as const, bg: "#f2c14e", fg: color.onAccent, run: () => { void toggle("repost", video.id); onClose(); } }] : []),
     { n: "SMS", i: "sms", bg: "#6fd0a8", fg: color.onAccent, run: () => void Linking.openURL(`sms:?body=${encodeURIComponent(link)}`).catch(() => undefined) },
     { n: "More", i: "more-horiz", bg: "#252321", fg: color.text, run: () => void Share.share({ message: link, url: link }).catch(() => undefined) },
   ];
@@ -198,10 +205,8 @@ function Strip({ items, last }: { items: { n: string; node: React.ReactNode; run
 
 // Screen R1: long-press options.
 function OptionsSheet({ video, onClose, onReport, onOwn }: { video: VideoRef | null; onClose: () => void; onReport: () => void; onOwn?: OwnAction }) {
-  const [speed, setSpeed] = useState(1);
-  const [captions, setCaptions] = useState(false);
+  const speed = usePlaybackSpeed();
   if (!video) return <Sheet visible={false} onClose={onClose}>{null}</Sheet>;
-  const speeds = [0.5, 1, 1.5, 2];
   return (
     <Sheet visible onClose={onClose} height="auto">
       <View style={styles.optHead}>
@@ -216,8 +221,7 @@ function OptionsSheet({ video, onClose, onReport, onOwn }: { video: VideoRef | n
       <View style={{ paddingHorizontal: 16, gap: 12, paddingBottom: 8 }}>
         <Group>
           <Row icon="download" label="Save video" onPress={() => { void toggle("save", video.id, true); onClose(); }} chevron={false} />
-          <Row icon="speed" label="Playback speed" value={`${speed}×`} onPress={() => setSpeed(speeds[(speeds.indexOf(speed) + 1) % speeds.length]!)} chevron={false} />
-          <Row icon="closed-caption" label="Captions" toggle={{ value: captions, onChange: setCaptions }} last={!!onOwn} />
+          <Row icon="speed" label="Playback speed" value={`${speed}×`} onPress={nextPlaybackSpeed} chevron={false} last={!!onOwn} />
           {onOwn ? null : <Row icon="heart-broken" label="Not interested" onPress={() => { void toggle("hide", video.id, true); onClose(); }} chevron={false} last />}
         </Group>
         {onOwn ? (

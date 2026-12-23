@@ -27,6 +27,7 @@ export default function Me() {
   const [tab, setTab] = useState("Videos");
   const [menu, setMenu] = useState<VideoMenu | null>(null);
   const liked = useVideoList("liked", me?.id, tab === "Liked");
+  const reposts = useVideoList("reposts", me?.id, tab === "Reposts");
   const name = me?.display_name ?? "…";
   const handle = me?.handle ?? "";
   return (
@@ -45,6 +46,7 @@ export default function Me() {
         <PreviewTag />
         <ProfileBody
           name={name}
+          photo={me?.photo_url}
           handle={handle}
           stats={
             profile
@@ -73,7 +75,7 @@ export default function Me() {
           }
           tabs={[
             { key: "Videos", icon: "grid-view", videos, loading, sample: preview && videos.length === 0 ? grid : undefined, emptyText: "Your published videos show up here" },
-            { key: "Reposts", icon: "repeat" },
+            { key: "Reposts", icon: "repeat", videos: reposts.items, loading: reposts.loading, more: reposts.more, emptyText: "Videos you repost show up here" },
             { key: "Private", icon: "lock-outline", videos: videos.filter((v) => v.audience === "only_me"), loading, emptyText: "Videos only you can watch show up here" },
             {
               key: "Liked",

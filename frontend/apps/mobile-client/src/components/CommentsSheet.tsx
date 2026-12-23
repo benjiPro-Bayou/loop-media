@@ -150,7 +150,7 @@ export function CommentsSheet({ video, onClose }: { video: Video | null; onClose
               keyboardShouldPersistTaps="handled"
               onEndReached={() => list.cursor && !list.loading && void run(() => list.load(sort, list.cursor!))}
               ListHeaderComponent={best ? <RewardBanner comment={best} onGift={() => setPanel({ kind: "gift", comment: best })} onDismiss={() => setNotRewarding(true)} /> : undefined}
-              ListEmptyComponent={list.loading ? <ActivityIndicator color={color.muted} /> : <Text style={styles.empty}>No comments yet. Start the conversation.</Text>}
+              ListEmptyComponent={list.loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.muted} /> : <Text style={styles.empty}>No comments yet. Start the conversation.</Text>}
               renderItem={({ item }) => {
                 const open = list.replies[item.id];
                 const left = item.replies_count - (open?.items.length ?? 0);
@@ -185,7 +185,7 @@ export function CommentsSheet({ video, onClose }: { video: Video | null; onClose
               <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 12) }]}>
                 {mode ? <ModeBar mode={mode} onCancel={() => start(null)} /> : null}
                 <View style={styles.composerRow}>
-                  <Avatar name={me?.display_name ?? "me"} size={36} />
+                  <Avatar name={me?.display_name ?? "me"} src={me?.photo_url} size={36} />
                   <View style={styles.inputWrap}>
                     <TextInput
                       ref={input}
@@ -207,7 +207,7 @@ export function CommentsSheet({ video, onClose }: { video: Video | null; onClose
                       hitSlop={8}
                     >
                       {sending ? (
-                        <ActivityIndicator color={color.accent} />
+                        <ActivityIndicator accessibilityLabel="Loading" color={color.accent} />
                       ) : (
                         <Icon name={mode?.kind === "edit" ? "check" : "send"} tint={draft.trim() ? color.accent : color.muted2} />
                       )}
@@ -250,7 +250,7 @@ function CommentRow({
   return (
     <View style={styles.comment}>
       <Pressable onPress={onProfile} accessibilityRole="link" accessibilityLabel={`${handle}’s profile`}>
-        <Avatar name={profile?.display_name ?? "?"} size={small ? 26 : 36} />
+        <Avatar name={profile?.display_name ?? "?"} src={profile?.photo_url} size={small ? 26 : 36} />
       </Pressable>
       <View style={{ flex: 1, gap: 3 }}>
         <View style={styles.names}>

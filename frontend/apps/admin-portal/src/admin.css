@@ -99,7 +99,7 @@
 
 /* 07 Users, 08 User detail, 09 Content */
 .op-pill[data-tone="bad"] { background: oklch(0.95 0.035 25); color: oklch(0.5 0.17 25); }
-.ad-count { margin-left: 6px; font: 500 11px var(--op-mono, ui-monospace, monospace); padding: 1px 6px; border-radius: 6px; background: var(--op-row); color: var(--op-muted); }
+.ad-count { margin-left: 6px; font: 500 11px var(--op-mono, ui-monospace, monospace); padding: 1px 6px; border-radius: 6px; background: var(--op-row); color: #5c5850; }
 .ad-search { display: flex; align-items: center; gap: 8px; background: var(--op-card); border-radius: 10px; padding: 0 10px; box-shadow: inset 0 0 0 1px var(--op-line-2); min-width: 0; }
 .ad-search .op-input { border: 0; box-shadow: none; background: transparent; width: min(340px, 52vw); }
 .ad-who { gap: 10px; }

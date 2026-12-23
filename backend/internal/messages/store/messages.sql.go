@@ -46,9 +46,9 @@ func (q *Queries) GetConversation(ctx context.Context, id uuid.UUID) (MessagesCo
 }
 
 const insertMessage = `-- name: InsertMessage :one
-INSERT INTO messages.messages (id, conversation_id, sender_id, body)
-VALUES ($1, $2, $3, $4)
-RETURNING id, conversation_id, sender_id, body, created_at
+INSERT INTO messages.messages (id, conversation_id, sender_id, body, video_id)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, conversation_id, sender_id, body, created_at, video_id
 `
 
 type InsertMessageParams struct {
@@ -56,6 +56,7 @@ type InsertMessageParams struct {
 	ConversationID uuid.UUID
 	SenderID       uuid.UUID
 	Body           string
+	VideoID        uuid.NullUUID
 }
 
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (MessagesMessage, error) {
@@ -64,6 +65,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (M
 		arg.ConversationID,
 		arg.SenderID,
 		arg.Body,
+		arg.VideoID,
 	)
 	var i MessagesMessage
 	err := row.Scan(
@@ -72,6 +74,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (M
 		&i.SenderID,
 		&i.Body,
 		&i.CreatedAt,
+		&i.VideoID,
 	)
 	return i, err
 }
@@ -95,11 +98,11 @@ func (q *Queries) IsAccepted(ctx context.Context, arg IsAcceptedParams) (bool, e
 
 const listConversations = `-- name: ListConversations :many
 SELECT c.id, c.user_a, c.user_b, c.created_at, c.last_message_at,
-       m.id AS last_id, m.sender_id AS last_sender_id, m.body AS last_body, m.created_at AS last_created_at,
+       m.id AS last_id, m.sender_id AS last_sender_id, m.body AS last_body, m.created_at AS last_created_at, m.video_id AS last_video_id,
        r.last_read_at
 FROM messages.conversations c
 JOIN (
-    SELECT DISTINCT ON (x.conversation_id) x.id, x.conversation_id, x.sender_id, x.body, x.created_at
+    SELECT DISTINCT ON (x.conversation_id) x.id, x.conversation_id, x.sender_id, x.body, x.created_at, x.video_id
     FROM messages.messages x
     ORDER BY x.conversation_id, x.created_at DESC, x.id DESC
 ) m ON m.conversation_id = c.id
@@ -131,6 +134,7 @@ type ListConversationsRow struct {
 	LastSenderID  uuid.UUID
 	LastBody      string
 	LastCreatedAt time.Time
+	LastVideoID   uuid.NullUUID
 	LastReadAt    *time.Time
 }
 
@@ -160,6 +164,7 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 			&i.LastSenderID,
 			&i.LastBody,
 			&i.LastCreatedAt,
+			&i.LastVideoID,
 			&i.LastReadAt,
 		); err != nil {
 			return nil, err
@@ -173,7 +178,7 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 }
 
 const listMessages = `-- name: ListMessages :many
-SELECT id, conversation_id, sender_id, body, created_at FROM messages.messages
+SELECT id, conversation_id, sender_id, body, created_at, video_id FROM messages.messages
 WHERE conversation_id = $1
   AND ($2::timestamptz IS NULL
        OR (created_at, id) < ($2::timestamptz, $3::uuid))
@@ -208,6 +213,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 			&i.SenderID,
 			&i.Body,
 			&i.CreatedAt,
+			&i.VideoID,
 		); err != nil {
 			return nil, err
 		}

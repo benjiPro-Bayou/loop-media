@@ -1,4 +1,5 @@
 "use client";
+import { Avatar } from "@loop/ui";
 import Link from "next/link";
 import { useProfile } from "@/lib/people";
 
@@ -11,4 +12,10 @@ export function CreatorLink({ id }: { id: string }) {
       {p ? <span className="muted"> @{p.handle}</span> : null}
     </Link>
   );
+}
+
+/** A person's photo, or their initials, by ID. */
+export function PersonAvatar({ id, size }: { id: string | null | undefined; size: number }) {
+  const p = useProfile(id);
+  return <Avatar name={p?.display_name || p?.handle || "?"} src={p?.photo_url} size={size} />;
 }

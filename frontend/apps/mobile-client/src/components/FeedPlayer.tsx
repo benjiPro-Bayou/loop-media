@@ -4,6 +4,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useEffect, useRef } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { color } from "../lib/theme";
+import { usePlaybackSpeed } from "../lib/playback";
 import { recordVideoStart } from "../lib/videoStart";
 import { Icon } from "./ui";
 
@@ -29,6 +30,12 @@ export function FeedPlayer({ videoId, playback, active, paused }: { videoId: str
       shownAt.current = null;
     }
   }, [isPlaying, videoId]);
+
+  const speed = usePlaybackSpeed();
+  useEffect(() => {
+    // A new source starts at normal speed again.
+    player.playbackRate = speed;
+  }, [player, speed, status]);
 
   useEffect(() => {
     if (active && !paused) player.play();

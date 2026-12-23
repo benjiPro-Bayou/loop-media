@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AppShell } from "@/components/AppShell";
+import { PersonAvatar } from "@/components/CreatorLink";
 import { LivePlayer } from "@/components/LivePlayer";
 import { PinnedProduct } from "@/components/PinnedProduct";
 import { useApi } from "@/lib/api";
 import { config } from "@/lib/config";
+import { followLabel, setFollow } from "@/lib/people";
 
 // W7 LIVE (ADR 0020): the stream with LIVE badge and viewer count, the host
 // with Follow and Share, and LIVE chat on the right. The page is a viewer
@@ -117,11 +119,8 @@ export default function LivePage() {
 
   async function follow() {
     if (!host) return;
-    const on = !host.viewer_follows;
-    const r = on
-      ? await api.PUT("/users/{user_id}/follow", { params: { path: { user_id: host.id } } })
-      : await api.DELETE("/users/{user_id}/follow", { params: { path: { user_id: host.id } } });
-    if (r.response.ok) setHost({ ...host, viewer_follows: on, followers_count: host.followers_count + (on ? 1 : -1) });
+    const f = await setFollow(api, host.id, !host.viewer_follows && !host.viewer_requested).catch(() => null);
+    if (f) setHost({ ...host, ...f, followers_count: host.followers_count + Number(f.viewer_follows) - Number(host.viewer_follows) });
   }
 
   const share = async () => {
@@ -156,7 +155,7 @@ export default function LivePage() {
           </div>
           {stream ? (
             <div className="live-host">
-              <Avatar name={host?.display_name ?? "?"} size={48} />
+              <Avatar name={host?.display_name ?? "?"} src={host?.photo_url} size={48} />
               <div className="grow">
                 <p className="live-host-line">
                   <strong>{host?.handle ?? " "}</strong>
@@ -168,8 +167,8 @@ export default function LivePage() {
                 </p>
               </div>
               {host && me && host.id !== me.id ? (
-                <button type="button" className={`lp-btn ${host.viewer_follows ? "" : "live-follow"}`} aria-pressed={host.viewer_follows} onClick={() => void follow()}>
-                  {host.viewer_follows ? "Following" : "Follow"}
+                <button type="button" className={`lp-btn ${host.viewer_follows || host.viewer_requested ? "" : "live-follow"}`} aria-pressed={host.viewer_follows || !!host.viewer_requested} onClick={() => void follow()}>
+                  {followLabel(host)}
                 </button>
               ) : null}
               <button type="button" className="lp-btn" onClick={() => void share()}>
@@ -186,7 +185,7 @@ export default function LivePage() {
           <ol className="live-chat-list" ref={list} aria-live="polite">
             {chat.map((m) => (
               <li key={m.id} className={m.gift ? "live-chat-gift" : undefined}>
-                {m.gift ? <Icon name={m.gift.icon} size={28} /> : <Avatar name={names[m.author_id] ?? "?"} size={28} />}
+                {m.gift ? <Icon name={m.gift.icon} size={28} /> : <PersonAvatar id={m.author_id} size={28} />}
                 <p>
                   <strong>{names[m.author_id] ?? "viewer"}</strong> {m.body}
                 </p>

@@ -58,7 +58,7 @@ export function SoundsSheet({ visible, onClose }: { visible: boolean; onClose: (
             <Button label="Use original sound" variant="secondary" onPress={() => { setCreation({ sound: null }); close(); }} />
           </Empty>
         ) : loading && list.length === 0 ? (
-          <ActivityIndicator color={color.muted} style={{ marginTop: 24 }} />
+          <ActivityIndicator accessibilityLabel="Loading" color={color.muted} style={{ marginTop: 24 }} />
         ) : list.length === 0 ? (
           <Empty
             icon="library-music"

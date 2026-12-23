@@ -39,6 +39,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
+	"github.com/benjipro-bayou/loop-media/backend/internal/erasure"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
 	"github.com/benjipro-bayou/loop-media/backend/internal/identity"
@@ -214,11 +215,13 @@ func run(m *testing.M) int {
 		return soc.Follows(ctx, b, a)
 	}, Settings: settings, Blocked: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
 		return soc.Blocked(ctx, a, b)
+	}, Hidden: func(ctx context.Context, viewer uuid.UUID, owners []uuid.UUID) ([]uuid.UUID, error) {
+		return soc.HiddenFrom(ctx, viewer, owners)
 	}})
 	stepUp := authz.StepUpPolicy{ACR: "mfa", MaxAge: 5 * time.Minute}
-	people := users.New(pool, users.WithFilter(filter))
+	people := users.New(pool, users.WithFilter(filter), users.WithPhotos(shopImages))
 	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
-	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
+	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked, PostFollowers: soc.PostFollowers,
 		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {
 			return users.IDsByHandles(ctx, pool, h)
 		}}
@@ -253,11 +256,13 @@ func run(m *testing.M) int {
 	standingCache := moderation.NewStandingCache(pool, 0)
 	streams := liveSvc(stepUp, live.Deps{People: people, Strikes: standingCache, Follows: soc, Blocks: soc})
 	market := shop.New(pool, stepUp, shopImages, shop.WithPayments(shop.CoinsProvider{P: fakePay}), shop.WithPinTargets(pinTargets(videos, streams)))
+	closures = &erasure.Service{Pool: pool, Deps: erasure.Deps{Accounts: signIns, Photos: shopImages}}
 	deps = api.RouterDeps{
 		MediaBaseURL: mediaBase,
 		Services: api.Services{
-			Users:   people,
-			Content: videos,
+			Users:    people,
+			Closures: closures,
+			Content:  videos,
 			Feed: feed.New(videos, feed.Deps{Ads: ads.NewServer(pool), Reports: standingCache,
 				Ranking: &feed.Ranking{Social: soc, Views: stats, Prefs: feed.UserPrefs(people), ShareFor: 0, Off: rankingOff.Load}}),
 			Social:        soc,
@@ -293,6 +298,7 @@ func run(m *testing.M) int {
 		},
 		Verifier:    verifier,
 		Standing:    standingCache.Lookup,
+		Closed:      closures.Closed,
 		Idempotency: &httpx.PGIdempotencyStore{Pool: pool},
 		RateLimiter: &httpx.RedisRateLimiter{Client: rdb, Limit: rateLimit, Window: time.Minute, Prefix: "rl:test:"},
 		Docs:        apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: "mfa"},

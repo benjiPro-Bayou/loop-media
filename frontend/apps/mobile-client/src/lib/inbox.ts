@@ -119,6 +119,20 @@ export async function openConversation(api: ReturnType<typeof useApi>["api"], us
   return unwrap(await api.POST("/conversations", { body: { user_id: userId } })).id;
 }
 
+/** Sends a video to a user, as a message in their conversation (ADR 0067). */
+export async function sendVideo(api: ReturnType<typeof useApi>["api"], userId: string, videoId: string, note: string): Promise<void> {
+  const id = await openConversation(api, userId);
+  unwrap(
+    await api.POST("/conversations/{conversation_id}/messages", {
+      params: { path: { conversation_id: id }, header: { "Idempotency-Key": Crypto.randomUUID() } },
+      body: { body: note.trim() || SHARED_VIDEO, video_id: videoId },
+    }),
+  );
+}
+
+/** The text of a shared video sent without a note, for lists and pushes. */
+export const SHARED_VIDEO = "Shared a video";
+
 export type ThreadState = {
   conversation: Conversation | null;
   /** Oldest first, for display. */

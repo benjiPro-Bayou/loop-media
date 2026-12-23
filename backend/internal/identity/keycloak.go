@@ -368,3 +368,13 @@ func (k *Keycloak) CreatePhoneUser(ctx context.Context, phone, password, firstNa
 	}
 	return u.ID, nil
 }
+
+// DeleteUser deletes a sign-in account (ADR 0066). One that is already gone
+// is fine.
+func (k *Keycloak) DeleteUser(ctx context.Context, id uuid.UUID) error {
+	status, err := k.call(ctx, http.MethodDelete, "/users/"+id.String(), nil, nil)
+	if status == http.StatusNotFound {
+		return nil
+	}
+	return err
+}

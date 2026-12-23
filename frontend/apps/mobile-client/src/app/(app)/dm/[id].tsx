@@ -3,9 +3,10 @@ import { useState } from "react";
 import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Empty, Header, IconButton, PreviewTag, SmallButton, Tile } from "../../../components/kit";
+import { SharedVideo } from "../../../components/SharedVideo";
 import { Avatar, Icon, Screen } from "../../../components/ui";
 import { useApi } from "../../../lib/api";
-import { useThread } from "../../../lib/inbox";
+import { SHARED_VIDEO, useThread } from "../../../lib/inbox";
 import { chats, preview, thread, type DmMessage } from "../../../lib/preview";
 import { color, font, radius } from "../../../lib/theme";
 import { useProfile } from "../../../lib/videos";
@@ -30,7 +31,7 @@ export default function Dm() {
   const [msgs, setMsgs] = useState<DmMessage[]>(sample && chat?.id === "theo" ? thread : []);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
-  const shown: DmMessage[] = real ? live.messages.map((m) => ({ id: m.id, mine: m.sender_id === me?.id, text: m.body })) : msgs;
+  const shown: (DmMessage & { videoId?: string })[] = real ? live.messages.map((m) => ({ id: m.id, mine: m.sender_id === me?.id, text: m.body, videoId: m.video_id })) : msgs;
   const send = async () => {
     const t = draft.trim();
     if (!t || sending) return;
@@ -52,7 +53,13 @@ export default function Dm() {
     <Screen>
       <Header
         center={
-          <View style={styles.who}>
+          <Pressable
+            style={styles.who}
+            disabled={!live.conversation}
+            onPress={() => router.push({ pathname: "/u/[id]", params: { id: live.conversation!.other_user_id } })}
+            accessibilityRole={live.conversation ? "button" : undefined}
+            accessibilityLabel={live.conversation ? `Open ${name}’s profile` : undefined}
+          >
             <Avatar name={name} size={36} />
             <View>
               <Text style={styles.name} numberOfLines={1}>
@@ -60,7 +67,7 @@ export default function Dm() {
               </Text>
               {sample && chat ? <Text style={styles.active}>Active now</Text> : null}
             </View>
-          </View>
+          </Pressable>
         }
         right={
           <>
@@ -74,7 +81,6 @@ export default function Dm() {
                 })
               }
             />
-            <IconButton icon="more-horiz" label="More" />
           </>
         }
       />
@@ -120,10 +126,13 @@ export default function Dm() {
                   </Text>
                 </View>
               </Pressable>
-            ) : (
-              <View style={[styles.bubble, item.mine ? styles.mine : styles.theirs]}>
-                <Text style={[styles.text, item.mine && { color: color.onAccent }]}>{item.text}</Text>
+            ) : item.videoId ? (
+              <View style={{ gap: 4 }}>
+                <SharedVideo id={item.videoId} mine={item.mine} />
+                {item.text !== SHARED_VIDEO ? <Bubble mine={item.mine} text={item.text ?? ""} /> : null}
               </View>
+            ) : (
+              <Bubble mine={item.mine} text={item.text ?? ""} />
             )
           }
         />
@@ -167,15 +176,18 @@ export default function Dm() {
           />
           {draft.trim() ? (
             <IconButton icon="send" label="Send message" tint={color.accent} size={20} onPress={() => void send()} />
-          ) : (
-            <>
-              <IconButton icon="mic-none" label="Voice message" size={20} />
-              <IconButton icon="sentiment-satisfied-alt" label="Emoji" size={20} />
-            </>
-          )}
+          ) : null}
         </View>
       </View>
     </Screen>
+  );
+}
+
+function Bubble({ mine, text }: { mine: boolean; text: string }) {
+  return (
+    <View style={[styles.bubble, mine ? styles.mine : styles.theirs]}>
+      <Text style={[styles.text, mine && { color: color.onAccent }]}>{text}</Text>
+    </View>
   );
 }
 

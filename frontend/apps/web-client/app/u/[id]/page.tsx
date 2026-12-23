@@ -3,46 +3,99 @@ import { unwrap, type LoopClient, type Schemas } from "@loop/api-client";
 import { Avatar, Button, formatCount, Icon, onTabListKeyDown, ProblemNotice } from "@loop/ui";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
-import { listQuery, savedVideos, VideoPages } from "@/components/People";
+import { listQuery, savedVideos, SuggestedAccounts, VideoPages } from "@/components/People";
+import { FollowButton } from "@/components/VideoActions";
 import { ReportForm } from "@/components/ReportForm";
 import { VideoGrid } from "@/components/Tiles";
 import { useApi } from "@/lib/api";
-import { loadProfile } from "@/lib/people";
+import { squarePhoto } from "@/lib/photo";
+import { followLabel, loadProfile, setFollow } from "@/lib/people";
 
 // Profile (phone screens 09/10 on the web): name, handle, counts, bio and
 // link, Follow/Message, the video grid, playlists, liked and saved videos,
 // and reporting or blocking the account (ADR 0062). Your own profile
-// edits name, bio and link (PATCH /users/me) and links to Settings and
+// edits photo, username, name, bio and link (ADR 0064) and links to Settings and
 // Coins. Private accounts show their videos to followers only (ADR 0042).
 type Profile = Schemas["UserProfile"];
-const TABS = ["Videos", "Playlists", "Liked", "Saved"] as const; // Saved: your own profile only
+const TABS = ["Videos", "Reposts", "Playlists", "Liked", "Saved"] as const; // Saved: your own profile only
 
 function EditProfile({ me, onSaved }: { me: Profile; onSaved: () => void }) {
-  const { api } = useApi();
+  const { api, setMe } = useApi();
+  const [handle, setHandle] = useState(me.handle);
+  const [photo, setPhoto] = useState(me.photo_url);
+  const file = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(me.display_name);
   const [bio, setBio] = useState(me.bio ?? "");
   const [link, setLink] = useState(me.link ?? "");
   const [error, setError] = useState<Error | null>(null);
   const [busy, setBusy] = useState(false);
+  const newHandle = handle.trim().replace(/^@/, "").toLowerCase();
+  // The photo is saved at once; the rest with Save.
+  async function changePhoto(f: File | null) {
+    setBusy(true);
+    setError(null);
+    try {
+      if (f) {
+        const u = unwrap(
+          await api.PUT("/users/me/photo", {
+            body: (await squarePhoto(f)) as unknown as string,
+            bodySerializer: (b: unknown) => b as BodyInit,
+            headers: { "Content-Type": "image/jpeg" },
+          }),
+        );
+        setPhoto(u.photo_url);
+      } else {
+        unwrap(await api.DELETE("/users/me/photo"));
+        setPhoto(undefined);
+      }
+      setMe(unwrap(await api.GET("/users/me")));
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setBusy(false);
+      if (file.current) file.current.value = "";
+    }
+  }
   return (
     <form
       className="sc-form"
       onSubmit={(e) => {
         e.preventDefault();
         setBusy(true);
+        setError(null);
         api
-          .PATCH("/users/me", { body: { display_name: name.trim(), bio: bio.trim(), link: link.trim() } })
+          .PATCH("/users/me", { body: { ...(newHandle !== me.handle ? { handle: newHandle } : {}), display_name: name.trim(), bio: bio.trim(), link: link.trim() } })
           .then(unwrap)
-          .then(onSaved)
+          .then((u) => {
+            setMe(u);
+            onSaved();
+          })
           .catch((err: Error) => setError(err))
           .finally(() => setBusy(false));
       }}
     >
+      <div className="row">
+        <Avatar name={me.display_name || me.handle} src={photo} size={72} />
+        <input ref={file} type="file" accept="image/jpeg,image/png,image/webp" hidden aria-label="Photo file" onChange={(e) => e.target.files?.[0] && void changePhoto(e.target.files[0])} />
+        <Button disabled={busy} onClick={() => file.current?.click()}>
+          {photo ? "Change photo" : "Add photo"}
+        </Button>
+        {photo ? (
+          <Button variant="ghost" disabled={busy} onClick={() => void changePhoto(null)}>
+            Remove photo
+          </Button>
+        ) : null}
+      </div>
+      <label>
+        Username
+        <input value={handle} minLength={3} maxLength={30} autoCapitalize="none" spellCheck={false} onChange={(e) => setHandle(e.target.value)} required />
+        <span className="muted small">You can change it once every 30 days. You still log in the same way as before.</span>
+      </label>
       <label>
         Name
-        <input value={name} maxLength={50} onChange={(e) => setName(e.target.value)} required />
+        <input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} required />
       </label>
       <label>
         Bio
@@ -72,6 +125,7 @@ export default function ProfilePage() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Videos");
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [similar, setSimilar] = useState(false);
   const [menu, setMenu] = useState<"menu" | "report" | "block" | null>(null);
   const [note, setNote] = useState("");
   const mine = me?.id === id;
@@ -91,17 +145,38 @@ export default function ProfilePage() {
 
   async function follow(on: boolean) {
     if (!p) return;
-    setP({ ...p, viewer_follows: on, followers_count: p.followers_count + (on ? 1 : -1) });
-    const r = on
-      ? await api.PUT("/users/{user_id}/follow", { params: { path: { user_id: id } } })
-      : await api.DELETE("/users/{user_id}/follow", { params: { path: { user_id: id } } });
-    if (r.error) load();
+    try {
+      const f = await setFollow(api, id, on);
+      setP({ ...p, ...f, viewer_notified: f.viewer_follows && !!p.viewer_notified, followers_count: p.followers_count + Number(f.viewer_follows) - Number(p.viewer_follows) });
+      // A private account's videos come and go with the follow.
+      if (p.private_account) load();
+    } catch (e) {
+      setError(e as Error);
+    }
   }
 
   const liked = useCallback(
     async (client: LoopClient, cursor?: string) => unwrap(await client.GET("/users/{user_id}/likes", { params: { path: { user_id: id }, query: listQuery(cursor) } })),
     [id],
   );
+
+  const reposted = useCallback(
+    async (client: LoopClient, cursor?: string) => unwrap(await client.GET("/users/{user_id}/reposts", { params: { path: { user_id: id }, query: listQuery(cursor) } })),
+    [id],
+  );
+
+  /** The bell: hear about their new videos (ADR 0067). */
+  async function notify(on: boolean) {
+    if (!p) return;
+    const path = { params: { path: { user_id: id } } };
+    try {
+      unwrap(on ? await api.PUT("/users/{user_id}/post-notifications", path) : await api.DELETE("/users/{user_id}/post-notifications", path));
+      setP({ ...p, viewer_notified: on });
+      setNote(on ? `You’ll hear about @${p.handle}’s new videos in your inbox.` : "");
+    } catch (e) {
+      setError(e as Error);
+    }
+  }
 
   async function block(on: boolean) {
     setMenu(null);
@@ -133,7 +208,7 @@ export default function ProfilePage() {
         {p ? (
           <>
             <div className="profile-head">
-              <Avatar name={p.display_name || p.handle} size={112} />
+              <Avatar name={p.display_name || p.handle} src={p.photo_url} size={112} />
               <div className="grow">
                 <h1>{p.display_name}</h1>
                 <div className="muted">
@@ -168,10 +243,18 @@ export default function ProfilePage() {
                     </Button>
                   ) : (
                     <>
-                      <Button variant={p.viewer_follows ? "secondary" : "primary"} onClick={() => void follow(!p.viewer_follows)}>
-                        {p.viewer_follows ? "Following" : "Follow"}
+                      <Button variant={p.viewer_follows || p.viewer_requested ? "secondary" : "primary"} onClick={() => void follow(!p.viewer_follows && !p.viewer_requested)}>
+                        {followLabel(p)}
                       </Button>
                       <Button onClick={() => void message()}>Message</Button>
+                      {p.viewer_follows ? (
+                        <Button aria-label="Post notifications" aria-pressed={!!p.viewer_notified} onClick={() => void notify(!p.viewer_notified)}>
+                          <Icon name={p.viewer_notified ? "notifications_active" : "notifications"} size={18} />
+                        </Button>
+                      ) : null}
+                      <Button aria-label="Suggested accounts" aria-expanded={similar} onClick={() => setSimilar(!similar)}>
+                        <Icon name={similar ? "expand_less" : "expand_more"} size={18} />
+                      </Button>
                       <Button aria-label="More" aria-expanded={menu === "menu"} onClick={() => setMenu(menu ? null : "menu")}>
                         <Icon name="more_horiz" size={18} />
                       </Button>
@@ -221,6 +304,7 @@ export default function ProfilePage() {
                 <Icon name="link" size={16} /> {p.link.replace(/^https:\/\//, "")}
               </a>
             ) : null}
+            {similar && !mine && !p.viewer_blocks ? <SuggestedAccounts key={id} id={id} action={(u) => <FollowButton id={u.id} />} /> : null}
             {mine && editing ? (
               <EditProfile
                 me={p}
@@ -241,13 +325,15 @@ export default function ProfilePage() {
               {p.viewer_blocks ? (
                 <p className="muted">You blocked this account. Unblock it to see its videos.</p>
               ) : hidden ? (
-                <p className="muted">This account is private. Follow it to see its videos.</p>
+                <p className="muted">{p.viewer_requested ? "This account is private. You asked to follow it." : "This account is private. Follow it to see its videos."}</p>
               ) : tab === "Videos" ? (
                 videos ? (
                   <VideoGrid videos={videos} empty={mine ? "Your videos will show here." : "No videos yet."} />
                 ) : (
                   <p className="muted">Loading…</p>
                 )
+              ) : tab === "Reposts" ? (
+                <VideoPages key={`reposts-${id}`} fetchPage={reposted} empty={mine ? "Videos you repost will show here." : "No reposts yet."} />
               ) : tab === "Liked" ? (
                 <VideoPages key={id} fetchPage={liked} empty={mine ? "Videos you like will show here. Only you see them unless you change that in Settings." : "Their liked videos are private, or there are none yet."} />
               ) : tab === "Saved" ? (

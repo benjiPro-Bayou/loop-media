@@ -45,7 +45,7 @@ export function Slide({ video, height, active, onComments, onShare, onLongPress 
   const name = profile?.handle ?? creatorLabel(video.creator_id);
   const liked = eng.has("like", video.id);
   const saved = eng.has("save", video.id);
-  const following = eng.has("follow", video.creator_id);
+  const following = eng.followState(video.creator_id) !== "none";
   const stats = useVideoStats(video.id);
   const long = video.caption.length > 90;
   return (
@@ -61,7 +61,7 @@ export function Slide({ video, height, active, onComments, onShare, onLongPress 
       {video.playback ? <FeedPlayer videoId={video.id} playback={video.playback} active={active} paused={paused} /> : <Text style={styles.placeholder}>PREPARING VIDEO</Text>}
       <View style={styles.rail}>
         <View style={{ marginBottom: 6 }}>
-          <Avatar name={name} size={48} />
+          <Avatar name={name} src={profile?.photo_url} size={48} />
           {/* Overlay so the button's name is not mixed with the avatar initials. */}
           <Pressable onPress={() => router.push({ pathname: "/u/[id]", params: { id: video.creator_id } })} accessibilityRole="button" accessibilityLabel={`Open ${name}'s profile`} style={styles.avatarHit} />
           {!following && video.creator_id !== me?.id ? (

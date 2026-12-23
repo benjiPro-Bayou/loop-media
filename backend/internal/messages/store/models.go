@@ -30,6 +30,7 @@ type MessagesMessage struct {
 	SenderID       uuid.UUID
 	Body           string
 	CreatedAt      time.Time
+	VideoID        uuid.NullUUID
 }
 
 type MessagesRead struct {

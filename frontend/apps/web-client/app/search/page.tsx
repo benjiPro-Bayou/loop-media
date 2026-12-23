@@ -62,7 +62,7 @@ function Users({ users }: { users: Schemas["User"][] }) {
     <ul className="people">
       {users.map((u) => (
         <li key={u.id} className="person">
-          <Avatar name={u.display_name || u.handle} size={44} />
+          <Avatar name={u.display_name || u.handle} src={u.photo_url} size={44} />
           <div className="grow">
             <Link href={`/u/${u.id}`}>
               <strong>{u.display_name}</strong>

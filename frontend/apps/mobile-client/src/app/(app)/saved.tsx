@@ -32,7 +32,7 @@ export default function Saved() {
             }}
           />
         )}
-        ListFooterComponent={list.loading ? <ActivityIndicator color={color.muted} style={{ marginTop: 24 }} /> : undefined}
+        ListFooterComponent={list.loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.muted} style={{ marginTop: 24 }} /> : undefined}
         ListEmptyComponent={
           list.loading ? undefined : (
             <Empty

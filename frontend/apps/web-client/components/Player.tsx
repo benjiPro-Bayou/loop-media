@@ -4,6 +4,10 @@ import { Icon } from "@loop/ui";
 import { useEffect, useRef, useState } from "react";
 import { recordVideoStart } from "@/lib/videoStart";
 
+// Playback speed stays the same from one video to the next (ADR 0067).
+const SPEEDS = [0.5, 1, 1.5, 2];
+let lastSpeed = 1;
+
 // HLS player for a published video. Browsers with native HLS (Safari, and
 // Chrome on Android) play the master playlist directly; others use hls.js on
 // Media Source Extensions, loaded only when needed. Starts muted so autoplay
@@ -14,6 +18,7 @@ export function Player({ videoId, playback, label }: { videoId?: string; playbac
   const loadedAt = useRef<number | null>(null);
   const [paused, setPaused] = useState(false);
   const [muted, setMuted] = useState(true);
+  const [speed, setSpeed] = useState(lastSpeed);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -49,6 +54,15 @@ export function Player({ videoId, playback, label }: { videoId?: string; playbac
     };
   }, [playback.hls_url]);
 
+  useEffect(() => {
+    lastSpeed = speed;
+    const el = ref.current;
+    if (!el) return;
+    // Loading a source sets playbackRate back to the default rate.
+    el.defaultPlaybackRate = speed;
+    el.playbackRate = speed;
+  }, [speed]);
+
   const toggle = () => {
     const el = ref.current;
     if (!el) return;
@@ -81,6 +95,9 @@ export function Player({ videoId, playback, label }: { videoId?: string; playbac
       <div className="player-controls">
         <button type="button" className="player-btn" onClick={toggle} aria-label={paused ? "Play" : "Pause"}>
           <Icon name={paused ? "play_arrow" : "pause"} />
+        </button>
+        <button type="button" className="player-btn player-speed" onClick={() => setSpeed((s) => SPEEDS[(SPEEDS.indexOf(s) + 1) % SPEEDS.length]!)} aria-label={`Playback speed, ${speed}×`}>
+          {speed}×
         </button>
         <button type="button" className="player-btn" onClick={() => setMuted((m) => !m)} aria-label={muted ? "Unmute" : "Mute"} aria-pressed={!muted}>
           <Icon name={muted ? "volume_off" : "volume_up"} />

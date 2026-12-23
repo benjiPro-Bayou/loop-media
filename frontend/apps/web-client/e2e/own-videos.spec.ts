@@ -72,6 +72,13 @@ test("like, save, edit and delete a video", async ({ browser }) => {
     await expect(tile).toBeVisible();
   }
 
+  // It is the newest from an account he follows.
+  await api("leo.martins", "PUT", `/users/${(await api<{ id: string }>("maya.okafor", "GET", "/users/me")).id}/follow`);
+  await leo.goto("/");
+  await leo.getByRole("tab", { name: "Following" }).click();
+  await expect(leo.locator(".feed-card")).toContainText(`before ${stamp}`);
+  await expectAccessible(leo, "web-following");
+
   // Its creator edits the caption, then deletes it.
   const maya = await openAs(browser, "maya.okafor", `/v/${id}`);
   await maya.getByRole("button", { name: "Edit", exact: true }).click();

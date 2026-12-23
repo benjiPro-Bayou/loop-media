@@ -43,7 +43,7 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   await page.getByLabel(/^Note/).fill("e2e restriction");
   await page.getByRole("button", { name: "Restrict", exact: true }).last().click();
   await expect(page.getByText("Restricted · recorded in the audit trail.")).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: "e2e restriction" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "e2e restriction" }).first()).toBeVisible();
   const up = await fetch(`${API}/v1/videos/uploads`, {
     method: "POST",
     headers: { Authorization: `Bearer ${c.token}`, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
@@ -62,6 +62,11 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   const video = newestPublished(c.id);
   expect(video, "the creator needs a processed, published video (critical.spec publishes one)").not.toBeNull();
   cleanup.push(() => republish(video!));
+  // The video's own files must go and come back with it.
+  const watch = await fetch(`${API}/v1/videos/${video}`, { headers: { Authorization: `Bearer ${c.token}` } });
+  const { hls_url } = ((await watch.json()) as { playback: { hls_url: string } }).playback;
+  const served = async () => (await fetch(hls_url)).status;
+  expect(await served()).toBe(200);
   await page.getByRole("link", { name: "Content" }).click();
   await expect(page.getByRole("heading", { name: "Content" })).toBeVisible();
   await page.getByLabel("Search videos").fill(video!);
@@ -77,6 +82,7 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   await expect(page.getByRole("cell", { name: "Removed" })).toBeVisible();
   const gone = await fetch(`${API}/v1/videos/${video}`, { headers: { Authorization: `Bearer ${c.token}` } });
   expect(((await gone.json()) as { state: string }).state).toBe("removed");
+  await expect.poll(served).toBe(404);
   await page.waitForLoadState("networkidle");
   await expectAccessible(page, "admin-content");
 
@@ -84,4 +90,33 @@ test("moderator finds a user, restricts and reinstates the account, and takes a 
   await page.getByLabel("Reason").fill("e2e restore");
   await page.getByRole("button", { name: "Restore video" }).click();
   await expect(page.getByRole("cell", { name: "Published" })).toBeVisible();
+  await expect.poll(served).toBe(200);
+});
+
+test("moderator removes a profile photo", async ({ page }) => {
+  const c = await creator();
+  const auth = { Authorization: `Bearer ${c.token}` };
+  resetOtp("staff");
+  await page.goto("/");
+  await staffSignIn(page, "staff");
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    canvas.getContext("2d")!.fillRect(0, 0, 64, 64);
+    return canvas.toDataURL("image/png").split(",")[1]!;
+  });
+  const put = await fetch(`${API}/v1/users/me/photo`, { method: "PUT", headers: { ...auth, "Content-Type": "image/png" }, body: Buffer.from(png, "base64") });
+  expect(put.status).toBe(200);
+
+  await page.getByRole("link", { name: "Users" }).click();
+  await page.getByLabel("Search users").fill(c.handle);
+  await page.getByLabel("Search users").press("Enter");
+  await page.getByRole("link", { name: `@${c.handle}`, exact: true }).click();
+  await page.getByRole("button", { name: "Remove profile photo" }).click();
+  await page.getByLabel("Reason").selectOption("Spam or scams");
+  await expectAccessible(page, "admin-remove-photo");
+  await page.getByRole("button", { name: "Remove photo", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Remove profile photo" })).toHaveCount(0);
+  const me = (await (await fetch(`${API}/v1/users/me`, { headers: auth })).json()) as { photo_url?: string };
+  expect(me.photo_url).toBeUndefined();
 });

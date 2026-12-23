@@ -27,6 +27,7 @@ export interface ProfileTab {
 
 export function ProfileBody({
   name,
+  photo,
   handle,
   verified,
   stats,
@@ -39,6 +40,7 @@ export function ProfileBody({
   onVideo,
 }: {
   name: string;
+  photo?: string | undefined;
   handle: string;
   verified?: boolean;
   stats: ProfileStats;
@@ -64,7 +66,7 @@ export function ProfileBody({
       }}
     >
       <View style={styles.head}>
-        <Avatar name={name} size={88} />
+        <Avatar name={name} src={photo} size={88} />
         <Text style={styles.handle}>
           @{handle}
           {verified ? <Text style={{ color: color.accent }}> ✓</Text> : null}
@@ -100,7 +102,7 @@ export function ProfileBody({
       ) : !loading ? (
         <Empty icon={icon} title={emptyText} />
       ) : null}
-      {loading ? <ActivityIndicator color={color.muted} style={{ marginTop: 24 }} /> : null}
+      {loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.muted} style={{ marginTop: 24 }} /> : null}
     </ScrollView>
   );
 }

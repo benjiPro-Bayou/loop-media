@@ -120,7 +120,9 @@ func (s *service) SoundVideos(ctx context.Context, id uuid.UUID, after *httpx.Cu
 	for i, r := range rows {
 		vs[i] = toVideo(r)
 	}
-	return httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} }), nil
+	page := httpx.BuildPage(vs, limit, func(v Video) httpx.Cursor { return httpx.Cursor{At: *v.PublishedAt, ID: v.ID} })
+	page.Items, err = s.Visible(ctx, page.Items)
+	return page, err
 }
 
 func (s *service) SearchSounds(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[Sound], error) {
@@ -311,7 +313,8 @@ func (s *service) PlaylistVideos(ctx context.Context, id uuid.UUID, after *httpx
 	for i, x := range page.Items {
 		out.Items[i] = x.v
 	}
-	return out, nil
+	out.Items, err = s.Visible(ctx, out.Items)
+	return out, err
 }
 
 func (s *service) AddToPlaylist(ctx context.Context, id, videoID uuid.UUID) (Playlist, error) {

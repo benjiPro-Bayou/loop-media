@@ -368,6 +368,21 @@ func (s *service) restore(ctx context.Context, actor, videoID uuid.UUID, reason 
 	return v, err
 }
 
+// RemovePhoto takes down an account's profile photo (ADR 0064).
+func (s *service) RemovePhoto(ctx context.Context, userID uuid.UUID, reason string) error {
+	p, reason, err := s.videoActionCheck(ctx, reason)
+	if err != nil {
+		return err
+	}
+	if err := s.users.ClearPhoto(ctx, userID); err != nil {
+		return err
+	}
+	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		return audit.Record(ctx, tx, audit.Entry{ActorID: p.UserID, Action: "account.photo_removed", SubjectType: "user", SubjectID: userID,
+			Details: map[string]any{"reason": reason}})
+	})
+}
+
 func (s *service) videoActionCheck(ctx context.Context, reason string) (authz.Principal, string, error) {
 	p, err := s.authorizeModerator(ctx)
 	if err != nil {

@@ -32,6 +32,8 @@ type User struct {
 	// Bio and Link are the profile extras (ADR 0041); Link is "" when unset.
 	Bio  string
 	Link string
+	// Photo names the profile photo (PhotoKey); nil shows initials.
+	Photo *uuid.UUID
 }
 
 // ProfileUpdate changes the caller's own profile. Nil fields stay as
@@ -40,6 +42,8 @@ type ProfileUpdate struct {
 	DisplayName *string
 	Bio         *string
 	Link        *string
+	// Handle is the username (ADR 0064).
+	Handle *string
 }
 
 // Profile limits.
@@ -54,6 +58,9 @@ func toUser(u store.UsersUser) User {
 	if u.Link != nil {
 		out.Link = *u.Link
 	}
+	if u.Photo.Valid {
+		out.Photo = &u.Photo.UUID
+	}
 	return out
 }
 
@@ -61,27 +68,30 @@ func toUser(u store.UsersUser) User {
 type Service interface {
 	// Me returns the caller's profile, creating it on first use.
 	Me(ctx context.Context) (User, error)
-	// Get returns any user's public profile.
+	// Get returns any user's public profile. A closed account (ADR 0066) is
+	// there only for its owner and moderators.
 	Get(ctx context.Context, id uuid.UUID) (User, error)
 	// GetMany returns the profiles that exist, in the order given.
 	GetMany(ctx context.Context, ids []uuid.UUID) ([]User, error)
 	// Search is the staff directory, newest first: q matches an ID exactly
 	// or a handle or display name in part. Moderators only (ADR 0022).
 	Search(ctx context.Context, q string, after *httpx.Cursor, limit int) (httpx.Page[User], error)
-	// Update changes the caller's display name, bio and link. Text passes
+	// Update changes the caller's username, display name, bio and link. Text passes
 	// the caption filter (ADR 0024).
 	Update(ctx context.Context, in ProfileUpdate) (User, error)
+	PhotoService
 	SettingsService
 }
 
-// New returns the PostgreSQL-backed service.
-// Options are optional: WithFilter screens profile text.
+// Option configures the service: WithFilter screens profile text,
+// WithPhotos stores profile photos.
 type Option func(*service)
 
 // WithFilter screens display names and bios with the moderation rules
 // (ADR 0024); without it nothing is screened.
 func WithFilter(f rules.Filter) Option { return func(s *service) { s.filter = f } }
 
+// New returns the PostgreSQL-backed service.
 func New(pool *pgxpool.Pool, opts ...Option) Service {
 	s := &service{pool: pool, q: store.New(pool), filter: rules.None{}}
 	for _, o := range opts {
@@ -94,6 +104,7 @@ type service struct {
 	pool   *pgxpool.Pool
 	q      *store.Queries
 	filter rules.Filter
+	photos PhotoStore
 }
 
 func (s *service) Update(ctx context.Context, in ProfileUpdate) (User, error) {
@@ -106,6 +117,13 @@ func (s *service) Update(ctx context.Context, in ProfileUpdate) (User, error) {
 	}
 	arg := store.UpdateProfileParams{ID: p.UserID}
 	var text []string
+	handle := ""
+	if in.Handle != nil {
+		if handle, err = cleanHandle(*in.Handle); err != nil {
+			return User{}, err
+		}
+		text = append(text, handle)
+	}
 	if in.DisplayName != nil {
 		n := strings.TrimSpace(*in.DisplayName)
 		if n == "" || utf8.RuneCountInString(n) > MaxDisplayNameRunes {
@@ -145,7 +163,25 @@ func (s *service) Update(ctx context.Context, in ProfileUpdate) (User, error) {
 			return User{}, err
 		}
 	}
-	u, err := s.q.UpdateProfile(ctx, arg)
+	var u store.UsersUser
+	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := s.q.WithTx(tx)
+		renamed := false
+		if handle != "" {
+			if renamed, err = rename(ctx, q, p.UserID, handle, time.Now().UTC()); err != nil {
+				return err
+			}
+		}
+		if u, err = q.UpdateProfile(ctx, arg); err != nil {
+			return err
+		}
+		if !renamed && in.DisplayName == nil {
+			return nil
+		}
+		// Search finds people by both names.
+		_, err := events.Write(ctx, tx, createdEvent(u))
+		return err
+	})
 	if err != nil {
 		return User{}, err
 	}
@@ -199,7 +235,8 @@ func (s *service) Me(ctx context.Context) (User, error) {
 }
 
 func (s *service) Get(ctx context.Context, id uuid.UUID) (User, error) {
-	if _, err := authz.FromContext(ctx); err != nil {
+	p, err := authz.FromContext(ctx)
+	if err != nil {
 		return User{}, err
 	}
 	u, err := s.q.GetUser(ctx, id)
@@ -209,11 +246,23 @@ func (s *service) Get(ctx context.Context, id uuid.UUID) (User, error) {
 	if err != nil {
 		return User{}, err
 	}
+	closed, err := s.closedTo(ctx, p, []uuid.UUID{id})
+	if err != nil {
+		return User{}, err
+	}
+	if closed[id] {
+		return User{}, httpx.NotFound("")
+	}
 	return toUser(u), nil
 }
 
 func (s *service) GetMany(ctx context.Context, ids []uuid.UUID) ([]User, error) {
-	if _, err := authz.FromContext(ctx); err != nil || len(ids) == 0 {
+	p, err := authz.FromContext(ctx)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	closed, err := s.closedTo(ctx, p, ids)
+	if err != nil {
 		return nil, err
 	}
 	rows, err := s.q.UsersByIDs(ctx, ids)
@@ -226,7 +275,7 @@ func (s *service) GetMany(ctx context.Context, ids []uuid.UUID) ([]User, error) 
 	}
 	out := make([]User, 0, len(rows))
 	for _, id := range ids {
-		if u, ok := byID[id]; ok {
+		if u, ok := byID[id]; ok && !closed[id] {
 			out = append(out, toUser(u))
 		}
 	}

@@ -67,6 +67,11 @@ lists the same decisions by D-number; this table links the two.
 | [0060](0060-comment-gifts.md) | Gifts for comments | Accepted | OQ-CG1, OQ-CG2 |
 | [0061](0061-passwords.md) | Changing and resetting passwords | Accepted | OQ-PW1 |
 | [0062](0062-own-videos-and-lists.md) | Own videos, lists of videos and people, and blocking | Accepted | OQ-OV1 |
+| [0063](0063-follow-requests.md) | Private accounts approve their followers | Accepted | OQ-FR1 |
+| [0064](0064-profile-photo-and-username.md) | Profile photo and changing the username | Accepted | OQ-PP1 |
+| [0065](0065-following-feed.md) | The Following feed | Accepted | none |
+| [0066](0066-close-account-and-download-data.md) | Closing an account and downloading your data | Accepted | OQ-CA1, OQ-CA2 |
+| [0067](0067-reposts-post-notifications-and-sharing.md) | Reposts, post notifications, sharing to a chat, help center | Accepted | None |
 
 ## How to add one
 

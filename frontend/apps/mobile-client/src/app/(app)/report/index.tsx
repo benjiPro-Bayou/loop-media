@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Group, Header, IconButton, Page, Row, SectionLabel, goBack } from "../../../components/kit";
 import { Button, Notice, Screen } from "../../../components/ui";
 import { useApi } from "../../../lib/api";
-import { seed, toggle } from "../../../lib/engagement";
+import { seed, seedFollow, toggle } from "../../../lib/engagement";
 import { usePref } from "../../../lib/prefs";
 import { preview, reportSubs, type MyReport } from "../../../lib/preview";
 import { color, font, radius } from "../../../lib/theme";
@@ -64,7 +64,7 @@ export default function ReportDetails() {
       // The server has blocked them; mirror it so their videos leave the feed.
       if (block && p.creatorId) {
         seed("block", p.creatorId, true);
-        seed("follow", p.creatorId, false);
+        seedFollow(p.creatorId, { viewer_follows: false });
       }
       if (p.video) void toggle("hide", p.video, true);
       done();
@@ -105,7 +105,6 @@ export default function ReportDetails() {
           </Text>
         </View>
         <Group>
-          {p.video ? <Row icon="timer" label="Problem starts at" sub="Helps reviewers find it" value="0:00" /> : null}
           <Row icon="block" label={`Also block ${who}`} toggle={{ value: block, onChange: setBlock }} last />
         </Group>
         {failed ? <Notice title="Your report was not sent" detail={`${failed} If someone is in danger, contact local emergency services.`} /> : null}

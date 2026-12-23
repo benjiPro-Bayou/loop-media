@@ -79,10 +79,11 @@ test("comment, edit, reply, like, pin, gift and delete", async ({ browser }) => 
   await expect(theirs).toContainText("Rose from the creator");
   expect((await api<{ coins: number }>("maya.okafor", "GET", "/coins/wallet")).coins).toBe(before - 1);
 
-  // The commenter hears about both, and can delete the comment.
+  // The commenter hears about both, and can delete the comment. Notices are
+  // delivered in the background; the open page picks them up within 10 s.
   await leo.goto("/inbox");
-  await expect(leo.getByRole("tabpanel", { name: "Activity" })).toContainText("replied to your comment.");
-  await expect(leo.getByRole("tabpanel", { name: "Activity" })).toContainText("sent you a Rose for your comment.");
+  await expect(leo.getByRole("tabpanel", { name: "Activity" })).toContainText("replied to your comment.", { timeout: 20_000 });
+  await expect(leo.getByRole("tabpanel", { name: "Activity" })).toContainText("sent you a Rose for your comment.", { timeout: 20_000 });
   await leo.goto(`/v/${video.id}`);
   await mine.getByRole("button", { name: /^More for/ }).click();
   await mine.getByRole("button", { name: "Delete" }).click();

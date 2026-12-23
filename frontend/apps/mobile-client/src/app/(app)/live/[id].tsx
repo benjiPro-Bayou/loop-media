@@ -80,7 +80,7 @@ function Room({ id }: { id: string }) {
   }
   const handle = profile?.handle ?? "";
   const mine = !!me && stream?.creator_id === me.id;
-  const following = stream ? eng.has("follow", stream.creator_id) : false;
+  const following = stream ? eng.followState(stream.creator_id) !== "none" : false;
   const give = async (g: Gift) => {
     if (coins !== null && coins < g.coins) {
       router.push("/coins");
@@ -129,7 +129,7 @@ function Room({ id }: { id: string }) {
       ) : null}
       <View style={[styles.top, { paddingTop: insets.top + 6 }]}>
         <Pressable style={styles.host} onPress={() => stream && router.push(`/u/${stream.creator_id}`)} accessibilityRole="button" accessibilityLabel={handle ? `@${handle}` : "Host"}>
-          <Avatar name={profile?.display_name ?? "?"} size={34} />
+          <Avatar name={profile?.display_name ?? "?"} src={profile?.photo_url} size={34} />
           <View style={{ maxWidth: 150 }}>
             <Text style={styles.hostName} numberOfLines={1}>
               {handle || " "}

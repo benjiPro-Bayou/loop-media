@@ -20,14 +20,14 @@ export function Logo({ suffix }: { suffix?: string }) {
 
 const AVATAR_COLORS = ["oklch(0.8 0.1 60)", "oklch(0.8 0.1 200)", "oklch(0.85 0.15 85)", "oklch(0.8 0.1 300)", "oklch(0.8 0.12 200)"];
 
-/** Initials on a colour chosen from the name, as in the design's avatars. */
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+/** The profile photo (src), or initials on a colour chosen from the name, as in the design's avatars. */
+export function Avatar({ name, size = 40, src }: { name: string; size?: number; src?: string | undefined }) {
   const initials = name.replace(/[^\p{L}\p{N} ._-]/gu, "").split(/[ ._-]+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase()).join("") || "?";
   let h = 0;
   for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return (
     <span className="lp-avatar" style={{ width: size, height: size, fontSize: size * 0.36, background: AVATAR_COLORS[h % AVATAR_COLORS.length] }} aria-hidden>
-      {initials}
+      {src ? <img src={src} alt="" loading="lazy" /> : initials}
     </span>
   );
 }

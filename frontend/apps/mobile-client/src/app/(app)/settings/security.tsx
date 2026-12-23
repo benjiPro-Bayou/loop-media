@@ -32,10 +32,8 @@ export default function Security() {
               h: "Protection",
               rows: [
                 password.row,
-                { i: "notifications-active", n: "Security alerts", sample: "1 new" },
                 { i: "phonelink-lock", n: "2-step verification", sample: "Authenticator", go: kc("account-security/signing-in") },
                 { i: "key", n: "Passkeys", sample: "1 saved", go: kc("account-security/signing-in") },
-                { i: "save", n: "Save login info", toggle: true },
               ],
             },
             { h: "Devices", rows: [{ i: "devices", n: "Where you’re signed in", go: kc("account-security/device-activity") }] },

@@ -47,8 +47,8 @@ video.transcoded, core-api applies the moderation gate and publishes.
 - **Serving**: anyone may GET objects under `media/videos/` (bucket policy;
   listing is refused). The folder carries `media_token`, a random 128-bit
   value created with the video and shown only in a published video's
-  `playback` URLs. When a moderator removes a video, the worker deletes its
-  folder. The dev gateway serves `/media/videos/` read-only with CORS.
+  `playback` URLs. When a moderator removes a video, the worker moves its
+  folder out of public reach, and back if the video is restored (ADR 0067). The dev gateway serves `/media/videos/` read-only with CORS.
 - **Long jobs**: every JetStream handler now sends "in progress" every 10
   seconds, so a transcode longer than the 30-second ack wait is not
   redelivered while it runs.
