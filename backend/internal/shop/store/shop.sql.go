@@ -144,7 +144,7 @@ const decideSeller = `-- name: DecideSeller :one
 UPDATE shop.sellers
 SET status = $1, note = $2, decided_at = now(), decided_by = $3, updated_at = now()
 WHERE user_id = $4
-RETURNING user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by
+RETURNING user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by, away
 `
 
 type DecideSellerParams struct {
@@ -173,6 +173,7 @@ func (q *Queries) DecideSeller(ctx context.Context, arg DecideSellerParams) (Sho
 		&i.UpdatedAt,
 		&i.DecidedAt,
 		&i.DecidedBy,
+		&i.Away,
 	)
 	return i, err
 }
@@ -395,7 +396,7 @@ func (q *Queries) GetReturn(ctx context.Context, orderID uuid.UUID) (ShopReturn,
 }
 
 const getSeller = `-- name: GetSeller :one
-SELECT user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by FROM shop.sellers WHERE user_id = $1
+SELECT user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by, away FROM shop.sellers WHERE user_id = $1
 `
 
 func (q *Queries) GetSeller(ctx context.Context, userID uuid.UUID) (ShopSeller, error) {
@@ -412,6 +413,7 @@ func (q *Queries) GetSeller(ctx context.Context, userID uuid.UUID) (ShopSeller, 
 		&i.UpdatedAt,
 		&i.DecidedAt,
 		&i.DecidedBy,
+		&i.Away,
 	)
 	return i, err
 }
@@ -718,7 +720,7 @@ func (q *Queries) ListCart(ctx context.Context, userID uuid.UUID) ([]ListCartRow
 
 const listLiveProducts = `-- name: ListLiveProducts :many
 SELECT p.id, p.seller_id, p.title, p.description, p.category, p.sku, p.currency, p.price_minor, p.stock, p.images, p.status, p.reject_reason, p.sold, p.created_at, p.updated_at, p.published_at FROM shop.products p
-JOIN shop.sellers s ON s.user_id = p.seller_id AND s.status = 'approved'
+JOIN shop.sellers s ON s.user_id = p.seller_id AND s.status = 'approved' AND NOT s.away
 WHERE p.status = 'live'
   AND ($1::text IS NULL OR p.category = $1::text)
   AND ($2::uuid IS NULL OR p.seller_id = $2::uuid)
@@ -993,7 +995,7 @@ func (q *Queries) ListSellerProducts(ctx context.Context, arg ListSellerProducts
 }
 
 const listSellers = `-- name: ListSellers :many
-SELECT user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by FROM shop.sellers
+SELECT user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by, away FROM shop.sellers
 WHERE status = $1
   AND ($2::timestamptz IS NULL
        OR (created_at, user_id) > ($2::timestamptz, $3::uuid))
@@ -1033,6 +1035,7 @@ func (q *Queries) ListSellers(ctx context.Context, arg ListSellersParams) ([]Sho
 			&i.UpdatedAt,
 			&i.DecidedAt,
 			&i.DecidedBy,
+			&i.Away,
 		); err != nil {
 			return nil, err
 		}
@@ -1061,7 +1064,7 @@ func (q *Queries) RemoveCartItem(ctx context.Context, arg RemoveCartItemParams) 
 const renameSeller = `-- name: RenameSeller :one
 UPDATE shop.sellers SET name = $1, updated_at = now()
 WHERE user_id = $2 AND status = 'approved'
-RETURNING user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by
+RETURNING user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by, away
 `
 
 type RenameSellerParams struct {
@@ -1083,6 +1086,7 @@ func (q *Queries) RenameSeller(ctx context.Context, arg RenameSellerParams) (Sho
 		&i.UpdatedAt,
 		&i.DecidedAt,
 		&i.DecidedBy,
+		&i.Away,
 	)
 	return i, err
 }
@@ -1472,7 +1476,7 @@ ON CONFLICT (user_id) DO UPDATE
 SET name = EXCLUDED.name, country = EXCLUDED.country, currency = EXCLUDED.currency,
     status = 'pending', note = NULL, updated_at = now()
 WHERE shop.sellers.status IN ('pending', 'rejected')
-RETURNING user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by
+RETURNING user_id, name, country, currency, status, note, created_at, updated_at, decided_at, decided_by, away
 `
 
 type UpsertSellerApplicationParams struct {
@@ -1502,6 +1506,7 @@ func (q *Queries) UpsertSellerApplication(ctx context.Context, arg UpsertSellerA
 		&i.UpdatedAt,
 		&i.DecidedAt,
 		&i.DecidedBy,
+		&i.Away,
 	)
 	return i, err
 }

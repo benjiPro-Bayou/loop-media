@@ -9,12 +9,12 @@ SELECT * FROM messages.conversations WHERE id = sqlc.arg(id);
 
 -- name: ListConversations :many
 SELECT c.id, c.user_a, c.user_b, c.created_at, c.last_message_at,
-       m.id AS last_id, m.sender_id AS last_sender_id, m.body AS last_body, m.created_at AS last_created_at,
+       m.id AS last_id, m.sender_id AS last_sender_id, m.body AS last_body, m.created_at AS last_created_at, m.video_id AS last_video_id,
        r.last_read_at
 -- Only conversations with at least one message are listed.
 FROM messages.conversations c
 JOIN (
-    SELECT DISTINCT ON (x.conversation_id) x.id, x.conversation_id, x.sender_id, x.body, x.created_at
+    SELECT DISTINCT ON (x.conversation_id) x.id, x.conversation_id, x.sender_id, x.body, x.created_at, x.video_id
     FROM messages.messages x
     ORDER BY x.conversation_id, x.created_at DESC, x.id DESC
 ) m ON m.conversation_id = c.id
@@ -28,8 +28,8 @@ ORDER BY c.last_message_at DESC, c.id DESC
 LIMIT sqlc.arg(row_limit);
 
 -- name: InsertMessage :one
-INSERT INTO messages.messages (id, conversation_id, sender_id, body)
-VALUES (sqlc.arg(id), sqlc.arg(conversation_id), sqlc.arg(sender_id), sqlc.arg(body))
+INSERT INTO messages.messages (id, conversation_id, sender_id, body, video_id)
+VALUES (sqlc.arg(id), sqlc.arg(conversation_id), sqlc.arg(sender_id), sqlc.arg(body), sqlc.narg(video_id))
 RETURNING *;
 
 -- name: TouchConversation :exec

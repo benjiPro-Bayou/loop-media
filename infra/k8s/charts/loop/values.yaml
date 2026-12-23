@@ -16,7 +16,7 @@ ingress:
   className: nginx
   tlsSecretName: loop-tls             # issued by cert-manager or the platform team
   annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: "1m" # uploads go straight to MinIO, not through the API
+    nginx.ingress.kubernetes.io/proxy-body-size: "6m" # photos (5 MB); videos go straight to MinIO, not through the API
 
 # Images from CI (security workflow): signed with cosign; pin by digest.
 images:

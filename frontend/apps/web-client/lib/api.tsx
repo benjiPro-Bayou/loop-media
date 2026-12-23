@@ -2,11 +2,14 @@
 import { createLoopClient, unwrap, type LoopClient, type Schemas } from "@loop/api-client";
 import { useAuth } from "@loop/auth";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { ClosedAccount } from "@/components/ClosedAccount";
 import { config } from "./config";
 
 interface ApiState {
   api: LoopClient;
   me: Schemas["User"] | null;
+  /** Replaces the cached profile after an edit. */
+  setMe: (u: Schemas["User"]) => void;
 }
 const Ctx = createContext<ApiState | null>(null);
 
@@ -19,7 +22,11 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     if (!user) return;
     api.GET("/users/me").then((r) => setMe(unwrap(r))).catch(() => setMe(null));
   }, [api, user]);
-  return <Ctx.Provider value={{ api, me }}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={{ api, me, setMe }}>
+      {me?.closure ? <ClosedAccount api={api} me={me} closure={me.closure} onOpen={setMe} /> : children}
+    </Ctx.Provider>
+  );
 }
 
 export function useApi(): ApiState {

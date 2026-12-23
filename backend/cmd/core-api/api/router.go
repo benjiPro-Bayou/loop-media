@@ -13,6 +13,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	validator "github.com/oapi-codegen/nethttp-middleware"
 
 	"github.com/benjipro-bayou/loop-media/backend/api/openapi"
@@ -21,7 +22,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/apidocs"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
-	"github.com/benjipro-bayou/loop-media/backend/internal/shop"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/images"
 )
 
 // BasePath is where the versioned API is mounted.
@@ -33,6 +34,9 @@ type RouterDeps struct {
 	// MediaBaseURL is the public base URL of the media bucket (ADR 0015).
 	MediaBaseURL string
 	Verifier     authz.Verifier
+	// Closed, when set, says whether the caller closed their account; such
+	// accounts are refused outside closedAllowed (ADR 0066).
+	Closed func(ctx context.Context, user uuid.UUID) (bool, error)
 	// Standing, when set, looks up the caller's account standing; suspended
 	// and banned accounts are refused outside standingAllowed (ADR 0022).
 	Standing    authz.StandingLookup
@@ -109,9 +113,10 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 
 	r.Route(BasePath, func(v1 chi.Router) {
 		v1.Use(
-			httpx.JSONBodyMiddleware(httpx.DefaultMaxBodyBytes, productImages),
+			httpx.JSONBodyMiddleware(httpx.DefaultMaxBodyBytes, photoUploads),
 			authz.Middleware(d.Verifier),
 			standing(d.Standing),
+			closed(d.Closed),
 			httpx.RateLimitMiddleware(d.RateLimiter, authz.Scope),
 			requestValidator(spec),
 			httpx.IdempotencyMiddleware(d.Idempotency, authz.Scope),
@@ -130,12 +135,12 @@ func NewRouter(d RouterDeps) (http.Handler, error) {
 	return r, nil
 }
 
-// productImages is the one route that takes a binary body: product photos.
-var productImages = httpx.BinaryRoute{Path: regexp.MustCompile(`^` + BasePath + `/shop/seller/products/[^/]+/images$`),
-	Types: []string{"image/*"}, MaxBytes: shop.MaxImageBytes}
+// photoUploads are the routes that take a binary body: product and profile photos.
+var photoUploads = httpx.BinaryRoute{Path: regexp.MustCompile(`^` + BasePath + `/(shop/seller/products/[^/]+/images|users/me/photo)$`),
+	Types: []string{"image/*"}, MaxBytes: images.MaxBytes}
 
 func init() {
-	// The contract accepts image/*; the shop decodes and refuses anything
+	// The contract accepts image/*; the server decodes and refuses anything
 	// but JPEG and PNG with 400.
 	for _, t := range []string{"image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/tiff", "image/avif", "image/heic", "image/svg+xml"} {
 		openapi3filter.RegisterBodyDecoder(t, openapi3filter.FileBodyDecoder)
@@ -235,8 +240,9 @@ func standing(lookup authz.StandingLookup) func(http.Handler) http.Handler {
 }
 
 // standingAllowed is what a suspended or banned account may still do: read
-// its own account and its moderation status, appeal, and read, open or
-// answer its support tickets (ADR 0022, ADR 0023).
+// its own account and its moderation status, appeal, close the account or
+// download its data, and read, open or answer its support tickets (ADR 0022,
+// ADR 0023, ADR 0066).
 func standingAllowed(r *http.Request) bool {
 	p := strings.TrimPrefix(r.URL.Path, BasePath)
 	if r.Method == http.MethodGet && (p == "/users/me" || p == "/account/status") {
@@ -245,5 +251,37 @@ func standingAllowed(r *http.Request) bool {
 	if r.Method == http.MethodPost && p == "/appeals" {
 		return true
 	}
-	return p == "/support/tickets" || strings.HasPrefix(p, "/support/tickets/")
+	return ownAccount(r.Method, p)
+}
+
+// ownAccount are the calls open to someone who cannot use Loop otherwise:
+// support, closing or reopening the account, and downloading its data.
+func ownAccount(method, path string) bool {
+	return path == "/users/me/closure" || (method == http.MethodGet && path == "/users/me/export") ||
+		path == "/support/tickets" || strings.HasPrefix(path, "/support/tickets/")
+}
+
+// closed refuses accounts their owner closed (ADR 0066), except for reading
+// the account and ownAccount calls.
+func closed(lookup func(context.Context, uuid.UUID) (bool, error)) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if lookup == nil {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			path := strings.TrimPrefix(r.URL.Path, BasePath)
+			p, err := authz.FromContext(r.Context())
+			if err != nil || ownAccount(r.Method, path) || (r.Method == http.MethodGet && (path == "/users/me" || path == "/account/status")) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if is, err := lookup(r.Context(), p.UserID); err != nil {
+				httpx.WriteProblem(w, r, err)
+			} else if is {
+				httpx.WriteProblem(w, r, httpx.AccountClosed())
+			} else {
+				next.ServeHTTP(w, r)
+			}
+		})
+	}
 }

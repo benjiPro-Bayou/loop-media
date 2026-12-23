@@ -340,7 +340,7 @@ func (s *service) Checkout(ctx context.Context, seller uuid.UUID, a Address) (Or
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
 		sl, err := q.GetSeller(ctx, seller)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && sl.Status != SellerApproved) {
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && (sl.Status != SellerApproved || sl.Away)) {
 			return httpx.Unprocessable("seller-unavailable", "Shop closed", "this shop is not selling right now")
 		} else if err != nil {
 			return err

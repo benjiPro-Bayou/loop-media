@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback } from "react";
 import { AppShell } from "@/components/AppShell";
-import { listQuery, PeopleList } from "@/components/People";
+import { listQuery, PeopleList, RemoveFollower } from "@/components/People";
 import { FollowButton } from "@/components/VideoActions";
 import { useApi } from "@/lib/api";
 import { useProfile } from "@/lib/people";
@@ -45,7 +45,12 @@ function People() {
           key={list}
           fetchPage={fetchPage}
           empty={hidden ? "This account is private. Follow it to see its lists." : list === "followers" ? "No followers yet." : "Not following anyone yet."}
-          action={(u) => <FollowButton id={u.id} />}
+          action={(u) => (
+            <>
+              <FollowButton id={u.id} />
+              {list === "followers" && me?.id === id ? <RemoveFollower user={u} /> : null}
+            </>
+          )}
         />
       </div>
     </div>

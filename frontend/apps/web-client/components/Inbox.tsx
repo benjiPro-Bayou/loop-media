@@ -4,12 +4,13 @@ import { Avatar, Button, Icon, onTabListKeyDown, ProblemNotice, timeAgo } from "
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
+import { SHARED_VIDEO, SharedVideo } from "@/components/SendVideo";
 import { useApi } from "@/lib/api";
 import { useProfile } from "@/lib/people";
 
 // Inbox (phone screens 14/15 on the web): Activity (notifications,
 // mentions included), Messages and message Requests on the left; the open
-// conversation on the right. Messages refresh every 10 s (no realtime
+// conversation on the right. Everything refreshes every 10 s (no realtime
 // channel on the web yet).
 type Notification = Schemas["Notification"];
 type Conversation = Schemas["Conversation"];
@@ -28,6 +29,10 @@ function describe(n: Notification): string {
   switch (n.kind) {
     case "follow":
       return "started following you.";
+    case "follow_request":
+      return "asked to follow you.";
+    case "follow_accepted":
+      return "accepted your follow request.";
     case "like":
       return "liked your video.";
     case "comment":
@@ -38,6 +43,8 @@ function describe(n: Notification): string {
       return `sent you a ${n.status || "gift"} for your comment.`;
     case "mention":
       return n.comment_id ? "mentioned you in a comment." : "mentioned you in a video.";
+    case "new_post":
+      return "posted a new video.";
     case "report_decided":
       return n.status === "action_taken" ? "We reviewed your report and took action. Thanks for keeping Loop safe." : "We reviewed your report and found no violation.";
     case "upload_rejected":
@@ -64,9 +71,9 @@ function ActivityRow({ n }: { n: Notification }) {
   ) : null;
   return (
     <li data-unread={!n.read}>
-      <Avatar name={n.actor_id ? (actor?.display_name ?? "?") : "Loop"} size={40} />
+      <Avatar name={n.actor_id ? (actor?.display_name ?? "?") : "Loop"} src={actor?.photo_url} size={40} />
       <p>
-        {who} {n.video_id ? <Link href={`/v/${n.video_id}`}>{text}</Link> : text}
+        {who} {n.video_id ? <Link href={`/v/${n.video_id}`}>{text}</Link> : n.kind === "follow_request" ? <Link href="/follow-requests">{text}</Link> : text}
         <br />
         <span className="muted small">{timeAgo(n.created_at)}</span>
       </p>
@@ -79,7 +86,7 @@ function ConversationRow({ c, open }: { c: Conversation; open?: string | undefin
   return (
     <li>
       <Link href={`/messages/${c.id}`} className="inbox-item" aria-current={open === c.id ? "true" : undefined}>
-        <Avatar name={other?.display_name ?? "?"} size={44} />
+        <Avatar name={other?.display_name ?? "?"} src={other?.photo_url} size={44} />
         <div className="grow">
           <strong>{other?.display_name ?? "…"}</strong>
           <p className="muted small">{c.last_message?.body ?? "No messages yet"}</p>
@@ -124,7 +131,11 @@ function Thread({ id, onChanged }: { id: string; onChanged: () => void }) {
       .then(([a, b]) => setConv([...a.items, ...b.items].find((c) => c.id === id) ?? null))
       .catch(() => undefined);
   }, [api, id]);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [msgs.length]);
+  useEffect(() => {
+    // No implicit return: newer Chrome answers with a promise, which React
+    // would take for a cleanup function and crash on.
+    void end.current?.scrollIntoView({ block: "end" });
+  }, [msgs.length]);
 
   async function send() {
     const body = draft.trim();
@@ -159,7 +170,7 @@ function Thread({ id, onChanged }: { id: string; onChanged: () => void }) {
         <Link href="/inbox" className="round" aria-label="Back to inbox">
           <Icon name="arrow_back" />
         </Link>
-        <Avatar name={other?.display_name ?? "?"} size={40} />
+        <Avatar name={other?.display_name ?? "?"} src={other?.photo_url} size={40} />
         <div className="grow">
           {conv ? (
             <Link href={`/u/${conv.other_user_id}`}>
@@ -179,8 +190,9 @@ function Thread({ id, onChanged }: { id: string; onChanged: () => void }) {
       ) : null}
       <ul className="thread-msgs" aria-label="Messages" aria-live="polite">
         {msgs.map((m) => (
-          <li key={m.id} className={`bubble${m.sender_id === me?.id ? " mine" : ""}`}>
-            {m.body}
+          <li key={m.id} className={m.video_id ? `shared${m.sender_id === me?.id ? " mine" : ""}` : `bubble${m.sender_id === me?.id ? " mine" : ""}`}>
+            {m.video_id ? <SharedVideo id={m.video_id} /> : null}
+            {!m.video_id ? m.body : m.body !== SHARED_VIDEO ? <span className={`bubble${m.sender_id === me?.id ? " mine" : ""}`}>{m.body}</span> : null}
           </li>
         ))}
         <li ref={end} aria-hidden style={{ listStyle: "none" }} />
@@ -220,16 +232,29 @@ export function Inbox({ open }: { open?: string }) {
       .then((r) => setRequests(unwrap(r).items))
       .catch(() => setRequests([]));
   }, [api]);
+  const loadActivity = useCallback(async () => {
+    try {
+      const { items } = unwrap(await api.GET("/notifications", { params: { query: { limit: 50 } } }));
+      // What was new when this page opened stays marked while it is open.
+      setActivity((prev) => {
+        const fresh = new Set(prev?.filter((n) => !n.read).map((n) => n.id));
+        return items.map((n) => (fresh.has(n.id) ? { ...n, read: false } : n));
+      });
+      setError(null);
+      if (items.some((n) => !n.read)) void api.POST("/notifications/read");
+    } catch (e) {
+      setError(e as Error);
+    }
+  }, [api]);
   useEffect(() => {
-    api
-      .GET("/notifications", { params: { query: { limit: 50 } } })
-      .then((r) => {
-        setActivity(unwrap(r).items);
-        void api.POST("/notifications/read");
-      })
-      .catch((e: Error) => setError(e));
-    loadConvs();
-  }, [api, loadConvs]);
+    const load = () => {
+      void loadActivity();
+      loadConvs();
+    };
+    load();
+    const t = setInterval(load, 10_000);
+    return () => clearInterval(t);
+  }, [loadActivity, loadConvs]);
 
   const list = tab === "Messages" ? convs : requests;
   return (

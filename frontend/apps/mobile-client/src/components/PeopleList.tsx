@@ -20,7 +20,7 @@ export function PeopleList({ list, action, icon, empty, detail }: { list: Paged<
       renderItem={({ item: u }) => (
         <View style={styles.row}>
           <Pressable style={[styles.row, { flex: 1 }]} onPress={() => router.push({ pathname: "/u/[id]", params: { id: u.id } })} accessibilityRole="button">
-            <Avatar name={u.display_name} size={48} />
+            <Avatar name={u.display_name} src={u.photo_url} size={48} />
             <View style={{ flex: 1 }}>
               <Text style={styles.handle}>@{u.handle}</Text>
               <Text style={styles.meta}>{u.display_name}</Text>
@@ -29,7 +29,7 @@ export function PeopleList({ list, action, icon, empty, detail }: { list: Paged<
           {action(u)}
         </View>
       )}
-      ListFooterComponent={list.loading ? <ActivityIndicator color={color.muted} /> : undefined}
+      ListFooterComponent={list.loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.muted} /> : undefined}
       ListEmptyComponent={
         list.loading ? undefined : list.failed ? <Empty icon="cloud-off" title="Couldn’t load this list" detail="Check your connection and try again." /> : <Empty icon={icon} title={empty} detail={detail} />
       }

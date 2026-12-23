@@ -21,6 +21,8 @@ const (
 	ListBlocked                   // people they blocked
 	ListFollowers                 // people who follow them
 	ListFollowing                 // people they follow
+	ListRequests                  // people asking to follow them (ADR 0063)
+	ListReposted                  // videos they reposted (ADR 0067)
 )
 
 type listed struct {
@@ -32,7 +34,7 @@ func (s *service) List(ctx context.Context, kind ListKind, userID uuid.UUID, aft
 	if _, err := authz.FromContext(ctx); err != nil {
 		return nil, nil, err
 	}
-	// The five queries take the same arguments and return the same columns.
+	// The queries take the same arguments and return the same columns.
 	arg := store.ListLikesParams{UserID: userID, RowLimit: httpx.RowLimit(limit)}
 	if after != nil {
 		arg.AfterAt, arg.AfterID = &after.At, uuid.NullUUID{UUID: after.ID, Valid: true}
@@ -50,6 +52,10 @@ func (s *service) List(ctx context.Context, kind ListKind, userID uuid.UUID, aft
 		rows, err = collect(s.q.ListFollowers(ctx, store.ListFollowersParams(arg)))
 	case ListFollowing:
 		rows, err = collect(s.q.ListFollowing(ctx, store.ListFollowingParams(arg)))
+	case ListReposted:
+		rows, err = collect(s.q.ListReposts(ctx, store.ListRepostsParams(arg)))
+	case ListRequests:
+		rows, err = collect(s.q.ListFollowRequests(ctx, store.ListFollowRequestsParams(arg)))
 	}
 	if err != nil {
 		return nil, nil, err

@@ -467,6 +467,82 @@ func (q *Queries) ListByCreator(ctx context.Context, arg ListByCreatorParams) ([
 	return items, nil
 }
 
+const listFrom = `-- name: ListFrom :many
+SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix, deleted_at, purged_at FROM content.videos
+WHERE state = 'published' AND creator_id = ANY($1::uuid[])
+  AND (audience = 'everyone' OR (audience = 'friends' AND creator_id = ANY($2::uuid[])))
+  AND ($3::timestamptz IS NULL
+       OR (published_at, id) < ($3::timestamptz, $4::uuid))
+ORDER BY published_at DESC, id DESC
+LIMIT $5
+`
+
+type ListFromParams struct {
+	Creators []uuid.UUID
+	Friends  []uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+// Newest videos of some creators (the Following feed, ADR 0065): those for
+// everyone, and those for friends of creators who are friends.
+func (q *Queries) ListFrom(ctx context.Context, arg ListFromParams) ([]ContentVideo, error) {
+	rows, err := q.db.Query(ctx, listFrom,
+		arg.Creators,
+		arg.Friends,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContentVideo
+	for rows.Next() {
+		var i ContentVideo
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatorID,
+			&i.State,
+			&i.Caption,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.ObjectKey,
+			&i.CreatedAt,
+			&i.UploadedAt,
+			&i.PublishedAt,
+			&i.MediaToken,
+			&i.MediaPrefix,
+			&i.DurationMs,
+			&i.Width,
+			&i.Height,
+			&i.RejectReason,
+			&i.Look,
+			&i.SoundID,
+			&i.Audience,
+			&i.AllowComments,
+			&i.AllowDuet,
+			&i.Location,
+			&i.CoverMs,
+			&i.PublishAt,
+			&i.Edit,
+			&i.RemixOf,
+			&i.Remix,
+			&i.DeletedAt,
+			&i.PurgedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublished = `-- name: ListPublished :many
 SELECT id, creator_id, state, caption, content_type, size_bytes, object_key, created_at, uploaded_at, published_at, media_token, media_prefix, duration_ms, width, height, reject_reason, look, sound_id, audience, allow_comments, allow_duet, location, cover_ms, publish_at, edit, remix_of, remix, deleted_at, purged_at FROM content.videos
 WHERE state = 'published' AND audience = 'everyone'

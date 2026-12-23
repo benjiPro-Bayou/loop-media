@@ -22,7 +22,7 @@ export default function SoundPage() {
     <Screen>
       <Header title="Sound" />
       {sound.loading && !s ? (
-        <ActivityIndicator color={color.muted} style={{ marginTop: 32 }} />
+        <ActivityIndicator accessibilityLabel="Loading" color={color.muted} style={{ marginTop: 32 }} />
       ) : !s ? (
         <Empty icon="music-off" title="This sound isn’t available" detail="Its video may have been removed." />
       ) : (

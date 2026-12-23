@@ -35,6 +35,7 @@ import (
 	"github.com/benjipro-bayou/loop-media/backend/internal/audit"
 	"github.com/benjipro-bayou/loop-media/backend/internal/coins"
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
+	"github.com/benjipro-bayou/loop-media/backend/internal/erasure"
 	"github.com/benjipro-bayou/loop-media/backend/internal/feed"
 	"github.com/benjipro-bayou/loop-media/backend/internal/helpdesk"
 	"github.com/benjipro-bayou/loop-media/backend/internal/identity"
@@ -198,12 +199,14 @@ func run() error {
 		return friends(ctx, soc, a, b)
 	}, Settings: settings, Blocked: func(ctx context.Context, a, b uuid.UUID) (bool, error) {
 		return soc.Blocked(ctx, a, b)
+	}, Hidden: func(ctx context.Context, viewer uuid.UUID, owners []uuid.UUID) ([]uuid.UUID, error) {
+		return soc.HiddenFrom(ctx, viewer, owners)
 	}})
 	stepUp := authz.StepUpPolicy{ACR: cfg.StepUpACR, MaxAge: cfg.StepUpMaxAge}
-	people := users.New(pool, users.WithFilter(filter))
+	people := users.New(pool, users.WithFilter(filter), users.WithPhotos(storage.Bucket{Store: objects, Name: cfg.MediaBucket}))
 	soc = social.New(pool, videos, people, filter, social.WithSettings(settings))
 	// Who may be @mentioned and which pushes users want (ADR 0042).
-	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked,
+	audience := notifications.Audience{Settings: settings, Follows: soc.Follows, Blocked: soc.Blocked, PostFollowers: soc.PostFollowers,
 		Handles: func(ctx context.Context, h []string) (map[string]uuid.UUID, error) {
 			return users.IDsByHandles(ctx, pool, h)
 		}}
@@ -309,13 +312,15 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	closures := &erasure.Service{Pool: pool, Deps: erasure.Deps{Photos: storage.Bucket{Store: objects, Name: cfg.MediaBucket}}}
 	var directory identity.Directory
 	if cfg.DirectoryURL != "" {
 		secret, err := identity.ReadSecret(cfg.DirectorySecretFile)
 		if err != nil {
 			return fmt.Errorf("directory secret: %w", err)
 		}
-		directory = identity.NewKeycloak(identity.KeycloakConfig{URL: cfg.DirectoryURL, Realm: cfg.DirectoryRealm, ClientID: cfg.DirectoryClientID, ClientSecret: secret})
+		kc := identity.NewKeycloak(identity.KeycloakConfig{URL: cfg.DirectoryURL, Realm: cfg.DirectoryRealm, ClientID: cfg.DirectoryClientID, ClientSecret: secret})
+		directory, closures.Deps.Accounts = kc, kc
 	}
 	if err := startEmailNotices(ctx, cfg, pool, js, directory); err != nil {
 		return err
@@ -340,11 +345,13 @@ func run() error {
 	if play != nil {
 		go syncPlayVoided(ctx, coinSales)
 	}
+	go eraseAccounts(ctx, closures)
 	handler, err := api.NewRouter(api.RouterDeps{
 		MediaBaseURL: cfg.MediaBaseURL,
 		Services: api.Services{
-			Users:   people,
-			Content: videos,
+			Users:    people,
+			Closures: closures,
+			Content:  videos,
 			Feed: feed.New(videos, feed.Deps{Ads: adServer, Reports: standingCache,
 				Ranking: feedRanking(cfg, soc, stats, people)}),
 			Social:        soc,
@@ -370,6 +377,7 @@ func run() error {
 		},
 		Verifier:        verifier,
 		Standing:        standingCache.Lookup,
+		Closed:          closures.Closed,
 		Idempotency:     &httpx.PGIdempotencyStore{Pool: pool},
 		RateLimiter:     &httpx.RedisRateLimiter{Client: rdb, Limit: cfg.RateLimit, Window: cfg.RateWindow, Prefix: "rl:core-api:"},
 		Docs:            apidocs.Policy{Roles: []string{authz.RoleStaff, authz.RoleAdmin}, ACR: cfg.StepUpACR},
@@ -421,6 +429,26 @@ func run() error {
 	defer cancel()
 	_ = metricsSrv.Shutdown(shutdown)
 	return srv.Shutdown(shutdown)
+}
+
+// eraseAccounts erases accounts deleted 30 days ago, once an hour (ADR 0066).
+func eraseAccounts(ctx context.Context, closures *erasure.Service) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		n, err := closures.Run(ctx, time.Now())
+		if err != nil {
+			slog.Error("erasing accounts failed; trying again in an hour", "err", err)
+		}
+		if n > 0 {
+			slog.Info("deleted accounts erased", "accounts", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
 }
 
 // friends says whether a and b follow each other (ADR 0045).

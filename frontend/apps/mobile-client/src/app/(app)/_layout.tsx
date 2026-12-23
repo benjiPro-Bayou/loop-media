@@ -1,5 +1,7 @@
 import { Redirect, Stack } from "expo-router";
+import { ClosedAccount } from "../../components/ClosedAccount";
 import { LimitReached } from "../../components/LimitReached";
+import { useApi } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useScreenTimeReporter } from "../../lib/screenTime";
 import { color } from "../../lib/theme";
@@ -8,7 +10,12 @@ import { color } from "../../lib/theme";
 export default function SignedInLayout() {
   const { signedIn } = useAuth();
   if (!signedIn) return <Redirect href="/" />;
-  return <SignedIn />;
+  return <Open />;
+}
+
+function Open() {
+  const { me } = useApi();
+  return me?.closure ? <ClosedAccount me={me} closure={me.closure} /> : <SignedIn />;
 }
 
 function SignedIn() {

@@ -77,6 +77,60 @@ Phone: open your video from **Me**, tap **Share** (or hold the video), then
   Blocked accounts are under **Settings, Privacy, Blocked accounts**, where
   you can unblock them.
 
+## Repost, send and speed
+
+- **Repost** (phone: under **Share**; web: next to the video) shows someone
+  else's public video on your profile, under **Reposts**. Do it again to
+  take it back.
+- **Send** a video to a chat: **Share**, then **Message** on the phone, or
+  **Send** on the web. Pick people you chat with or follow, and add a
+  message if you like.
+- **Playback speed**: hold the video on the phone, or use the **1×** button
+  on the web.
+- The **bell** on the profile of someone you follow tells you about each
+  new video in Activity.
+- The arrow on a profile shows **suggested accounts**.
+
+**Help center** (Settings, or **Help** in the web menu) answers common
+questions.
+
+## Profile photo and username
+
+Open **Me** (your profile on the web) and choose **Edit profile**.
+
+- **Add photo** or **Change photo** saves at once. The middle square of
+  the picture is used.
+- **Username** can change once every 30 days. Nobody else can take your
+  old one for 30 days. You still log in the same way as before.
+
+## Private account
+
+Turn on **Settings, Privacy, Private account** to choose who follows you.
+Only your followers then see your videos, anywhere in Loop.
+
+- People who tap **Follow** wait for your answer. Their request shows in
+  your Activity and under **Settings, Privacy, Follow requests**, where
+  you tap **Accept** or **Decline**. Declining does not tell them.
+- People who followed you before stay. To take someone off, open your
+  **Followers** and tap **Remove**.
+- Turning the setting off accepts everyone who is waiting.
+
+## Download your data, or close your account
+
+These are under Settings, Account, in the app and on the web.
+
+- **Download your data** saves one file, `loop-data.json`, with what Loop
+  keeps about you. Video files are not in it.
+- **Deactivate account** hides your profile, videos and comments. Nothing is
+  deleted. Sign in and choose Bring my account back when you want.
+- **Delete account** hides everything too, and asks for your username first.
+  You have 30 days to change your mind: sign in and choose Keep my account.
+  After that it is erased for good, with your unused coins and any earnings
+  not paid out yet.
+
+End your LIVE and finish your Shop orders first. If you work for Loop, ask
+an administrator to remove your staff roles.
+
 ## Filters, beauty and effects
 
 In the phone app's camera (**+**), tap **Filters**, **Beauty** or

@@ -3,15 +3,15 @@ import { unwrap, type Schemas, type Video } from "@loop/api-client";
 import { Button, formatCount, Icon, ProblemNotice, Toggle } from "@loop/ui";
 import { useEffect, useState } from "react";
 import { useApi } from "@/lib/api";
-import { loadProfile } from "@/lib/people";
+import { followLabel, loadProfile, setFollow, type Follow } from "@/lib/people";
 import { ReportForm } from "./ReportForm";
 
-// What you can do with a video or its creator (ADR 0062): like, save and
-// follow from anywhere; report others' videos; edit and delete your own.
+// What you can do with a video or its creator (ADR 0062): like, save, repost
+// and send to a chat (ADR 0067), and follow from anywhere; report others' videos; edit and delete your own.
 
-/** Like and save, with their counts. A tap shows at once and is taken back if the server refuses. */
+/** Like, save and repost, with their counts. A tap shows at once and is taken back if the server refuses. */
 export function LikeSave({ video, comments }: { video: Video; comments?: React.ReactNode }) {
-  const { api } = useApi();
+  const { api, me } = useApi();
   const [stats, setStats] = useState<Schemas["VideoStats"] | null>(null);
   const [error, setError] = useState("");
   const path = { params: { path: { video_id: video.id } } };
@@ -42,6 +42,15 @@ export function LikeSave({ video, comments }: { video: Video; comments?: React.R
     const r = on ? await api.PUT("/videos/{video_id}/save", path) : await api.DELETE("/videos/{video_id}/save", path);
     if (r.error) refused(stats);
   }
+  // Only someone else's public video.
+  const repostable = !!me && video.creator_id !== me.id && (video.audience ?? "everyone") === "everyone";
+  async function repost() {
+    if (!stats) return;
+    const on = !stats.reposted;
+    setStats({ ...stats, reposted: on, reposts_count: (stats.reposts_count ?? 0) + (on ? 1 : -1) });
+    const r = on ? await api.PUT("/videos/{video_id}/repost", path) : await api.DELETE("/videos/{video_id}/repost", path);
+    if (r.error) refused(stats);
+  }
   function refused(old: Schemas["VideoStats"]) {
     setStats(old);
     setError("That didn’t work. Try again.");
@@ -61,6 +70,14 @@ export function LikeSave({ video, comments }: { video: Video; comments?: React.R
         </span>
         <span className="sr-only">Save</span> {stats ? formatCount(stats.saves_count) : ""}
       </button>
+      {repostable ? (
+        <button type="button" className="action" aria-pressed={!!stats?.reposted} disabled={!stats} onClick={() => void repost()}>
+          <span className="action-icon" style={stats?.reposted ? { color: "var(--lp-accent)" } : {}}>
+            <Icon name="repeat" />
+          </span>
+          <span className="sr-only">Repost</span> {stats ? formatCount(stats.reposts_count ?? 0) : ""}
+        </button>
+      ) : null}
       {error ? (
         <span role="alert" className="small">
           {error}
@@ -70,29 +87,29 @@ export function LikeSave({ video, comments }: { video: Video; comments?: React.R
   );
 }
 
-/** Follow or unfollow; nothing for yourself or someone you blocked. */
+/** Follow, Requested or Following; nothing for yourself or someone you blocked. */
 export function FollowButton({ id }: { id: string }) {
   const { api, me } = useApi();
-  const [on, setOn] = useState<boolean | null>(null);
+  const [state, setState] = useState<Follow | null>(null);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    void loadProfile(api, id, true).then((p) => live && setOn(p && !p.viewer_blocks ? p.viewer_follows : null));
+    void loadProfile(api, id, true).then((p) => live && setState(p && !p.viewer_blocks ? p : null));
     return () => {
       live = false;
     };
   }, [api, id]);
-  if (on === null || !me || me.id === id) return null;
+  if (!state || !me || me.id === id) return null;
+  const on = state.viewer_follows || !!state.viewer_requested;
   async function toggle() {
-    const next = !on;
-    setOn(next);
-    const path = { params: { path: { user_id: id } } };
-    const r = next ? await api.PUT("/users/{user_id}/follow", path) : await api.DELETE("/users/{user_id}/follow", path);
-    if (r.error) setOn(!next);
-    void loadProfile(api, id, true);
+    setBusy(true);
+    // Refused (say, they blocked you meanwhile): the button stays as it was.
+    await setFollow(api, id, !on).then(setState, () => undefined);
+    setBusy(false);
   }
   return (
-    <Button variant={on ? "secondary" : "primary"} onClick={() => void toggle()}>
-      {on ? "Following" : "Follow"}
+    <Button variant={on ? "secondary" : "primary"} disabled={busy} onClick={() => void toggle()}>
+      {followLabel(state)}
     </Button>
   );
 }

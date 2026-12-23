@@ -1,6 +1,6 @@
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import type { ComponentProps, ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { initials } from "../lib/format";
 import { color, font, radius } from "../lib/theme";
 
@@ -13,13 +13,16 @@ export function Icon({ name, size = 24, tint = color.text }: { name: IconName; s
 
 const AVATAR_TINTS = ["#e8a87c", "#6fd0c9", "#c4f252", "#b5a3f5", "#f2c14e"];
 
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+/** The profile photo (src), or initials on a colour chosen from the name. */
+export function Avatar({ name, size = 40, src }: { name: string; size?: number; src?: string | undefined }) {
   const tint = AVATAR_TINTS[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_TINTS.length];
   return (
     <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: tint }]} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Text style={[styles.avatarText, { fontSize: size * 0.34 }]} aria-hidden>
         {initials(name)}
       </Text>
+      {/* Over the initials, which show until it has loaded. */}
+      {src ? <Image source={{ uri: src }} style={{ position: "absolute", width: size, height: size, borderRadius: size / 2 }} /> : null}
     </View>
   );
 }
@@ -56,7 +59,7 @@ export function Button({
         style,
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={20} tint={fg} /> : null}
+      {busy ? <ActivityIndicator accessibilityLabel="Loading" color={fg} /> : icon ? <Icon name={icon} size={20} tint={fg} /> : null}
       <Text style={[styles.btnText, { color: fg }]}>{label}</Text>
     </Pressable>
   );

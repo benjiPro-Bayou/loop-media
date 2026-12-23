@@ -13,7 +13,7 @@ import (
 )
 
 const getUser = `-- name: GetUser :one
-SELECT id, handle, display_name, created_at, bio, link FROM users.users WHERE id = $1
+SELECT id, handle, display_name, created_at, bio, link, photo, handle_changed_at FROM users.users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (UsersUser, error) {
@@ -26,12 +26,35 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (UsersUser, error) 
 		&i.CreatedAt,
 		&i.Bio,
 		&i.Link,
+		&i.Photo,
+		&i.HandleChangedAt,
+	)
+	return i, err
+}
+
+const getUserForUpdate = `-- name: GetUserForUpdate :one
+SELECT id, handle, display_name, created_at, bio, link, photo, handle_changed_at FROM users.users WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetUserForUpdate(ctx context.Context, id uuid.UUID) (UsersUser, error) {
+	row := q.db.QueryRow(ctx, getUserForUpdate, id)
+	var i UsersUser
+	err := row.Scan(
+		&i.ID,
+		&i.Handle,
+		&i.DisplayName,
+		&i.CreatedAt,
+		&i.Bio,
+		&i.Link,
+		&i.Photo,
+		&i.HandleChangedAt,
 	)
 	return i, err
 }
 
 const handleTaken = `-- name: HandleTaken :one
-SELECT EXISTS (SELECT 1 FROM users.users WHERE handle = $1 AND id <> $2)
+SELECT (EXISTS (SELECT 1 FROM users.users u WHERE u.handle = $1 AND u.id <> $2)
+    OR EXISTS (SELECT 1 FROM users.old_handles o WHERE o.handle = $1 AND o.user_id <> $2 AND o.held_until > now()))::boolean
 `
 
 type HandleTakenParams struct {
@@ -39,18 +62,36 @@ type HandleTakenParams struct {
 	ID     uuid.UUID
 }
 
+// In use by someone else, or given up by them lately.
 func (q *Queries) HandleTaken(ctx context.Context, arg HandleTakenParams) (bool, error) {
 	row := q.db.QueryRow(ctx, handleTaken, arg.Handle, arg.ID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const holdHandle = `-- name: HoldHandle :exec
+INSERT INTO users.old_handles (handle, user_id, held_until)
+VALUES ($1, $2, $3)
+ON CONFLICT (handle) DO UPDATE SET user_id = excluded.user_id, held_until = excluded.held_until
+`
+
+type HoldHandleParams struct {
+	Handle    string
+	UserID    uuid.UUID
+	HeldUntil time.Time
+}
+
+func (q *Queries) HoldHandle(ctx context.Context, arg HoldHandleParams) error {
+	_, err := q.db.Exec(ctx, holdHandle, arg.Handle, arg.UserID, arg.HeldUntil)
+	return err
 }
 
 const insertUser = `-- name: InsertUser :many
 INSERT INTO users.users (id, handle, display_name)
 VALUES ($1, $2, $3)
 ON CONFLICT (id) DO NOTHING
-RETURNING id, handle, display_name, created_at, bio, link
+RETURNING id, handle, display_name, created_at, bio, link, photo, handle_changed_at
 `
 
 type InsertUserParams struct {
@@ -76,6 +117,8 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) ([]Users
 			&i.CreatedAt,
 			&i.Bio,
 			&i.Link,
+			&i.Photo,
+			&i.HandleChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -88,7 +131,7 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) ([]Users
 }
 
 const listUsersAfter = `-- name: ListUsersAfter :many
-SELECT id, handle, display_name, created_at, bio, link FROM users.users WHERE id > $1 ORDER BY id LIMIT $2
+SELECT id, handle, display_name, created_at, bio, link, photo, handle_changed_at FROM users.users WHERE id > $1 ORDER BY id LIMIT $2
 `
 
 type ListUsersAfterParams struct {
@@ -113,6 +156,8 @@ func (q *Queries) ListUsersAfter(ctx context.Context, arg ListUsersAfterParams) 
 			&i.CreatedAt,
 			&i.Bio,
 			&i.Link,
+			&i.Photo,
+			&i.HandleChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -125,7 +170,7 @@ func (q *Queries) ListUsersAfter(ctx context.Context, arg ListUsersAfterParams) 
 }
 
 const searchUsers = `-- name: SearchUsers :many
-SELECT id, handle, display_name, created_at, bio, link FROM users.users
+SELECT id, handle, display_name, created_at, bio, link, photo, handle_changed_at FROM users.users
 WHERE ($1::text = ''
        OR id::text = $1::text
        OR handle ILIKE '%' || $1::text || '%'
@@ -166,6 +211,8 @@ func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]Use
 			&i.CreatedAt,
 			&i.Bio,
 			&i.Link,
+			&i.Photo,
+			&i.HandleChangedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -177,13 +224,66 @@ func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]Use
 	return items, nil
 }
 
+const setHandle = `-- name: SetHandle :one
+UPDATE users.users SET handle = $1, handle_changed_at = $2::timestamptz
+WHERE id = $3
+RETURNING id, handle, display_name, created_at, bio, link, photo, handle_changed_at
+`
+
+type SetHandleParams struct {
+	Handle string
+	At     time.Time
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetHandle(ctx context.Context, arg SetHandleParams) (UsersUser, error) {
+	row := q.db.QueryRow(ctx, setHandle, arg.Handle, arg.At, arg.ID)
+	var i UsersUser
+	err := row.Scan(
+		&i.ID,
+		&i.Handle,
+		&i.DisplayName,
+		&i.CreatedAt,
+		&i.Bio,
+		&i.Link,
+		&i.Photo,
+		&i.HandleChangedAt,
+	)
+	return i, err
+}
+
+const setPhoto = `-- name: SetPhoto :one
+UPDATE users.users SET photo = $1 WHERE id = $2 RETURNING id, handle, display_name, created_at, bio, link, photo, handle_changed_at
+`
+
+type SetPhotoParams struct {
+	Photo uuid.NullUUID
+	ID    uuid.UUID
+}
+
+func (q *Queries) SetPhoto(ctx context.Context, arg SetPhotoParams) (UsersUser, error) {
+	row := q.db.QueryRow(ctx, setPhoto, arg.Photo, arg.ID)
+	var i UsersUser
+	err := row.Scan(
+		&i.ID,
+		&i.Handle,
+		&i.DisplayName,
+		&i.CreatedAt,
+		&i.Bio,
+		&i.Link,
+		&i.Photo,
+		&i.HandleChangedAt,
+	)
+	return i, err
+}
+
 const updateProfile = `-- name: UpdateProfile :one
 UPDATE users.users
 SET display_name = coalesce($1, display_name),
     bio          = coalesce($2, bio),
     link         = CASE WHEN $3::boolean THEN NULL ELSE coalesce($4, link) END
 WHERE id = $5
-RETURNING id, handle, display_name, created_at, bio, link
+RETURNING id, handle, display_name, created_at, bio, link, photo, handle_changed_at
 `
 
 type UpdateProfileParams struct {
@@ -212,6 +312,8 @@ func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (U
 		&i.CreatedAt,
 		&i.Bio,
 		&i.Link,
+		&i.Photo,
+		&i.HandleChangedAt,
 	)
 	return i, err
 }
@@ -246,7 +348,7 @@ func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]Users
 }
 
 const usersByIDs = `-- name: UsersByIDs :many
-SELECT id, handle, display_name, created_at, bio, link FROM users.users WHERE id = ANY($1::uuid[])
+SELECT id, handle, display_name, created_at, bio, link, photo, handle_changed_at FROM users.users WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) UsersByIDs(ctx context.Context, ids []uuid.UUID) ([]UsersUser, error) {
@@ -265,6 +367,8 @@ func (q *Queries) UsersByIDs(ctx context.Context, ids []uuid.UUID) ([]UsersUser,
 			&i.CreatedAt,
 			&i.Bio,
 			&i.Link,
+			&i.Photo,
+			&i.HandleChangedAt,
 		); err != nil {
 			return nil, err
 		}

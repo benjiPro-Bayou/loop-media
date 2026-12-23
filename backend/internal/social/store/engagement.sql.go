@@ -54,6 +54,23 @@ func (q *Queries) BlockedEitherWayIDs(ctx context.Context, userID uuid.UUID) ([]
 	return items, nil
 }
 
+const deleteFollowRequest = `-- name: DeleteFollowRequest :execrows
+DELETE FROM social.follow_requests WHERE follower_id = $1 AND followee_id = $2
+`
+
+type DeleteFollowRequestParams struct {
+	FollowerID uuid.UUID
+	FolloweeID uuid.UUID
+}
+
+func (q *Queries) DeleteFollowRequest(ctx context.Context, arg DeleteFollowRequestParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFollowRequest, arg.FollowerID, arg.FolloweeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const engagementAsOf = `-- name: EngagementAsOf :many
 SELECT ids.video_id::uuid AS video_id,
     (SELECT count(*) FROM social.likes l WHERE l.video_id = ids.video_id AND l.created_at <= $1::timestamptz)::bigint AS likes,
@@ -120,6 +137,37 @@ func (q *Queries) Follow(ctx context.Context, arg FollowParams) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const followedAmong = `-- name: FollowedAmong :many
+SELECT followee_id FROM social.follows
+WHERE follower_id = $1 AND followee_id = ANY($2::uuid[])
+`
+
+type FollowedAmongParams struct {
+	FollowerID uuid.UUID
+	UserIds    []uuid.UUID
+}
+
+// Those of the users that follower follows.
+func (q *Queries) FollowedAmong(ctx context.Context, arg FollowedAmongParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, followedAmong, arg.FollowerID, arg.UserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var followee_id uuid.UUID
+		if err := rows.Scan(&followee_id); err != nil {
+			return nil, err
+		}
+		items = append(items, followee_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const followingAsOf = `-- name: FollowingAsOf :many
@@ -245,6 +293,84 @@ func (q *Queries) ListBlocks(ctx context.Context, arg ListBlocksParams) ([]ListB
 	for rows.Next() {
 		var i ListBlocksRow
 		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFollowRequests = `-- name: ListFollowRequests :many
+SELECT follower_id AS id, created_at FROM social.follow_requests
+WHERE followee_id = $1
+  AND ($2::timestamptz IS NULL
+       OR (created_at, follower_id) < ($2::timestamptz, $3::uuid))
+ORDER BY created_at DESC, follower_id DESC
+LIMIT $4
+`
+
+type ListFollowRequestsParams struct {
+	UserID   uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+type ListFollowRequestsRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+}
+
+// Who asked to follow a user, latest first.
+func (q *Queries) ListFollowRequests(ctx context.Context, arg ListFollowRequestsParams) ([]ListFollowRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listFollowRequests,
+		arg.UserID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFollowRequestsRow
+	for rows.Next() {
+		var i ListFollowRequestsRow
+		if err := rows.Scan(&i.ID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFollowedIDs = `-- name: ListFollowedIDs :many
+SELECT f.followee_id, EXISTS (SELECT 1 FROM social.follows b WHERE b.follower_id = f.followee_id AND b.followee_id = f.follower_id) AS mutual
+FROM social.follows f WHERE f.follower_id = $1
+`
+
+type ListFollowedIDsRow struct {
+	FolloweeID uuid.UUID
+	Mutual     bool
+}
+
+// Everyone a user follows, and whether they follow back.
+func (q *Queries) ListFollowedIDs(ctx context.Context, followerID uuid.UUID) ([]ListFollowedIDsRow, error) {
+	rows, err := q.db.Query(ctx, listFollowedIDs, followerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFollowedIDsRow
+	for rows.Next() {
+		var i ListFollowedIDsRow
+		if err := rows.Scan(&i.FolloweeID, &i.Mutual); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -449,6 +575,8 @@ SELECT
     (SELECT count(*) FROM social.follows f2 WHERE f2.follower_id = $1)::bigint AS following,
     (SELECT count(*) FROM social.likes l WHERE l.creator_id = $1)::bigint AS likes,
     EXISTS (SELECT 1 FROM social.follows f3 WHERE f3.follower_id = $2 AND f3.followee_id = $1) AS viewer_follows,
+    EXISTS (SELECT 1 FROM social.follow_requests r WHERE r.follower_id = $2 AND r.followee_id = $1) AS viewer_requested,
+    EXISTS (SELECT 1 FROM social.follows f4 WHERE f4.follower_id = $2 AND f4.followee_id = $1 AND f4.notify_posts) AS viewer_notified,
     EXISTS (SELECT 1 FROM social.blocks b WHERE b.blocker_id = $2 AND b.blocked_id = $1) AS viewer_blocks
 `
 
@@ -458,11 +586,13 @@ type ProfileStatsParams struct {
 }
 
 type ProfileStatsRow struct {
-	Followers     int64
-	Following     int64
-	Likes         int64
-	ViewerFollows bool
-	ViewerBlocks  bool
+	Followers       int64
+	Following       int64
+	Likes           int64
+	ViewerFollows   bool
+	ViewerRequested bool
+	ViewerNotified  bool
+	ViewerBlocks    bool
 }
 
 func (q *Queries) ProfileStats(ctx context.Context, arg ProfileStatsParams) (ProfileStatsRow, error) {
@@ -473,9 +603,30 @@ func (q *Queries) ProfileStats(ctx context.Context, arg ProfileStatsParams) (Pro
 		&i.Following,
 		&i.Likes,
 		&i.ViewerFollows,
+		&i.ViewerRequested,
+		&i.ViewerNotified,
 		&i.ViewerBlocks,
 	)
 	return i, err
+}
+
+const requestFollow = `-- name: RequestFollow :execrows
+INSERT INTO social.follow_requests (follower_id, followee_id)
+VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type RequestFollowParams struct {
+	FollowerID uuid.UUID
+	FolloweeID uuid.UUID
+}
+
+func (q *Queries) RequestFollow(ctx context.Context, arg RequestFollowParams) (int64, error) {
+	result, err := q.db.Exec(ctx, requestFollow, arg.FollowerID, arg.FolloweeID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const save = `-- name: Save :exec
@@ -492,6 +643,41 @@ type SaveParams struct {
 func (q *Queries) Save(ctx context.Context, arg SaveParams) error {
 	_, err := q.db.Exec(ctx, save, arg.UserID, arg.VideoID)
 	return err
+}
+
+const takeFollowRequests = `-- name: TakeFollowRequests :many
+DELETE FROM social.follow_requests r
+WHERE r.followee_id = $1
+  AND r.follower_id IN (SELECT o.follower_id FROM social.follow_requests o
+                        WHERE o.followee_id = $1
+                        ORDER BY o.created_at LIMIT $2)
+RETURNING r.follower_id
+`
+
+type TakeFollowRequestsParams struct {
+	FolloweeID uuid.UUID
+	RowLimit   int32
+}
+
+// Removes up to row_limit requests to follow a user and returns who asked.
+func (q *Queries) TakeFollowRequests(ctx context.Context, arg TakeFollowRequestsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, takeFollowRequests, arg.FolloweeID, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var follower_id uuid.UUID
+		if err := rows.Scan(&follower_id); err != nil {
+			return nil, err
+		}
+		items = append(items, follower_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const unblock = `-- name: Unblock :exec
@@ -556,7 +742,9 @@ SELECT
     (SELECT count(*) FROM social.comments c WHERE c.video_id = $1 AND c.deleted_at IS NULL)::bigint AS comments,
     (SELECT count(*) FROM social.saves s WHERE s.video_id = $1)::bigint AS saves,
     EXISTS (SELECT 1 FROM social.likes l2 WHERE l2.video_id = $1 AND l2.user_id = $2) AS liked,
-    EXISTS (SELECT 1 FROM social.saves s2 WHERE s2.video_id = $1 AND s2.user_id = $2) AS saved
+    EXISTS (SELECT 1 FROM social.saves s2 WHERE s2.video_id = $1 AND s2.user_id = $2) AS saved,
+    (SELECT count(*) FROM social.reposts r WHERE r.video_id = $1)::bigint AS reposts,
+    EXISTS (SELECT 1 FROM social.reposts r2 WHERE r2.video_id = $1 AND r2.user_id = $2) AS reposted
 `
 
 type VideoStatsParams struct {
@@ -570,6 +758,8 @@ type VideoStatsRow struct {
 	Saves    int64
 	Liked    bool
 	Saved    bool
+	Reposts  int64
+	Reposted bool
 }
 
 func (q *Queries) VideoStats(ctx context.Context, arg VideoStatsParams) (VideoStatsRow, error) {
@@ -581,6 +771,8 @@ func (q *Queries) VideoStats(ctx context.Context, arg VideoStatsParams) (VideoSt
 		&i.Saves,
 		&i.Liked,
 		&i.Saved,
+		&i.Reposts,
+		&i.Reposted,
 	)
 	return i, err
 }

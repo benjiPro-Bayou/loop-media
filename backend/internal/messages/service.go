@@ -36,7 +36,9 @@ type Message struct {
 	ConversationID uuid.UUID
 	SenderID       uuid.UUID
 	Body           string
-	CreatedAt      time.Time
+	// VideoID is a video shared with the message (ADR 0067).
+	VideoID   *uuid.UUID
+	CreatedAt time.Time
 }
 
 // Conversation is a conversation as one member sees it.
@@ -62,7 +64,7 @@ type Service interface {
 	// Messages returns a conversation's messages, newest first.
 	Messages(ctx context.Context, conversationID uuid.UUID, after *httpx.Cursor, limit int) (httpx.Page[Message], error)
 	// Send adds a message.
-	Send(ctx context.Context, conversationID uuid.UUID, body string) (Message, error)
+	Send(ctx context.Context, conversationID uuid.UUID, body string, video *uuid.UUID) (Message, error)
 	// MarkRead records that the caller has read the conversation.
 	MarkRead(ctx context.Context, conversationID uuid.UUID) error
 }
@@ -150,7 +152,10 @@ func other(c store.MessagesConversation, me uuid.UUID) uuid.UUID {
 	return c.UserA
 }
 
-var errBlocked = httpx.Forbidden("one of you has blocked the other")
+var (
+	errBlocked = httpx.Forbidden("one of you has blocked the other")
+	errClosed  = httpx.Unprocessable("account-unavailable", "Account not available", "this person is not on Loop any more")
+)
 
 func (s *service) Open(ctx context.Context, userID uuid.UUID) (Conversation, error) {
 	p, err := authz.FromContext(ctx)
@@ -218,7 +223,7 @@ func (s *service) List(ctx context.Context, requests bool, after *httpx.Cursor, 
 	out := make([]Conversation, len(rows))
 	for i, r := range rows {
 		c := store.MessagesConversation{UserA: r.UserA, UserB: r.UserB}
-		last := &Message{ID: r.LastID, ConversationID: r.ID, SenderID: r.LastSenderID, Body: r.LastBody, CreatedAt: r.LastCreatedAt}
+		last := &Message{ID: r.LastID, ConversationID: r.ID, SenderID: r.LastSenderID, Body: r.LastBody, VideoID: videoRef(r.LastVideoID), CreatedAt: r.LastCreatedAt}
 		unread := r.LastSenderID != p.UserID && (r.LastReadAt == nil || r.LastCreatedAt.After(*r.LastReadAt))
 		out[i] = Conversation{ID: r.ID, OtherUserID: other(c, p.UserID), LastMessage: last, Unread: unread, Request: requests, UpdatedAt: r.LastMessageAt}
 	}
@@ -246,10 +251,17 @@ func (s *service) Messages(ctx context.Context, id uuid.UUID, after *httpx.Curso
 }
 
 func toMessage(m store.MessagesMessage) Message {
-	return Message{ID: m.ID, ConversationID: m.ConversationID, SenderID: m.SenderID, Body: m.Body, CreatedAt: m.CreatedAt}
+	return Message{ID: m.ID, ConversationID: m.ConversationID, SenderID: m.SenderID, Body: m.Body, VideoID: videoRef(m.VideoID), CreatedAt: m.CreatedAt}
 }
 
-func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message, error) {
+func videoRef(id uuid.NullUUID) *uuid.UUID {
+	if !id.Valid {
+		return nil
+	}
+	return &id.UUID
+}
+
+func (s *service) Send(ctx context.Context, id uuid.UUID, body string, video *uuid.UUID) (Message, error) {
 	if err := authz.RequireNotRestricted(ctx); err != nil {
 		return Message{}, err
 	}
@@ -267,8 +279,17 @@ func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message,
 	} else if blocked {
 		return Message{}, errBlocked
 	}
+	if closed, err := s.users.ClosedAmong(ctx, []uuid.UUID{to}); err != nil {
+		return Message{}, err
+	} else if len(closed) > 0 {
+		return Message{}, errClosed
+	}
 	if err := s.mayMessage(ctx, p.UserID, to); err != nil {
 		return Message{}, err
+	}
+	var shared uuid.NullUUID
+	if video != nil {
+		shared = uuid.NullUUID{UUID: *video, Valid: true}
 	}
 	verdict, err := s.filter.Screen(ctx, rules.SurfaceMessage, p.UserID, body)
 	if err != nil {
@@ -281,7 +302,7 @@ func (s *service) Send(ctx context.Context, id uuid.UUID, body string) (Message,
 	var out Message
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
-		m, err := q.InsertMessage(ctx, store.InsertMessageParams{ID: uuid.New(), ConversationID: id, SenderID: p.UserID, Body: body})
+		m, err := q.InsertMessage(ctx, store.InsertMessageParams{ID: uuid.New(), ConversationID: id, SenderID: p.UserID, Body: body, VideoID: shared})
 		if err != nil {
 			return err
 		}

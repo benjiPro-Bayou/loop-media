@@ -20,14 +20,17 @@ const (
 	SubjectPayoutRequested = "payout.requested"
 	SubjectPayoutApproved  = "payout.approved"
 	SubjectUserFollowed    = "user.followed"
+	SubjectFollowRequested = "follow.requested" // a private account is asked (ADR 0063)
 	SubjectVideoLiked      = "video.liked"
 	SubjectReportCreated   = "report.created"
 	SubjectReportDecided   = "report.decided"
 	SubjectMessageSent     = "message.sent"
 	SubjectUserCreated     = "user.created"
+	SubjectUserErased      = "user.erased" // a deleted account is gone (ADR 0066)
 	SubjectVideoPublished  = "video.published"
 	SubjectTicketReplied   = "ticket.replied"
 	SubjectVideoRemoved    = "video.removed"
+	SubjectVideoRestored   = "video.restored" // a moderator put it back (ADR 0067)
 	SubjectVideoRejected   = "video.rejected"
 	SubjectLiveStarted     = "live.started"
 	SubjectLiveEnded       = "live.ended"

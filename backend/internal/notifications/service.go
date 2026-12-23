@@ -34,13 +34,19 @@ const (
 	// KindCommentGift a gift for it from the video's creator (ADR 0060).
 	KindCommentReply = "comment_reply"
 	KindCommentGift  = "comment_gift"
+	// KindFollowRequest asks a private account to let someone follow,
+	// KindFollowAccepted tells them it did (ADR 0063).
+	KindFollowRequest  = "follow_request"
+	KindFollowAccepted = "follow_accepted"
+	// KindNewPost: someone the user asked to hear from posted (ADR 0067).
+	KindNewPost = "new_post"
 	// KindMention: see mentions.go.
 )
 
 // Subjects are the events the consumer subscribes to.
 var Subjects = []string{events.SubjectUserFollowed, events.SubjectVideoLiked, events.SubjectCommentCreated, events.SubjectReportDecided, events.SubjectVideoRejected,
 	events.SubjectTicketReplied, events.SubjectAccountActioned, events.SubjectContentRemoved, events.SubjectAppealDecided,
-	events.SubjectVideoPublished, events.SubjectCommentGifted}
+	events.SubjectVideoPublished, events.SubjectCommentGifted, events.SubjectFollowRequested}
 
 // Notification is one item in a user's activity.
 type Notification struct {
@@ -117,6 +123,7 @@ type payload struct {
 	// ParentAuthorID wrote the comment a reply answers (comment.created).
 	ParentAuthorID uuid.UUID `json:"parent_author_id"`
 	// Gift is the gift's name (comment.gifted).
+	Approved   bool      `json:"approved"` // user.followed after a request
 	Gift       string    `json:"gift"`
 	ReportID   uuid.UUID `json:"report_id"`
 	ReporterID uuid.UUID `json:"reporter_id"`
@@ -155,6 +162,16 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 			return err
 		}
 	}
+	posts, err := s.aud.postFollowers(ctx, subject, p, mentions, now)
+	if err != nil {
+		return err
+	}
+	for _, m := range posts {
+		err := s.insert(ctx, store.InsertNotificationParams{ID: m.ID, UserID: m.UserID, Kind: KindNewPost, ActorID: ref(m.ActorID), VideoID: ref(m.VideoID), CreatedAt: now})
+		if err != nil {
+			return err
+		}
+	}
 	if to := p.replied(subject); to != uuid.Nil {
 		err := s.insert(ctx, store.InsertNotificationParams{ID: replyID(id), UserID: to, Kind: KindCommentReply, ActorID: ref(p.AuthorID),
 			VideoID: ref(p.VideoID), CommentID: ref(p.CommentID), CreatedAt: now})
@@ -166,6 +183,11 @@ func (s *service) Handle(ctx context.Context, id uuid.UUID, subject string, body
 	switch subject {
 	case events.SubjectUserFollowed:
 		n.UserID, n.Kind, n.ActorID = p.FolloweeID, KindFollow, ref(p.FollowerID)
+		if p.Approved {
+			n.UserID, n.Kind, n.ActorID = p.FollowerID, KindFollowAccepted, ref(p.FolloweeID)
+		}
+	case events.SubjectFollowRequested:
+		n.UserID, n.Kind, n.ActorID = p.FolloweeID, KindFollowRequest, ref(p.FollowerID)
 	case events.SubjectVideoLiked:
 		n.UserID, n.Kind, n.ActorID, n.VideoID = p.CreatorID, KindLike, ref(p.UserID), ref(p.VideoID)
 	case events.SubjectCommentCreated:

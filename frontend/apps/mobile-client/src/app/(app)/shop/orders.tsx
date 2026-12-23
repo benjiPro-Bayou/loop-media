@@ -12,7 +12,7 @@ export default function Orders() {
     <Screen>
       <Header title="My orders" />
       <Page>
-        {loading ? <ActivityIndicator color={color.text} /> : null}
+        {loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.text} /> : null}
         {!loading && items.length === 0 ? <Empty icon="receipt-long" title="No orders yet" detail="Orders you place in the Shop appear here." /> : null}
         {items.map((o) => (
           <Pressable

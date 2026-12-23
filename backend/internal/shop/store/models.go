@@ -106,4 +106,5 @@ type ShopSeller struct {
 	UpdatedAt time.Time
 	DecidedAt *time.Time
 	DecidedBy uuid.NullUUID
+	Away      bool
 }

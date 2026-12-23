@@ -72,7 +72,7 @@ export default function Coins() {
         ) : null}
         <SectionLabel>Get coins</SectionLabel>
         {playPacks ? null : <Tabs tabs={CURRENCIES} value={currency} onChange={setCurrency} stretch />}
-        {!playPacks && loading ? <ActivityIndicator color={color.text} /> : null}
+        {!playPacks && loading ? <ActivityIndicator accessibilityLabel="Loading" color={color.text} /> : null}
         {!playPacks && !loading && packs.length === 0 ? <Empty icon="monetization-on" title="Coins aren’t on sale" detail={`No coin packs are priced in ${currency} right now.`} /> : null}
         <View style={styles.grid}>
           {(playPacks ?? packs).map((p: CoinPack | PlayPack) => {

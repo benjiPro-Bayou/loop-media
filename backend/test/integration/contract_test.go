@@ -63,7 +63,8 @@ func TestContractSchemathesis(t *testing.T) {
 		"--no-color", "--config-file", config, "run", spec,
 		"--url", srv.URL+api.BasePath,
 		"--header", "Authorization: Bearer "+u.token,
-		"--checks", "all",
+		// Every check runs by default. "--checks all" would also override
+		// the exceptions in the config file.
 		"--phases", "examples,coverage,fuzzing,stateful",
 		"--max-examples", envOr("LOOP_CONTRACT_EXAMPLES", "50"),
 		"--seed", envOr("LOOP_CONTRACT_SEED", "20261208"),

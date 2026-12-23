@@ -24,13 +24,15 @@ import (
 )
 
 // Subjects the worker consumes.
-var Subjects = []string{events.SubjectVideoUploaded, events.SubjectVideoRemoved}
+var Subjects = []string{events.SubjectVideoUploaded, events.SubjectVideoRemoved, events.SubjectVideoRestored}
 
 // Store is the object storage the worker needs.
 type Store interface {
 	FGet(ctx context.Context, bucket, key, path string) error
 	FPut(ctx context.Context, bucket, key, path, contentType string) error
 	Move(ctx context.Context, srcBucket, srcKey, dstBucket, dstKey string) error
+	// MovePrefix moves every object under a folder to another one.
+	MovePrefix(ctx context.Context, bucket, from, to string) error
 	RemovePrefix(ctx context.Context, bucket, prefix string) error
 	Remove(ctx context.Context, bucket, key string) error
 }
@@ -72,7 +74,8 @@ type Buckets struct {
 }
 
 // Worker handles video.uploaded (scan, transcode, report) and
-// video.removed (delete the served files).
+// video.removed and video.restored (hide the served files, and put them
+// back).
 type Worker struct {
 	Store      Store
 	Scanner    Scanner
@@ -132,14 +135,31 @@ func (w *Worker) Handle(ctx context.Context, _ uuid.UUID, subject string, body [
 		}
 		return w.process(ctx, e)
 	case events.SubjectVideoRemoved:
-		// Takes the served files down; the original stays for appeals, or
-		// for 30 days when the creator deleted the video.
-		if err := w.Store.RemovePrefix(ctx, w.Buckets.Media, "videos/"+e.VideoID.String()+"/"); err != nil || !e.Purge {
-			return err
+		served, hidden := servedAndHidden(e.VideoID)
+		if !e.Purge {
+			// Out of the public folder, but kept: an appeal can bring the
+			// video back (ADR 0067), and a video its creator deleted is
+			// purged 30 days later.
+			return w.Store.MovePrefix(ctx, w.Buckets.Media, served, hidden)
+		}
+		for _, folder := range []string{served, hidden} {
+			if err := w.Store.RemovePrefix(ctx, w.Buckets.Media, folder); err != nil {
+				return err
+			}
 		}
 		return w.Store.Remove(ctx, w.Buckets.Originals, "videos/"+e.VideoID.String()+"/original")
+	case events.SubjectVideoRestored:
+		served, hidden := servedAndHidden(e.VideoID)
+		return w.Store.MovePrefix(ctx, w.Buckets.Media, hidden, served)
 	}
 	return nil
+}
+
+// servedAndHidden are a video's folders in the media bucket: anyone may
+// read the first, and only this worker the second, used while the video is
+// removed.
+func servedAndHidden(id uuid.UUID) (served, hidden string) {
+	return "videos/" + id.String() + "/", "removed/" + id.String() + "/"
 }
 
 func (w *Worker) process(ctx context.Context, e uploaded) error {

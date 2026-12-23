@@ -113,6 +113,8 @@ type Service interface {
 	// list, with a reason; audited.
 	TakeDown(ctx context.Context, videoID uuid.UUID, reason string, strike *bool) (content.Video, error)
 	Restore(ctx context.Context, videoID uuid.UUID, reason string) (content.Video, error)
+	// RemovePhoto takes down an account's profile photo; audited.
+	RemovePhoto(ctx context.Context, userID uuid.UUID, reason string) error
 
 	// MyStatus is the caller's standing, strikes, removed videos and
 	// appeals (ADR 0023). Allowed for suspended and banned accounts.
