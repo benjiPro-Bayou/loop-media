@@ -2,12 +2,14 @@ package api
 
 import (
 	"context"
+	"io"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/content"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
+	"github.com/benjipro-bayou/loop-media/backend/internal/platform/images"
 	"github.com/benjipro-bayou/loop-media/backend/internal/users"
 )
 
@@ -16,8 +18,16 @@ import (
 // trendSize is how many hashtags and sounds Discover shows.
 const trendSize = 10
 
-func userOut(u users.User) User {
-	out := User{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt, Bio: &u.Bio}
+// photoURL is the public address of a profile photo; nil when there is none.
+func (h *Handlers) photoURL(u users.User) *string {
+	if u.Photo == nil || h.MediaBaseURL == "" {
+		return nil
+	}
+	return new(h.MediaBaseURL + "/" + users.PhotoKey(u.ID, *u.Photo))
+}
+
+func (h *Handlers) userOut(u users.User) User {
+	out := User{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt, Bio: &u.Bio, PhotoUrl: h.photoURL(u)}
 	if u.Link != "" {
 		out.Link = &u.Link
 	}
@@ -47,11 +57,30 @@ func (h *Handlers) videoPage(p httpx.Page[content.Video]) VideoPage {
 }
 
 func (h *Handlers) UpdateCurrentUser(ctx context.Context, req UpdateCurrentUserRequestObject) (UpdateCurrentUserResponseObject, error) {
-	u, err := h.S.Users.Update(ctx, users.ProfileUpdate{DisplayName: req.Body.DisplayName, Bio: req.Body.Bio, Link: req.Body.Link})
+	u, err := h.S.Users.Update(ctx, users.ProfileUpdate{DisplayName: req.Body.DisplayName, Bio: req.Body.Bio, Link: req.Body.Link, Handle: req.Body.Handle})
 	if err != nil {
 		return nil, err
 	}
-	return UpdateCurrentUser200JSONResponse(userOut(u)), nil
+	return UpdateCurrentUser200JSONResponse(h.userOut(u)), nil
+}
+
+func (h *Handlers) SetMyPhoto(ctx context.Context, req SetMyPhotoRequestObject) (SetMyPhotoResponseObject, error) {
+	data, err := io.ReadAll(io.LimitReader(req.Body, images.MaxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	u, err := h.S.Users.SetPhoto(ctx, data)
+	if err != nil {
+		return nil, err
+	}
+	return SetMyPhoto200JSONResponse(h.userOut(u)), nil
+}
+
+func (h *Handlers) RemoveMyPhoto(ctx context.Context, _ RemoveMyPhotoRequestObject) (RemoveMyPhotoResponseObject, error) {
+	if err := h.S.Users.RemovePhoto(ctx); err != nil {
+		return nil, err
+	}
+	return RemoveMyPhoto204Response{}, nil
 }
 
 func (h *Handlers) GetTrends(ctx context.Context, _ GetTrendsRequestObject) (GetTrendsResponseObject, error) {

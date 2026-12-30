@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -234,8 +235,16 @@ func (s *fakeStore) Move(_ context.Context, sb, sk, db, dk string) error {
 	delete(s.objects, sb+"/"+sk)
 	return nil
 }
+func (s *fakeStore) MovePrefix(_ context.Context, bucket, from, to string) error {
+	s.moved = append(s.moved, bucket+"/"+from+" -> "+to)
+	return nil
+}
 func (s *fakeStore) RemovePrefix(_ context.Context, bucket, prefix string) error {
 	s.removed = append(s.removed, bucket+"/"+prefix)
+	return nil
+}
+func (s *fakeStore) Remove(_ context.Context, bucket, key string) error {
+	s.removed = append(s.removed, bucket+"/"+key)
 	return nil
 }
 
@@ -395,13 +404,25 @@ func TestWorkerRetriesTransientFailures(t *testing.T) {
 	}
 }
 
-func TestWorkerRemovesServedFiles(t *testing.T) {
+func TestWorkerHidesAndRestoresServedFiles(t *testing.T) {
 	w, st, _, id := newWorker(t, "x", fakeTranscoder{})
 	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoRemoved, []byte(`{"video_id":"`+id.String()+`"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if len(st.removed) != 1 || st.removed[0] != "media/videos/"+id.String()+"/" {
-		t.Fatalf("removed = %v", st.removed)
+	// An appeal brings the video back.
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoRestored, []byte(`{"video_id":"`+id.String()+`"}`)); err != nil {
+		t.Fatal(err)
+	}
+	served, hidden := "videos/"+id.String()+"/", "removed/"+id.String()+"/"
+	if want := []string{"media/" + served + " -> " + hidden, "media/" + hidden + " -> " + served}; !slices.Equal(st.moved, want) || len(st.removed) != 0 {
+		t.Fatalf("moved = %v, want %v; removed = %v", st.moved, want, st.removed)
+	}
+	// The purge, 30 days after the creator deleted it, takes the original too.
+	if err := w.Handle(context.Background(), uuid.New(), events.SubjectVideoRemoved, []byte(`{"video_id":"`+id.String()+`","purge":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"media/" + served, "media/" + hidden, "originals/videos/" + id.String() + "/original"}; !slices.Equal(st.removed, want) {
+		t.Fatalf("purged = %v, want %v", st.removed, want)
 	}
 	// A bad token or key is skipped, never processed.
 	bad := []byte(`{"video_id":"` + id.String() + `","object_key":"../x","media_token":"zz"}`)

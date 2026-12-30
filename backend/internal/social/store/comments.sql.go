@@ -12,8 +12,55 @@ import (
 	"github.com/google/uuid"
 )
 
+const addCommentLikes = `-- name: AddCommentLikes :exec
+UPDATE social.comments SET likes_count = likes_count + $1::bigint WHERE id = $2
+`
+
+type AddCommentLikesParams struct {
+	Delta int64
+	ID    uuid.UUID
+}
+
+func (q *Queries) AddCommentLikes(ctx context.Context, arg AddCommentLikesParams) error {
+	_, err := q.db.Exec(ctx, addCommentLikes, arg.Delta, arg.ID)
+	return err
+}
+
+const deleteComment = `-- name: DeleteComment :exec
+UPDATE social.comments SET deleted_at = now(), deleted_by = $1
+WHERE (id = $2 OR parent_id = $2) AND deleted_at IS NULL
+`
+
+type DeleteCommentParams struct {
+	DeletedBy uuid.NullUUID
+	ID        uuid.UUID
+}
+
+// Hides a comment and its replies; PurgeDeletedComments removes the rows.
+func (q *Queries) DeleteComment(ctx context.Context, arg DeleteCommentParams) error {
+	_, err := q.db.Exec(ctx, deleteComment, arg.DeletedBy, arg.ID)
+	return err
+}
+
+const deleteCommentLike = `-- name: DeleteCommentLike :execrows
+DELETE FROM social.comment_likes WHERE comment_id = $1 AND user_id = $2
+`
+
+type DeleteCommentLikeParams struct {
+	CommentID uuid.UUID
+	UserID    uuid.UUID
+}
+
+func (q *Queries) DeleteCommentLike(ctx context.Context, arg DeleteCommentLikeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCommentLike, arg.CommentID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getComment = `-- name: GetComment :one
-SELECT id, video_id, author_id, body, created_at FROM social.comments WHERE id = $1
+SELECT id, video_id, author_id, body, created_at, parent_id, edited_at, deleted_at, deleted_by, likes_count FROM social.comments WHERE id = $1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetComment(ctx context.Context, id uuid.UUID) (SocialComment, error) {
@@ -25,20 +72,98 @@ func (q *Queries) GetComment(ctx context.Context, id uuid.UUID) (SocialComment, 
 		&i.AuthorID,
 		&i.Body,
 		&i.CreatedAt,
+		&i.ParentID,
+		&i.EditedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.LikesCount,
+	)
+	return i, err
+}
+
+const getCommentAny = `-- name: GetCommentAny :one
+SELECT id, video_id, author_id, body, created_at, parent_id, edited_at, deleted_at, deleted_by, likes_count FROM social.comments WHERE id = $1
+`
+
+// Deleted comments too, for moderators.
+func (q *Queries) GetCommentAny(ctx context.Context, id uuid.UUID) (SocialComment, error) {
+	row := q.db.QueryRow(ctx, getCommentAny, id)
+	var i SocialComment
+	err := row.Scan(
+		&i.ID,
+		&i.VideoID,
+		&i.AuthorID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.ParentID,
+		&i.EditedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.LikesCount,
+	)
+	return i, err
+}
+
+const getCommentView = `-- name: GetCommentView :one
+SELECT c.id, c.video_id, c.author_id, c.parent_id, c.body, c.created_at, c.edited_at, c.likes_count,
+    (SELECT count(*) FROM social.comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM social.blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = r.author_id)
+                                                         OR (b.blocker_id = r.author_id AND b.blocked_id = $1)))::bigint AS replies_count,
+    EXISTS (SELECT 1 FROM social.comment_likes l WHERE l.comment_id = c.id AND l.user_id = $1) AS liked,
+    EXISTS (SELECT 1 FROM social.comment_pins p WHERE p.comment_id = c.id) AS pinned
+FROM social.comments c
+WHERE c.id = $2 AND c.deleted_at IS NULL
+`
+
+type GetCommentViewParams struct {
+	ViewerID uuid.UUID
+	ID       uuid.UUID
+}
+
+type GetCommentViewRow struct {
+	ID           uuid.UUID
+	VideoID      uuid.UUID
+	AuthorID     uuid.UUID
+	ParentID     uuid.NullUUID
+	Body         string
+	CreatedAt    time.Time
+	EditedAt     *time.Time
+	LikesCount   int64
+	RepliesCount int64
+	Liked        bool
+	Pinned       bool
+}
+
+func (q *Queries) GetCommentView(ctx context.Context, arg GetCommentViewParams) (GetCommentViewRow, error) {
+	row := q.db.QueryRow(ctx, getCommentView, arg.ViewerID, arg.ID)
+	var i GetCommentViewRow
+	err := row.Scan(
+		&i.ID,
+		&i.VideoID,
+		&i.AuthorID,
+		&i.ParentID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.EditedAt,
+		&i.LikesCount,
+		&i.RepliesCount,
+		&i.Liked,
+		&i.Pinned,
 	)
 	return i, err
 }
 
 const insertComment = `-- name: InsertComment :one
-INSERT INTO social.comments (id, video_id, author_id, body)
-VALUES ($1, $2, $3, $4)
-RETURNING id, video_id, author_id, body, created_at
+INSERT INTO social.comments (id, video_id, author_id, parent_id, body)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, video_id, author_id, body, created_at, parent_id, edited_at, deleted_at, deleted_by, likes_count
 `
 
 type InsertCommentParams struct {
 	ID       uuid.UUID
 	VideoID  uuid.UUID
 	AuthorID uuid.UUID
+	ParentID uuid.NullUUID
 	Body     string
 }
 
@@ -47,6 +172,7 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (S
 		arg.ID,
 		arg.VideoID,
 		arg.AuthorID,
+		arg.ParentID,
 		arg.Body,
 	)
 	var i SocialComment
@@ -56,28 +182,117 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (S
 		&i.AuthorID,
 		&i.Body,
 		&i.CreatedAt,
+		&i.ParentID,
+		&i.EditedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.LikesCount,
 	)
 	return i, err
 }
 
+const insertCommentLike = `-- name: InsertCommentLike :execrows
+INSERT INTO social.comment_likes (comment_id, user_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type InsertCommentLikeParams struct {
+	CommentID uuid.UUID
+	UserID    uuid.UUID
+}
+
+func (q *Queries) InsertCommentLike(ctx context.Context, arg InsertCommentLikeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertCommentLike, arg.CommentID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertCommentVersion = `-- name: InsertCommentVersion :exec
+INSERT INTO social.comment_versions (comment_id, body) VALUES ($1, $2)
+`
+
+type InsertCommentVersionParams struct {
+	CommentID uuid.UUID
+	Body      string
+}
+
+func (q *Queries) InsertCommentVersion(ctx context.Context, arg InsertCommentVersionParams) error {
+	_, err := q.db.Exec(ctx, insertCommentVersion, arg.CommentID, arg.Body)
+	return err
+}
+
+const listCommentVersions = `-- name: ListCommentVersions :many
+SELECT comment_id, replaced_at, body FROM social.comment_versions WHERE comment_id = $1 ORDER BY replaced_at DESC LIMIT 50
+`
+
+func (q *Queries) ListCommentVersions(ctx context.Context, commentID uuid.UUID) ([]SocialCommentVersion, error) {
+	rows, err := q.db.Query(ctx, listCommentVersions, commentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SocialCommentVersion
+	for rows.Next() {
+		var i SocialCommentVersion
+		if err := rows.Scan(&i.CommentID, &i.ReplacedAt, &i.Body); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listComments = `-- name: ListComments :many
-SELECT id, video_id, author_id, body, created_at FROM social.comments
-WHERE video_id = $1
-  AND ($2::timestamptz IS NULL
-       OR (created_at, id) > ($2::timestamptz, $3::uuid))
-ORDER BY created_at, id
-LIMIT $4
+
+SELECT c.id, c.video_id, c.author_id, c.parent_id, c.body, c.created_at, c.edited_at, c.likes_count,
+    (SELECT count(*) FROM social.comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM social.blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = r.author_id)
+                                                         OR (b.blocker_id = r.author_id AND b.blocked_id = $1)))::bigint AS replies_count,
+    EXISTS (SELECT 1 FROM social.comment_likes l WHERE l.comment_id = c.id AND l.user_id = $1) AS liked,
+    EXISTS (SELECT 1 FROM social.comment_pins p WHERE p.comment_id = c.id) AS pinned
+FROM social.comments c
+WHERE c.video_id = $2 AND c.parent_id IS NULL AND c.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM social.blocks b2 WHERE (b2.blocker_id = $1 AND b2.blocked_id = c.author_id)
+                                                    OR (b2.blocker_id = c.author_id AND b2.blocked_id = $1))
+  AND ($3::timestamptz IS NULL
+       OR (c.created_at, c.id) > ($3::timestamptz, $4::uuid))
+ORDER BY c.created_at, c.id
+LIMIT $5
 `
 
 type ListCommentsParams struct {
+	ViewerID uuid.UUID
 	VideoID  uuid.UUID
 	AfterAt  *time.Time
 	AfterID  uuid.NullUUID
 	RowLimit int32
 }
 
-func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]SocialComment, error) {
+type ListCommentsRow struct {
+	ID           uuid.UUID
+	VideoID      uuid.UUID
+	AuthorID     uuid.UUID
+	ParentID     uuid.NullUUID
+	Body         string
+	CreatedAt    time.Time
+	EditedAt     *time.Time
+	LikesCount   int64
+	RepliesCount int64
+	Liked        bool
+	Pinned       bool
+}
+
+// The four reads below return the same columns: the comment, its counts
+// and the viewer's own like. Comments by people blocked either way are
+// left out of lists.
+func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]ListCommentsRow, error) {
 	rows, err := q.db.Query(ctx, listComments,
+		arg.ViewerID,
 		arg.VideoID,
 		arg.AfterAt,
 		arg.AfterID,
@@ -87,15 +302,21 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]S
 		return nil, err
 	}
 	defer rows.Close()
-	var items []SocialComment
+	var items []ListCommentsRow
 	for rows.Next() {
-		var i SocialComment
+		var i ListCommentsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.VideoID,
 			&i.AuthorID,
+			&i.ParentID,
 			&i.Body,
 			&i.CreatedAt,
+			&i.EditedAt,
+			&i.LikesCount,
+			&i.RepliesCount,
+			&i.Liked,
+			&i.Pinned,
 		); err != nil {
 			return nil, err
 		}
@@ -105,6 +326,237 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]S
 		return nil, err
 	}
 	return items, nil
+}
+
+const listReplies = `-- name: ListReplies :many
+SELECT c.id, c.video_id, c.author_id, c.parent_id, c.body, c.created_at, c.edited_at, c.likes_count,
+    (SELECT count(*) FROM social.comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM social.blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = r.author_id)
+                                                         OR (b.blocker_id = r.author_id AND b.blocked_id = $1)))::bigint AS replies_count,
+    EXISTS (SELECT 1 FROM social.comment_likes l WHERE l.comment_id = c.id AND l.user_id = $1) AS liked,
+    EXISTS (SELECT 1 FROM social.comment_pins p WHERE p.comment_id = c.id) AS pinned
+FROM social.comments c
+WHERE c.parent_id = $2::uuid AND c.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM social.blocks b2 WHERE (b2.blocker_id = $1 AND b2.blocked_id = c.author_id)
+                                                    OR (b2.blocker_id = c.author_id AND b2.blocked_id = $1))
+  AND ($3::timestamptz IS NULL
+       OR (c.created_at, c.id) > ($3::timestamptz, $4::uuid))
+ORDER BY c.created_at, c.id
+LIMIT $5
+`
+
+type ListRepliesParams struct {
+	ViewerID uuid.UUID
+	ParentID uuid.UUID
+	AfterAt  *time.Time
+	AfterID  uuid.NullUUID
+	RowLimit int32
+}
+
+type ListRepliesRow struct {
+	ID           uuid.UUID
+	VideoID      uuid.UUID
+	AuthorID     uuid.UUID
+	ParentID     uuid.NullUUID
+	Body         string
+	CreatedAt    time.Time
+	EditedAt     *time.Time
+	LikesCount   int64
+	RepliesCount int64
+	Liked        bool
+	Pinned       bool
+}
+
+func (q *Queries) ListReplies(ctx context.Context, arg ListRepliesParams) ([]ListRepliesRow, error) {
+	rows, err := q.db.Query(ctx, listReplies,
+		arg.ViewerID,
+		arg.ParentID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRepliesRow
+	for rows.Next() {
+		var i ListRepliesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VideoID,
+			&i.AuthorID,
+			&i.ParentID,
+			&i.Body,
+			&i.CreatedAt,
+			&i.EditedAt,
+			&i.LikesCount,
+			&i.RepliesCount,
+			&i.Liked,
+			&i.Pinned,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTopComments = `-- name: ListTopComments :many
+SELECT c.id, c.video_id, c.author_id, c.parent_id, c.body, c.created_at, c.edited_at, c.likes_count,
+    (SELECT count(*) FROM social.comments r WHERE r.parent_id = c.id AND r.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM social.blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = r.author_id)
+                                                         OR (b.blocker_id = r.author_id AND b.blocked_id = $1)))::bigint AS replies_count,
+    EXISTS (SELECT 1 FROM social.comment_likes l WHERE l.comment_id = c.id AND l.user_id = $1) AS liked,
+    EXISTS (SELECT 1 FROM social.comment_pins p WHERE p.comment_id = c.id) AS pinned
+FROM social.comments c
+WHERE c.video_id = $2 AND c.parent_id IS NULL AND c.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM social.comment_pins p2 WHERE p2.comment_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM social.blocks b2 WHERE (b2.blocker_id = $1 AND b2.blocked_id = c.author_id)
+                                                    OR (b2.blocker_id = c.author_id AND b2.blocked_id = $1))
+  AND ($3::timestamptz IS NULL
+       OR (c.likes_count, c.created_at, c.id) < ($4::bigint, $3::timestamptz, $5::uuid))
+ORDER BY c.likes_count DESC, c.created_at DESC, c.id DESC
+LIMIT $6
+`
+
+type ListTopCommentsParams struct {
+	ViewerID   uuid.UUID
+	VideoID    uuid.UUID
+	AfterAt    *time.Time
+	AfterLikes int64
+	AfterID    uuid.NullUUID
+	RowLimit   int32
+}
+
+type ListTopCommentsRow struct {
+	ID           uuid.UUID
+	VideoID      uuid.UUID
+	AuthorID     uuid.UUID
+	ParentID     uuid.NullUUID
+	Body         string
+	CreatedAt    time.Time
+	EditedAt     *time.Time
+	LikesCount   int64
+	RepliesCount int64
+	Liked        bool
+	Pinned       bool
+}
+
+// Most liked first, then newest. The pinned comment is left out: it leads
+// the first page (PinnedComment).
+func (q *Queries) ListTopComments(ctx context.Context, arg ListTopCommentsParams) ([]ListTopCommentsRow, error) {
+	rows, err := q.db.Query(ctx, listTopComments,
+		arg.ViewerID,
+		arg.VideoID,
+		arg.AfterAt,
+		arg.AfterLikes,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTopCommentsRow
+	for rows.Next() {
+		var i ListTopCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.VideoID,
+			&i.AuthorID,
+			&i.ParentID,
+			&i.Body,
+			&i.CreatedAt,
+			&i.EditedAt,
+			&i.LikesCount,
+			&i.RepliesCount,
+			&i.Liked,
+			&i.Pinned,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockComment = `-- name: LockComment :one
+SELECT id, video_id, author_id, body, created_at, parent_id, edited_at, deleted_at, deleted_by, likes_count FROM social.comments WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+`
+
+func (q *Queries) LockComment(ctx context.Context, id uuid.UUID) (SocialComment, error) {
+	row := q.db.QueryRow(ctx, lockComment, id)
+	var i SocialComment
+	err := row.Scan(
+		&i.ID,
+		&i.VideoID,
+		&i.AuthorID,
+		&i.Body,
+		&i.CreatedAt,
+		&i.ParentID,
+		&i.EditedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
+		&i.LikesCount,
+	)
+	return i, err
+}
+
+const pinComment = `-- name: PinComment :exec
+INSERT INTO social.comment_pins (video_id, comment_id) VALUES ($1, $2)
+ON CONFLICT (video_id) DO UPDATE SET comment_id = excluded.comment_id, pinned_at = now()
+`
+
+type PinCommentParams struct {
+	VideoID   uuid.UUID
+	CommentID uuid.UUID
+}
+
+func (q *Queries) PinComment(ctx context.Context, arg PinCommentParams) error {
+	_, err := q.db.Exec(ctx, pinComment, arg.VideoID, arg.CommentID)
+	return err
+}
+
+const pinnedCommentID = `-- name: PinnedCommentID :one
+SELECT comment_id FROM social.comment_pins WHERE video_id = $1
+`
+
+func (q *Queries) PinnedCommentID(ctx context.Context, videoID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, pinnedCommentID, videoID)
+	var comment_id uuid.UUID
+	err := row.Scan(&comment_id)
+	return comment_id, err
+}
+
+const purgeCommentVersions = `-- name: PurgeCommentVersions :execrows
+DELETE FROM social.comment_versions WHERE replaced_at < $1::timestamptz
+`
+
+func (q *Queries) PurgeCommentVersions(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeCommentVersions, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const purgeDeletedComments = `-- name: PurgeDeletedComments :execrows
+DELETE FROM social.comments WHERE deleted_at < $1::timestamptz
+`
+
+func (q *Queries) PurgeDeletedComments(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeDeletedComments, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const recentCommentCounts = `-- name: RecentCommentCounts :one
@@ -126,10 +578,34 @@ type RecentCommentCountsRow struct {
 }
 
 // Spam check (ADR 0057): an author's comments in the window, and how many
-// of them have this exact body.
+// of them have this exact body. Deleted ones count, so deleting does not
+// reset the limit.
 func (q *Queries) RecentCommentCounts(ctx context.Context, arg RecentCommentCountsParams) (RecentCommentCountsRow, error) {
 	row := q.db.QueryRow(ctx, recentCommentCounts, arg.Body, arg.AuthorID, arg.SinceAt)
 	var i RecentCommentCountsRow
 	err := row.Scan(&i.Total, &i.Same)
 	return i, err
+}
+
+const unpinComment = `-- name: UnpinComment :exec
+DELETE FROM social.comment_pins WHERE comment_id = $1
+`
+
+func (q *Queries) UnpinComment(ctx context.Context, commentID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unpinComment, commentID)
+	return err
+}
+
+const updateCommentBody = `-- name: UpdateCommentBody :exec
+UPDATE social.comments SET body = $1, edited_at = now() WHERE id = $2
+`
+
+type UpdateCommentBodyParams struct {
+	Body string
+	ID   uuid.UUID
+}
+
+func (q *Queries) UpdateCommentBody(ctx context.Context, arg UpdateCommentBodyParams) error {
+	_, err := q.db.Exec(ctx, updateCommentBody, arg.Body, arg.ID)
+	return err
 }

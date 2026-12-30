@@ -88,10 +88,12 @@ paths:
       tags: [users]
       summary: Edit your profile
       description: >-
-        Changes the caller's display name, bio (up to 80 characters) and
+        Changes the caller's username, display name, bio (up to 80 characters) and
         link (https, up to 200 characters; an empty string removes it).
         Fields left out stay as they are. Text passes the safety filter's
-        caption rules; a block rule returns 422. Safe to repeat.
+        caption rules; a block rule returns 422. The username can change once
+        every 30 days (422 sooner), must be free (409), and the old one stays
+        reserved for the caller for 30 days. Safe to repeat.
       requestBody:
         required: true
         content:
@@ -121,6 +123,8 @@ paths:
                     link: https://nadiacooks.example/book
         "400":
           $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
@@ -228,9 +232,10 @@ paths:
       tags: [videos]
       summary: Change a video's post options
       description: >-
-        The creator changes who can watch, whether comments and Duet or
-        Stitch are on, and the location label of their own video (ADR
-        0045). Fields left out stay as they are. Search drops a video that
+        The creator changes the caption, who can watch, whether comments and
+        Duet or Stitch are on, and the location label of their own video
+        (ADR 0045, ADR 0062). A new caption passes the same safety filter as
+        an upload's; mentions it adds notify nobody. Fields left out stay as they are. Search drops a video that
         is no longer for everyone. Someone else's video is a 404. Safe to
         repeat.
       requestBody:
@@ -262,6 +267,32 @@ paths:
           $ref: "#/components/responses/NotFound"
         "415":
           $ref: "#/components/responses/UnsupportedMediaType"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteVideo
+      tags: [videos]
+      summary: Delete your video
+      description: >-
+        Takes the caller's own video down for good, in any state (ADR 0062).
+        It cannot be undone. The files people watch are deleted at once and
+        the original after 30 days. Someone else's video, or one that is
+        already gone, is a 404.
+      responses:
+        "204":
+          description: Deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -297,6 +328,36 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /feed/following:
+    get:
+      operationId: getFollowingFeed
+      tags: [feed]
+      summary: New videos of the accounts you follow
+      description: Newest first, without sponsored videos. Includes videos for friends when you follow each other. The caller's muted keywords are left out, so a page can be short; follow `next_cursor`.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -354,8 +415,23 @@ paths:
       operationId: listComments
       tags: [comments]
       summary: List comments on a video
-      description: Oldest first.
+      description: >-
+        Top-level comments (ADR 0059): `replies_count` says how many replies
+        each has. `oldest` lists the oldest first; `top` starts with the
+        comment the creator pinned (on the first page, on top of `limit`),
+        then the most liked. Comments by people the caller blocked or was
+        blocked by are left out. Keep the same `sort` when following
+        `next_cursor`.
       parameters:
+        - name: sort
+          in: query
+          required: false
+          description: Order of the comments.
+          schema:
+            type: string
+            enum: [oldest, top]
+            x-enum-varnames: [CommentSortOldest, CommentSortTop]
+            default: oldest
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -372,8 +448,14 @@ paths:
                       - id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
                         video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
                         author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                        parent_id: null
                         body: Love this
                         created_at: "2026-12-08T10:06:00Z"
+                        edited_at: null
+                        likes_count: 0
+                        replies_count: 0
+                        liked: false
+                        pinned: false
                     next_cursor: null
         "400":
           $ref: "#/components/responses/BadRequest"
@@ -389,7 +471,7 @@ paths:
       operationId: createComment
       tags: [comments]
       summary: Add a comment
-      description: Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions.
+      description: Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions. With `parent_id` it is a reply (ADR 0059); replies are one level deep, so a reply to a reply joins the same top comment, and the author of the comment answered is notified.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
@@ -402,6 +484,10 @@ paths:
               comment:
                 value:
                   body: Love this
+              reply:
+                value:
+                  body: Same here
+                  parent_id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
       responses:
         "201":
           description: Comment created.
@@ -415,12 +501,313 @@ paths:
                     id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
                     video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
                     author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    parent_id: null
                     body: Love this
                     created_at: "2026-12-08T10:06:00Z"
+                    edited_at: null
+                    likes_count: 0
+                    replies_count: 0
+                    liked: false
+                    pinned: false
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    get:
+      operationId: getComment
+      tags: [comments]
+      summary: Get a comment
+      description: A comment or reply on a video the caller may watch, for example to open the comment a notification is about.
+      responses:
+        "200":
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+              examples:
+                comment:
+                  value:
+                    id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    parent_id: null
+                    body: Love this
+                    created_at: "2026-12-08T10:06:00Z"
+                    edited_at: null
+                    likes_count: 0
+                    replies_count: 0
+                    liked: false
+                    pinned: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: editComment
+      tags: [comments]
+      summary: Edit your comment
+      description: >-
+        Replaces the text of the caller's own comment and marks it edited
+        (ADR 0059). The text passes the same safety filter as a new comment.
+        Mentions added by an edit notify nobody. Sending the same text again
+        changes nothing. Someone else's comment is a 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditCommentRequest"
+            examples:
+              edit:
+                value:
+                  body: Love this so much
+      responses:
+        "200":
+          description: The comment as it reads now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+              examples:
+                edited:
+                  value:
+                    id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    parent_id: null
+                    body: Love this so much
+                    created_at: "2026-12-08T10:06:00Z"
+                    edited_at: "2026-12-08T10:09:00Z"
+                    likes_count: 0
+                    replies_count: 0
+                    liked: false
+                    pinned: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteComment
+      tags: [comments]
+      summary: Delete a comment
+      description: >-
+        Removes a comment and its replies. Its author can delete it, and so
+        can the creator of the video it is on; anyone else gets a 403.
+        Gifts it received stay with its author.
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}/replies:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    get:
+      operationId: listReplies
+      tags: [comments]
+      summary: List the replies to a comment
+      description: Oldest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of replies.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}/like:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    put:
+      operationId: likeComment
+      tags: [comments]
+      summary: Like a comment
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Liked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unlikeComment
+      tags: [comments]
+      summary: Remove a like from a comment
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Not liked.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}/pin:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    put:
+      operationId: pinComment
+      tags: [comments]
+      summary: Pin a comment on your video
+      description: The pinned comment leads the `top` order. Pinning another comment replaces it. Only the video's creator; replies cannot be pinned (422 `reply-not-pinnable`). Safe to repeat.
+      responses:
+        "204":
+          description: Pinned.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unpinComment
+      tags: [comments]
+      summary: Unpin a comment
+      description: Only the video's creator. Safe to repeat.
+      responses:
+        "204":
+          description: Not pinned.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /comments/{comment_id}/gifts:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    post:
+      operationId: giftComment
+      tags: [comments, coins]
+      summary: Send a gift for a comment on your video
+      description: >-
+        A creator rewards a comment on their own video (ADR 0060). Spends
+        `count` x the gift's coins from the caller's wallet (422
+        `insufficient-coins`), credits the comment's author one diamond per
+        coin, shows the gift on the comment and notifies its author. The
+        author must have confirmed they are 18 or older (422
+        `gift-not-receivable`). Only the video's creator (403), never for
+        their own comment (422 `gift-to-self`).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GiftRequest"
+            examples:
+              star:
+                value:
+                  gift_id: 7c0a0003-0000-4000-8000-000000000020
+                  count: 1
+      responses:
+        "201":
+          description: The gift was sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommentGiftSent"
+              examples:
+                sent:
+                  value:
+                    id: 8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c4e
+                    comment_id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    gift_id: 7c0a0003-0000-4000-8000-000000000020
+                    count: 1
+                    coins: 20
+                    balance: 1380
+                    created_at: "2026-12-12T09:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -819,6 +1206,522 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /users/me/closure:
+    put:
+      operationId: closeMyAccount
+      tags: [users]
+      summary: Deactivate or delete your account
+      description: >-
+        Hides the caller's account, videos and comments from everyone at
+        once. `deactivated` lasts until the caller comes back. `deletion`
+        also erases the account 30 days later (`erase_at`). Until then
+        nothing is lost, and DELETE brings everything back. While closed,
+        other calls answer 403 `account-closed`. 422 while the caller is
+        LIVE (`live-running`), has open Shop orders (`open-orders`) or has a
+        staff role (`staff-account`). Safe to repeat.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind]
+              properties:
+                kind:
+                  $ref: "#/components/schemas/ClosureKind"
+            examples:
+              delete:
+                value:
+                  kind: deletion
+      responses:
+        "200":
+          description: The account is closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountClosure"
+              examples:
+                deletion:
+                  value:
+                    kind: deletion
+                    requested_at: "2026-12-22T10:00:00Z"
+                    erase_at: "2027-01-21T10:00:00Z"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: reopenMyAccount
+      tags: [users]
+      summary: Bring your account back
+      description: Undoes closing the account. An account that is open stays open. Safe to repeat.
+      responses:
+        "204":
+          description: The account is open.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/export:
+    get:
+      operationId: exportMyData
+      tags: [users]
+      summary: Download your data
+      description: >-
+        Everything Loop keeps about the caller as one JSON object: profile
+        and settings, posts, comments, likes, follows, messages, watch
+        history, coins, orders, support tickets and reports. Video files are
+        not included.
+      responses:
+        "200":
+          description: The caller's data.
+          headers:
+            Content-Disposition:
+              description: Suggests a file name.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+              examples:
+                data:
+                  value:
+                    exported_at: "2026-12-22T10:00:00Z"
+                    account:
+                      profile:
+                        handle: mei.l
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/photo:
+    put:
+      operationId: setMyPhoto
+      tags: [users]
+      summary: Set your profile photo
+      description: >-
+        One photo (JPEG or PNG, up to 5 MB and 4096 x 4096 pixels). The
+        middle square is kept at up to 512 x 512 pixels and stored
+        re-encoded as JPEG, without metadata. Replaces the old photo.
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The profile with its new photo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              examples:
+                user:
+                  value:
+                    id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    handle: mei.l
+                    display_name: Mei L.
+                    created_at: "2026-12-08T10:00:00Z"
+                    photo_url: https://loop.example/media/profiles/0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10/6a1f3c5e-7b9d-4f1a-8c3e-5a7b9c1d3e5f.jpg
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeMyPhoto
+      tags: [users]
+      summary: Remove your profile photo
+      description: Safe to repeat. The profile shows initials again.
+      responses:
+        "204":
+          description: No photo.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/saves:
+    get:
+      operationId: listMySaves
+      tags: [social]
+      summary: Videos you saved
+      description: Latest first. Videos that are gone or no longer shared with the caller are left out, so a page can be short; follow `next_cursor`.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/blocks:
+    get:
+      operationId: listMyBlocks
+      tags: [social]
+      summary: People you blocked
+      description: Latest first.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/follow-requests:
+    get:
+      operationId: listFollowRequests
+      tags: [social]
+      summary: People asking to follow you
+      description: Latest first. Only a private account gets requests; making the account public accepts them all.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/follow-requests/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: acceptFollowRequest
+      tags: [social]
+      summary: Accept a follow request
+      description: Safe to repeat. Not found when the request was withdrawn. Emits `user.followed` through the outbox.
+      responses:
+        "204":
+          description: They follow you.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: declineFollowRequest
+      tags: [social]
+      summary: Decline a follow request
+      description: Safe to repeat. The person is not told and may ask again.
+      responses:
+        "204":
+          description: No request is waiting.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/me/followers/{user_id}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    delete:
+      operationId: removeFollower
+      tags: [social]
+      summary: Remove a follower
+      description: Safe to repeat. The person is not told.
+      responses:
+        "204":
+          description: They do not follow you.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/likes:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listUserLikes
+      tags: [social]
+      summary: Videos a user liked
+      description: Latest first. Empty for other people unless the user shows their liked videos (`liked_videos_public`). Videos the caller may not watch are left out, so a page can be short; follow `next_cursor`.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/reposts:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listUserReposts
+      tags: [social]
+      summary: Videos a user reposted
+      description: Latest first. Empty for a private account you do not follow. Videos the caller may not watch are left out, so a page can be short; follow `next_cursor`.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/suggestions:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listSuggestedUsers
+      tags: [social]
+      summary: Accounts like this one
+      description: >-
+        Up to 20 accounts that this user's followers also follow, most shared
+        first. Leaves out accounts the caller follows, blocks either way and
+        people who turned off being suggested.
+      responses:
+        "200":
+          description: The accounts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserList"
+              examples:
+                none:
+                  value:
+                    items: []
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/post-notifications:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: turnOnPostNotifications
+      tags: [social]
+      summary: Hear about someone's new videos
+      description: Sends the caller a notification for each new video of someone they follow. 422 when they do not follow them. Unfollowing turns it off. Safe to repeat.
+      responses:
+        "204":
+          description: On.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: turnOffPostNotifications
+      tags: [social]
+      summary: Stop hearing about someone's new videos
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Off.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/followers:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listFollowers
+      tags: [social]
+      summary: Who follows a user
+      description: Latest first. Empty when the account is private and the caller does not follow it, or when either blocked the other.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /users/{user_id}/following:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      operationId: listFollowing
+      tags: [social]
+      summary: Whom a user follows
+      description: Latest first. Empty when the account is private and the caller does not follow it, or when either blocked the other.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserPage"
+              examples:
+                page:
+                  value:
+                    items: []
+                    next_cursor: null
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
   /users/{user_id}/follow:
     parameters:
       - $ref: "#/components/parameters/UserId"
@@ -826,8 +1729,10 @@ paths:
       operationId: followUser
       tags: [social]
       summary: Follow a user
-      description: Safe to repeat. Refused when either user has blocked the other, or for yourself. Emits `user.followed` through the outbox.
+      description: Safe to repeat. Refused when either user has blocked the other, or for yourself. A private account is asked first (202). Emits `user.followed`, or `follow.requested` when asking, through the outbox.
       responses:
+        "202":
+          description: The account is private and has to accept the request.
         "204":
           description: Following.
         "400":
@@ -848,7 +1753,7 @@ paths:
       operationId: unfollowUser
       tags: [social]
       summary: Unfollow a user
-      description: Safe to repeat.
+      description: Safe to repeat. Also withdraws a request to follow.
       responses:
         "204":
           description: Not following.
@@ -978,6 +1883,48 @@ paths:
       responses:
         "204":
           description: Not saved.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /videos/{video_id}/repost:
+    parameters:
+      - $ref: "#/components/parameters/VideoId"
+    put:
+      operationId: repostVideo
+      tags: [social]
+      summary: Repost a video
+      description: Puts someone else's public video on the caller's profile. 409 unless it is published, 422 for your own video or one that is not for everyone. Safe to repeat.
+      responses:
+        "204":
+          description: Reposted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unrepostVideo
+      tags: [social]
+      summary: Undo a repost
+      description: Safe to repeat.
+      responses:
+        "204":
+          description: Not reposted.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
@@ -1328,6 +2275,49 @@ paths:
                     decision_note: ""
                     created_at: "2026-12-09T20:31:00Z"
                     decided_at: null
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /moderation/comments/{comment_id}:
+    parameters:
+      - $ref: "#/components/parameters/CommentId"
+    get:
+      operationId: getCommentForReview
+      tags: [moderation]
+      summary: A reported comment
+      description: >-
+        What the comment says, what it said before each edit, and whether it
+        was deleted. Deleted comments can be read for 30 days and earlier
+        texts for 90. Deciding a comment report with `action_taken` removes
+        the comment. Moderator role and step-up MFA required.
+      responses:
+        "200":
+          description: The comment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewComment"
+              examples:
+                comment:
+                  value:
+                    id: 7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+                    video_id: 5d6f0a8e-1b2c-4d3e-8f90-a1b2c3d4e5f6
+                    author_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
+                    body: Nothing to see here
+                    created_at: "2026-12-08T10:06:00Z"
+                    edited_at: "2026-12-08T10:09:00Z"
+                    deleted_at: null
+                    earlier:
+                      - body: Something unkind
+                        replaced_at: "2026-12-08T10:09:00Z"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2099,6 +3089,45 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /admin/users/{user_id}/photo-removal:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    post:
+      operationId: removeUserPhoto
+      tags: [moderation]
+      summary: Remove an account's profile photo
+      description: >-
+        For a photo that breaks the rules; the account shows initials
+        again. Repeating it changes nothing. Moderator role and step-up MFA
+        required; recorded in the audit log.
+      x-loop-idempotency: natural
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoActionRequest"
+            examples:
+              remove:
+                value: { reason: Nudity }
+      responses:
+        "204":
+          description: The account has no photo.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         default:
@@ -6506,7 +7535,7 @@ paths:
       operationId: listGifts
       tags: [coins]
       summary: Gift catalogue
-      description: Gifts a viewer can send during a LIVE stream, cheapest first. `icon` is a Material Symbols name.
+      description: Gifts to send during a LIVE stream or for a comment on your own video, cheapest first. `icon` is a Material Symbols name.
       responses:
         "200":
           description: The catalogue.
@@ -6584,6 +7613,8 @@ paths:
                       - id: 8e0a2c4e-6a8c-4e0a-9c2e-4a6c8e0a2c4e
                         sender_id: 0b9a2c6e-3c55-4f1c-9a43-2f0f3b6d9a10
                         stream_id: 1c3e5a7b-9d1f-4b3d-8f5a-7c9e1b3d5f7a
+                        video_id: null
+                        comment_id: null
                         gift_id: 7c0a0003-0000-4000-8000-000000000020
                         count: 2
                         coins: 40
@@ -9115,6 +10146,14 @@ components:
         type: integer
 
   parameters:
+    CommentId:
+      name: comment_id
+      in: path
+      required: true
+      description: Comment ID.
+      schema:
+        type: string
+        format: uuid
     TeenId:
       name: teen_id
       in: path
@@ -9602,6 +10641,15 @@ components:
               message:
                 type: string
 
+    UserList:
+      type: object
+      description: A short list of users that has no further pages.
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
     UserPage:
       type: object
       required: [items, next_cursor]
@@ -9633,11 +10681,41 @@ components:
         link:
           description: One https link shown on the profile.
           type: [string, "null"]
+        photo_url:
+          description: The profile photo, a square JPEG; absent when there is none.
+          type: string
+        closure:
+          $ref: "#/components/schemas/AccountClosure"
+
+    ClosureKind:
+      type: string
+      enum: [deactivated, deletion]
+
+    AccountClosure:
+      description: An account its owner closed. On `GET /users/me` only, while it is closed.
+      type: object
+      required: [kind, requested_at]
+      properties:
+        kind:
+          $ref: "#/components/schemas/ClosureKind"
+        requested_at:
+          type: string
+          format: date-time
+        erase_at:
+          description: When a deletion becomes final.
+          type: string
+          format: date-time
 
     UpdateProfileRequest:
       type: object
       additionalProperties: false
       properties:
+        handle:
+          description: The username, unique; letters are stored lower case.
+          type: string
+          minLength: 3
+          maxLength: 30
+          pattern: "^[A-Za-z0-9_][A-Za-z0-9._]+[A-Za-z0-9_]$"
         display_name:
           type: string
           minLength: 1
@@ -10108,6 +11186,9 @@ components:
         location:
           type: string
           maxLength: 60
+        caption:
+          type: string
+          maxLength: 2200
 
     Video:
       type: object
@@ -10221,12 +11302,21 @@ components:
           description: Likes on the user's videos.
         viewer_follows:
           type: boolean
+        viewer_requested:
+          type: boolean
+          description: You asked to follow this private account and it has not answered.
+        viewer_notified:
+          type: boolean
+          description: You get a notification when they post.
         viewer_blocks:
           type: boolean
         bio:
           type: string
         link:
           type: [string, "null"]
+        photo_url:
+          description: The profile photo, a square JPEG; absent when there is none.
+          type: string
         private_account:
           type: boolean
           description: Only followers see this account's videos and playlists; for anyone else those lists are empty.
@@ -10247,6 +11337,11 @@ components:
         liked:
           type: boolean
         saved:
+          type: boolean
+        reposts_count:
+          type: integer
+          format: int64
+        reposted:
           type: boolean
 
     ReportTargetType:
@@ -10323,7 +11418,7 @@ components:
 
     NotificationKind:
       type: string
-      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention]
+      enum: [follow, like, comment, report_decided, upload_rejected, support_reply, account_action, video_removed, appeal_decided, mention, comment_reply, comment_gift, follow_request, follow_accepted, new_post]
 
     Notification:
       type: object
@@ -10348,7 +11443,7 @@ components:
           type: [string, "null"]
           format: uuid
         status:
-          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty.
+          description: For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); for comment_gift, the gift's name; otherwise empty.
           type: string
         read: { type: boolean }
         created_at: { type: string, format: date-time }
@@ -10392,6 +11487,10 @@ components:
         conversation_id: { type: string, format: uuid }
         sender_id: { type: string, format: uuid }
         body: { type: string }
+        video_id:
+          description: A video shared with the message. The reader may not be allowed to watch it.
+          type: string
+          format: uuid
         created_at: { type: string, format: date-time }
 
     MessagePage:
@@ -10451,6 +11550,10 @@ components:
           minLength: 1
           pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
           maxLength: 1000
+        video_id:
+          description: A video to share, which the caller can watch.
+          type: string
+          format: uuid
 
     ReportPage:
       type: object
@@ -10597,10 +11700,111 @@ components:
           minLength: 1
           pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
           maxLength: 2000
+        parent_id:
+          type: string
+          format: uuid
+          description: The comment this one replies to, on the same video.
+
+    EditCommentRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          pattern: "[^\t\n\v\f\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]" # not only whitespace (Unicode White_Space); the server trims
+          maxLength: 2000
 
     Comment:
       type: object
-      required: [id, video_id, author_id, body, created_at]
+      required: [id, video_id, author_id, parent_id, body, created_at, edited_at, likes_count, replies_count, liked, pinned]
+      properties:
+        id:
+          type: string
+          format: uuid
+        video_id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        parent_id:
+          type: [string, "null"]
+          format: uuid
+          description: The top comment this reply is under; null for a top comment.
+        body:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        edited_at:
+          type: [string, "null"]
+          format: date-time
+          description: When its author last changed the text.
+        likes_count:
+          type: integer
+          format: int64
+        replies_count:
+          type: integer
+          format: int64
+        liked:
+          type: boolean
+          description: Whether the caller likes it.
+        pinned:
+          type: boolean
+          description: Whether the video's creator pinned it.
+        gifts:
+          $ref: "#/components/schemas/CommentGifts"
+
+    CommentGifts:
+      type: object
+      description: Gifts the video's creator sent for the comment. Left out when there are none.
+      required: [count, coins, name, icon]
+      properties:
+        count:
+          type: integer
+          format: int64
+        coins:
+          type: integer
+          format: int64
+          description: Coins of all of them.
+        name:
+          type: string
+          description: The most valuable gift.
+        icon:
+          type: string
+          description: Its Material Symbols name.
+
+    CommentGiftSent:
+      type: object
+      required: [id, comment_id, gift_id, count, coins, balance, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        comment_id:
+          type: string
+          format: uuid
+        gift_id:
+          type: string
+          format: uuid
+        count:
+          type: integer
+        coins:
+          type: integer
+          format: int64
+        balance:
+          type: integer
+          format: int64
+          description: The caller's coins after the gift.
+        created_at:
+          type: string
+          format: date-time
+
+    ReviewComment:
+      type: object
+      required: [id, video_id, author_id, body, created_at, edited_at, deleted_at, earlier]
       properties:
         id:
           type: string
@@ -10616,6 +11820,24 @@ components:
         created_at:
           type: string
           format: date-time
+        edited_at:
+          type: [string, "null"]
+          format: date-time
+        deleted_at:
+          type: [string, "null"]
+          format: date-time
+        earlier:
+          type: array
+          description: What it said before each edit, latest first.
+          items:
+            type: object
+            required: [body, replaced_at]
+            properties:
+              body:
+                type: string
+              replaced_at:
+                type: string
+                format: date-time
 
     CommentPage:
       type: object
@@ -10974,7 +12196,7 @@ components:
 
     GiftReceived:
       type: object
-      required: [id, sender_id, stream_id, gift_id, count, coins, created_at, release_at]
+      required: [id, sender_id, stream_id, video_id, comment_id, gift_id, count, coins, created_at, release_at]
       properties:
         id:
           type: string
@@ -10983,8 +12205,17 @@ components:
           type: string
           format: uuid
         stream_id:
-          type: string
+          type: [string, "null"]
           format: uuid
+          description: The LIVE stream, for a LIVE gift.
+        video_id:
+          type: [string, "null"]
+          format: uuid
+          description: The video, for a gift for a comment.
+        comment_id:
+          type: [string, "null"]
+          format: uuid
+          description: The comment, for a gift for a comment.
         gift_id:
           type: string
           format: uuid

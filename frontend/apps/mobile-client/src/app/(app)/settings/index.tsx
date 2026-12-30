@@ -51,7 +51,7 @@ export default function Settings() {
                 { i: "support-agent", n: "Contact support", go: go("/support") },
                 { i: "flag", n: "My reports", go: go("/reports") },
                 { i: "verified-user", n: "Account status", go: go("/account-status") },
-                { i: "help", n: "Help center" },
+                { i: "help", n: "Help center", go: go("/help") },
               ],
             },
           ]}

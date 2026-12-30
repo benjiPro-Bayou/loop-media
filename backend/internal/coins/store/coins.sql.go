@@ -58,6 +58,51 @@ func (q *Queries) CoinsBoughtSince(ctx context.Context, arg CoinsBoughtSincePara
 	return column_1, err
 }
 
+const commentGiftTotals = `-- name: CommentGiftTotals :many
+SELECT s.comment_id::uuid AS comment_id, sum(s.count)::bigint AS count, sum(s.coins - s.reversed_coins)::bigint AS coins,
+       (array_agg(g.name ORDER BY g.coins DESC, s.created_at))[1]::text AS name,
+       (array_agg(g.icon ORDER BY g.coins DESC, s.created_at))[1]::text AS icon
+FROM coins.gift_sends s JOIN coins.gifts g ON g.id = s.gift_id
+WHERE s.comment_id = ANY($1::uuid[]) AND s.reversed_coins < s.coins
+GROUP BY s.comment_id
+`
+
+type CommentGiftTotalsRow struct {
+	CommentID uuid.UUID
+	Count     int64
+	Coins     int64
+	Name      string
+	Icon      string
+}
+
+// Gifts on each comment, named after the most valuable one. Gifts taken
+// back after a refund do not count.
+func (q *Queries) CommentGiftTotals(ctx context.Context, commentIds []uuid.UUID) ([]CommentGiftTotalsRow, error) {
+	rows, err := q.db.Query(ctx, commentGiftTotals, commentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommentGiftTotalsRow
+	for rows.Next() {
+		var i CommentGiftTotalsRow
+		if err := rows.Scan(
+			&i.CommentID,
+			&i.Count,
+			&i.Coins,
+			&i.Name,
+			&i.Icon,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const completePurchase = `-- name: CompletePurchase :one
 UPDATE coins.purchases SET status = 'completed', completed_at = now()
 WHERE id = $1 AND status = 'pending'
@@ -359,16 +404,19 @@ func (q *Queries) HeldGiftsBySender(ctx context.Context, senderID uuid.UUID) ([]
 }
 
 const insertGiftSend = `-- name: InsertGiftSend :one
-INSERT INTO coins.gift_sends (id, sender_id, creator_id, stream_id, gift_id, count, coins, release_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, sender_id, creator_id, stream_id, gift_id, count, coins, created_at, release_at, released_at, reversed_coins
+INSERT INTO coins.gift_sends (id, sender_id, creator_id, stream_id, video_id, comment_id, gift_id, count, coins, release_at)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10)
+RETURNING id, sender_id, creator_id, stream_id, gift_id, count, coins, created_at, release_at, released_at, reversed_coins, video_id, comment_id
 `
 
 type InsertGiftSendParams struct {
 	ID        uuid.UUID
 	SenderID  uuid.UUID
 	CreatorID uuid.UUID
-	StreamID  uuid.UUID
+	StreamID  uuid.NullUUID
+	VideoID   uuid.NullUUID
+	CommentID uuid.NullUUID
 	GiftID    uuid.UUID
 	Count     int32
 	Coins     int64
@@ -381,6 +429,8 @@ func (q *Queries) InsertGiftSend(ctx context.Context, arg InsertGiftSendParams) 
 		arg.SenderID,
 		arg.CreatorID,
 		arg.StreamID,
+		arg.VideoID,
+		arg.CommentID,
 		arg.GiftID,
 		arg.Count,
 		arg.Coins,
@@ -399,6 +449,8 @@ func (q *Queries) InsertGiftSend(ctx context.Context, arg InsertGiftSendParams) 
 		&i.ReleaseAt,
 		&i.ReleasedAt,
 		&i.ReversedCoins,
+		&i.VideoID,
+		&i.CommentID,
 	)
 	return i, err
 }
@@ -595,7 +647,7 @@ func (q *Queries) ListActivePacks(ctx context.Context, currency *string) ([]Coin
 }
 
 const listGiftsReceived = `-- name: ListGiftsReceived :many
-SELECT id, sender_id, creator_id, stream_id, gift_id, count, coins, created_at, release_at, released_at, reversed_coins FROM coins.gift_sends
+SELECT id, sender_id, creator_id, stream_id, gift_id, count, coins, created_at, release_at, released_at, reversed_coins, video_id, comment_id FROM coins.gift_sends
 WHERE creator_id = $1
   AND ($2::timestamptz IS NULL
        OR (created_at, id) < ($2::timestamptz, $3::uuid))
@@ -636,6 +688,8 @@ func (q *Queries) ListGiftsReceived(ctx context.Context, arg ListGiftsReceivedPa
 			&i.ReleaseAt,
 			&i.ReleasedAt,
 			&i.ReversedCoins,
+			&i.VideoID,
+			&i.CommentID,
 		); err != nil {
 			return nil, err
 		}

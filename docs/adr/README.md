@@ -63,6 +63,15 @@ lists the same decisions by D-number; this table links the two.
 | [0056](0056-for-you-ranking.md) | For You ranking, with Amharic | Accepted | OQ-FY1..OQ-FY3 |
 | [0057](0057-automated-moderation.md) | Automated moderation | Accepted | OQ-AM1..OQ-AM3 |
 | [0058](0058-live-battles.md) | LIVE battles | Accepted | OQ-LB1..OQ-LB3 |
+| [0059](0059-comment-tools.md) | Editing, deleting, replies, likes and pins on comments | Accepted | OQ-CM1, OQ-CM2 |
+| [0060](0060-comment-gifts.md) | Gifts for comments | Accepted | OQ-CG1, OQ-CG2 |
+| [0061](0061-passwords.md) | Changing and resetting passwords | Accepted | OQ-PW1 |
+| [0062](0062-own-videos-and-lists.md) | Own videos, lists of videos and people, and blocking | Accepted | OQ-OV1 |
+| [0063](0063-follow-requests.md) | Private accounts approve their followers | Accepted | OQ-FR1 |
+| [0064](0064-profile-photo-and-username.md) | Profile photo and changing the username | Accepted | OQ-PP1 |
+| [0065](0065-following-feed.md) | The Following feed | Accepted | none |
+| [0066](0066-close-account-and-download-data.md) | Closing an account and downloading your data | Accepted | OQ-CA1, OQ-CA2 |
+| [0067](0067-reposts-post-notifications-and-sharing.md) | Reposts, post notifications, sharing to a chat, help center | Accepted | None |
 
 ## How to add one
 

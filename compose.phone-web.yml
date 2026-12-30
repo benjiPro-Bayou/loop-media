@@ -1,0 +1,13 @@
+# The phone app (Expo) as a web page on http://localhost:8081, for trying
+# it on a laptop without a phone. Used by ./loop on top of compose.dev.yml.
+services:
+  phone-web:
+    image: loop/phone-web:dev
+    build: { context: frontend, dockerfile: Dockerfile.phone-web }
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    restart: unless-stopped
+    read_only: true
+    ports: ["127.0.0.1:8081:8081"]
+    depends_on:
+      gateway: { condition: service_healthy }

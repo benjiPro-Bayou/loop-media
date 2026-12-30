@@ -23,7 +23,7 @@ export interface paths {
         head?: never;
         /**
          * Edit your profile
-         * @description Changes the caller's display name, bio (up to 80 characters) and link (https, up to 200 characters; an empty string removes it). Fields left out stay as they are. Text passes the safety filter's caption rules; a block rule returns 422. Safe to repeat.
+         * @description Changes the caller's username, display name, bio (up to 80 characters) and link (https, up to 200 characters; an empty string removes it). Fields left out stay as they are. Text passes the safety filter's caption rules; a block rule returns 422. The username can change once every 30 days (422 sooner), must be free (409), and the old one stays reserved for the caller for 30 days. Safe to repeat.
          */
         patch: operations["updateCurrentUser"];
         trace?: never;
@@ -65,12 +65,16 @@ export interface paths {
         get: operations["getVideo"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete your video
+         * @description Takes the caller's own video down for good, in any state (ADR 0062). It cannot be undone. The files people watch are deleted at once and the original after 30 days. Someone else's video, or one that is already gone, is a 404.
+         */
+        delete: operations["deleteVideo"];
         options?: never;
         head?: never;
         /**
          * Change a video's post options
-         * @description The creator changes who can watch, whether comments and Duet or Stitch are on, and the location label of their own video (ADR 0045). Fields left out stay as they are. Search drops a video that is no longer for everyone. Someone else's video is a 404. Safe to repeat.
+         * @description The creator changes the caption, who can watch, whether comments and Duet or Stitch are on, and the location label of their own video (ADR 0045, ADR 0062). A new caption passes the same safety filter as an upload's; mentions it adds notify nobody. Fields left out stay as they are. Search drops a video that is no longer for everyone. Someone else's video is a 404. Safe to repeat.
          */
         patch: operations["updateVideoOptions"];
         trace?: never;
@@ -92,6 +96,26 @@ export interface paths {
          * @description Checks that the object exists and its size matches, then moves the video to `uploaded` and emits `video.uploaded` through the outbox. Calling it again on an uploaded video returns the video unchanged.
          */
         post: operations["completeVideoUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feed/following": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * New videos of the accounts you follow
+         * @description Newest first, without sponsored videos. Includes videos for friends when you follow each other. The caller's muted keywords are left out, so a page can be short; follow `next_cursor`.
+         */
+        get: operations["getFollowingFeed"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -130,15 +154,146 @@ export interface paths {
         };
         /**
          * List comments on a video
-         * @description Oldest first.
+         * @description Top-level comments (ADR 0059): `replies_count` says how many replies each has. `oldest` lists the oldest first; `top` starts with the comment the creator pinned (on the first page, on top of `limit`), then the most liked. Comments by people the caller blocked or was blocked by are left out. Keep the same `sort` when following `next_cursor`.
          */
         get: operations["listComments"];
         put?: never;
         /**
          * Add a comment
-         * @description Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions.
+         * @description Only published videos accept comments, from the people the creator's comment setting allows (422 comments-restricted). Emits `comment.created` through the outbox; @handles in the body notify those users as mentions. With `parent_id` it is a reply (ADR 0059); replies are one level deep, so a reply to a reply joins the same top comment, and the author of the comment answered is notified.
          */
         post: operations["createComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a comment
+         * @description A comment or reply on a video the caller may watch, for example to open the comment a notification is about.
+         */
+        get: operations["getComment"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a comment
+         * @description Removes a comment and its replies. Its author can delete it, and so can the creator of the video it is on; anyone else gets a 403. Gifts it received stay with its author.
+         */
+        delete: operations["deleteComment"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit your comment
+         * @description Replaces the text of the caller's own comment and marks it edited (ADR 0059). The text passes the same safety filter as a new comment. Mentions added by an edit notify nobody. Sending the same text again changes nothing. Someone else's comment is a 403.
+         */
+        patch: operations["editComment"];
+        trace?: never;
+    };
+    "/comments/{comment_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the replies to a comment
+         * @description Oldest first.
+         */
+        get: operations["listReplies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}/like": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Like a comment
+         * @description Safe to repeat.
+         */
+        put: operations["likeComment"];
+        post?: never;
+        /**
+         * Remove a like from a comment
+         * @description Safe to repeat.
+         */
+        delete: operations["unlikeComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Pin a comment on your video
+         * @description The pinned comment leads the `top` order. Pinning another comment replaces it. Only the video's creator; replies cannot be pinned (422 `reply-not-pinnable`). Safe to repeat.
+         */
+        put: operations["pinComment"];
+        post?: never;
+        /**
+         * Unpin a comment
+         * @description Only the video's creator. Safe to repeat.
+         */
+        delete: operations["unpinComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comments/{comment_id}/gifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a gift for a comment on your video
+         * @description A creator rewards a comment on their own video (ADR 0060). Spends `count` x the gift's coins from the caller's wallet (422 `insufficient-coins`), credits the comment's author one diamond per coin, shows the gift on the comment and notifies its author. The author must have confirmed they are 18 or older (422 `gift-not-receivable`). Only the video's creator (403), never for their own comment (422 `gift-to-self`).
+         */
+        post: operations["giftComment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -287,6 +442,326 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/users/me/closure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Deactivate or delete your account
+         * @description Hides the caller's account, videos and comments from everyone at once. `deactivated` lasts until the caller comes back. `deletion` also erases the account 30 days later (`erase_at`). Until then nothing is lost, and DELETE brings everything back. While closed, other calls answer 403 `account-closed`. 422 while the caller is LIVE (`live-running`), has open Shop orders (`open-orders`) or has a staff role (`staff-account`). Safe to repeat.
+         */
+        put: operations["closeMyAccount"];
+        post?: never;
+        /**
+         * Bring your account back
+         * @description Undoes closing the account. An account that is open stays open. Safe to repeat.
+         */
+        delete: operations["reopenMyAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download your data
+         * @description Everything Loop keeps about the caller as one JSON object: profile and settings, posts, comments, likes, follows, messages, watch history, coins, orders, support tickets and reports. Video files are not included.
+         */
+        get: operations["exportMyData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set your profile photo
+         * @description One photo (JPEG or PNG, up to 5 MB and 4096 x 4096 pixels). The middle square is kept at up to 512 x 512 pixels and stored re-encoded as JPEG, without metadata. Replaces the old photo.
+         */
+        put: operations["setMyPhoto"];
+        post?: never;
+        /**
+         * Remove your profile photo
+         * @description Safe to repeat. The profile shows initials again.
+         */
+        delete: operations["removeMyPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/saves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Videos you saved
+         * @description Latest first. Videos that are gone or no longer shared with the caller are left out, so a page can be short; follow `next_cursor`.
+         */
+        get: operations["listMySaves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People you blocked
+         * @description Latest first.
+         */
+        get: operations["listMyBlocks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/follow-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People asking to follow you
+         * @description Latest first. Only a private account gets requests; making the account public accepts them all.
+         */
+        get: operations["listFollowRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/follow-requests/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Accept a follow request
+         * @description Safe to repeat. Not found when the request was withdrawn. Emits `user.followed` through the outbox.
+         */
+        put: operations["acceptFollowRequest"];
+        post?: never;
+        /**
+         * Decline a follow request
+         * @description Safe to repeat. The person is not told and may ask again.
+         */
+        delete: operations["declineFollowRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/me/followers/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a follower
+         * @description Safe to repeat. The person is not told.
+         */
+        delete: operations["removeFollower"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/likes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Videos a user liked
+         * @description Latest first. Empty for other people unless the user shows their liked videos (`liked_videos_public`). Videos the caller may not watch are left out, so a page can be short; follow `next_cursor`.
+         */
+        get: operations["listUserLikes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/reposts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Videos a user reposted
+         * @description Latest first. Empty for a private account you do not follow. Videos the caller may not watch are left out, so a page can be short; follow `next_cursor`.
+         */
+        get: operations["listUserReposts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Accounts like this one
+         * @description Up to 20 accounts that this user's followers also follow, most shared first. Leaves out accounts the caller follows, blocks either way and people who turned off being suggested.
+         */
+        get: operations["listSuggestedUsers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/post-notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hear about someone's new videos
+         * @description Sends the caller a notification for each new video of someone they follow. 422 when they do not follow them. Unfollowing turns it off. Safe to repeat.
+         */
+        put: operations["turnOnPostNotifications"];
+        post?: never;
+        /**
+         * Stop hearing about someone's new videos
+         * @description Safe to repeat.
+         */
+        delete: operations["turnOffPostNotifications"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/followers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Who follows a user
+         * @description Latest first. Empty when the account is private and the caller does not follow it, or when either blocked the other.
+         */
+        get: operations["listFollowers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users/{user_id}/following": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Whom a user follows
+         * @description Latest first. Empty when the account is private and the caller does not follow it, or when either blocked the other.
+         */
+        get: operations["listFollowing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/users/{user_id}/follow": {
         parameters: {
             query?: never;
@@ -300,13 +775,13 @@ export interface paths {
         get?: never;
         /**
          * Follow a user
-         * @description Safe to repeat. Refused when either user has blocked the other, or for yourself. Emits `user.followed` through the outbox.
+         * @description Safe to repeat. Refused when either user has blocked the other, or for yourself. A private account is asked first (202). Emits `user.followed`, or `follow.requested` when asking, through the outbox.
          */
         put: operations["followUser"];
         post?: never;
         /**
          * Unfollow a user
-         * @description Safe to repeat.
+         * @description Safe to repeat. Also withdraws a request to follow.
          */
         delete: operations["unfollowUser"];
         options?: never;
@@ -390,6 +865,33 @@ export interface paths {
          * @description Safe to repeat.
          */
         delete: operations["unsaveVideo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/videos/{video_id}/repost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Repost a video
+         * @description Puts someone else's public video on the caller's profile. 409 unless it is published, 422 for your own video or one that is not for everyone. Safe to repeat.
+         */
+        put: operations["repostVideo"];
+        post?: never;
+        /**
+         * Undo a repost
+         * @description Safe to repeat.
+         */
+        delete: operations["unrepostVideo"];
         options?: never;
         head?: never;
         patch?: never;
@@ -536,6 +1038,29 @@ export interface paths {
          * @description Moderator role and step-up MFA required.
          */
         get: operations["getModerationReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/moderation/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A reported comment
+         * @description What the comment says, what it said before each edit, and whether it was deleted. Deleted comments can be read for 30 days and earlier texts for 90. Deciding a comment report with `action_taken` removes the comment. Moderator role and step-up MFA required.
+         */
+        get: operations["getCommentForReview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -913,6 +1438,29 @@ export interface paths {
         get: operations["getAdminUser"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user_id}/photo-removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove an account's profile photo
+         * @description For a photo that breaks the rules; the account shows initials again. Repeating it changes nothing. Moderator role and step-up MFA required; recorded in the audit log.
+         */
+        post: operations["removeUserPhoto"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2907,7 +3455,7 @@ export interface paths {
         };
         /**
          * Gift catalogue
-         * @description Gifts a viewer can send during a LIVE stream, cheapest first. `icon` is a Material Symbols name.
+         * @description Gifts to send during a LIVE stream or for a comment on your own video, cheapest first. `icon` is a Material Symbols name.
          */
         get: operations["listGifts"];
         put?: never;
@@ -3998,6 +4546,10 @@ export interface components {
                 message: string;
             }[];
         };
+        /** @description A short list of users that has no further pages. */
+        UserList: {
+            items: components["schemas"]["User"][];
+        };
         UserPage: {
             items: components["schemas"]["User"][];
             next_cursor: string | null;
@@ -4013,8 +4565,26 @@ export interface components {
             bio?: string;
             /** @description One https link shown on the profile. */
             link?: string | null;
+            /** @description The profile photo, a square JPEG; absent when there is none. */
+            photo_url?: string;
+            closure?: components["schemas"]["AccountClosure"];
+        };
+        /** @enum {string} */
+        ClosureKind: "deactivated" | "deletion";
+        /** @description An account its owner closed. On `GET /users/me` only, while it is closed. */
+        AccountClosure: {
+            kind: components["schemas"]["ClosureKind"];
+            /** Format: date-time */
+            requested_at: string;
+            /**
+             * Format: date-time
+             * @description When a deletion becomes final.
+             */
+            erase_at?: string;
         };
         UpdateProfileRequest: {
+            /** @description The username, unique; letters are stored lower case. */
+            handle?: string;
             display_name?: string;
             bio?: string;
             /** @description An https link (the scheme may be left out); "" removes it. */
@@ -4281,6 +4851,7 @@ export interface components {
             allow_comments?: boolean;
             allow_duet?: boolean;
             location?: string;
+            caption?: string;
         };
         Video: {
             /** @description Set on sponsored videos the feed places between others (at most 1 in 8, ADR 0019). Clients label them "Sponsored". */
@@ -4355,9 +4926,15 @@ export interface components {
              */
             likes_count: number;
             viewer_follows: boolean;
+            /** @description You asked to follow this private account and it has not answered. */
+            viewer_requested?: boolean;
+            /** @description You get a notification when they post. */
+            viewer_notified?: boolean;
             viewer_blocks: boolean;
             bio?: string;
             link?: string | null;
+            /** @description The profile photo, a square JPEG; absent when there is none. */
+            photo_url?: string;
             /** @description Only followers see this account's videos and playlists; for anyone else those lists are empty. */
             private_account?: boolean;
         };
@@ -4370,6 +4947,9 @@ export interface components {
             saves_count: number;
             liked: boolean;
             saved: boolean;
+            /** Format: int64 */
+            reposts_count?: number;
+            reposted?: boolean;
         };
         /** @enum {string} */
         ReportTargetType: "video" | "user" | "comment";
@@ -4410,7 +4990,7 @@ export interface components {
             decided_at: string | null;
         };
         /** @enum {string} */
-        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention";
+        NotificationKind: "follow" | "like" | "comment" | "report_decided" | "upload_rejected" | "support_reply" | "account_action" | "video_removed" | "appeal_decided" | "mention" | "comment_reply" | "comment_gift" | "follow_request" | "follow_accepted" | "new_post";
         Notification: {
             /** Format: uuid */
             id: string;
@@ -4436,7 +5016,7 @@ export interface components {
              * @description The appeal, for appeal_decided.
              */
             appeal_id: string | null;
-            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); otherwise empty. */
+            /** @description For report_decided, the outcome (action_taken or no_violation); for upload_rejected, the reason (infected, unreadable, too_long or blocked); for support_reply, the ticket status; for account_action, the action (restrict, suspend, ban, reinstate, strike); for video_removed, the policy reason (up to 40 characters); for appeal_decided, the outcome (upheld or overturned); for comment_gift, the gift's name; otherwise empty. */
             status: string;
             read: boolean;
             /** Format: date-time */
@@ -4465,6 +5045,11 @@ export interface components {
             /** Format: uuid */
             sender_id: string;
             body: string;
+            /**
+             * Format: uuid
+             * @description A video shared with the message. The reader may not be allowed to watch it.
+             */
+            video_id?: string;
             /** Format: date-time */
             created_at: string;
         };
@@ -4496,6 +5081,11 @@ export interface components {
         };
         SendMessageRequest: {
             body: string;
+            /**
+             * Format: uuid
+             * @description A video to share, which the caller can watch.
+             */
+            video_id?: string;
         };
         ReportPage: {
             items: components["schemas"]["Report"][];
@@ -4565,8 +5155,78 @@ export interface components {
         };
         CreateCommentRequest: {
             body: string;
+            /**
+             * Format: uuid
+             * @description The comment this one replies to, on the same video.
+             */
+            parent_id?: string;
+        };
+        EditCommentRequest: {
+            body: string;
         };
         Comment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            video_id: string;
+            /** Format: uuid */
+            author_id: string;
+            /**
+             * Format: uuid
+             * @description The top comment this reply is under; null for a top comment.
+             */
+            parent_id: string | null;
+            body: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When its author last changed the text.
+             */
+            edited_at: string | null;
+            /** Format: int64 */
+            likes_count: number;
+            /** Format: int64 */
+            replies_count: number;
+            /** @description Whether the caller likes it. */
+            liked: boolean;
+            /** @description Whether the video's creator pinned it. */
+            pinned: boolean;
+            gifts?: components["schemas"]["CommentGifts"];
+        };
+        /** @description Gifts the video's creator sent for the comment. Left out when there are none. */
+        CommentGifts: {
+            /** Format: int64 */
+            count: number;
+            /**
+             * Format: int64
+             * @description Coins of all of them.
+             */
+            coins: number;
+            /** @description The most valuable gift. */
+            name: string;
+            /** @description Its Material Symbols name. */
+            icon: string;
+        };
+        CommentGiftSent: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            comment_id: string;
+            /** Format: uuid */
+            gift_id: string;
+            count: number;
+            /** Format: int64 */
+            coins: number;
+            /**
+             * Format: int64
+             * @description The caller's coins after the gift.
+             */
+            balance: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ReviewComment: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -4576,6 +5236,16 @@ export interface components {
             body: string;
             /** Format: date-time */
             created_at: string;
+            /** Format: date-time */
+            edited_at: string | null;
+            /** Format: date-time */
+            deleted_at: string | null;
+            /** @description What it said before each edit, latest first. */
+            earlier: {
+                body: string;
+                /** Format: date-time */
+                replaced_at: string;
+            }[];
         };
         CommentPage: {
             items: components["schemas"]["Comment"][];
@@ -4805,8 +5475,21 @@ export interface components {
             id: string;
             /** Format: uuid */
             sender_id: string;
-            /** Format: uuid */
-            stream_id: string;
+            /**
+             * Format: uuid
+             * @description The LIVE stream, for a LIVE gift.
+             */
+            stream_id: string | null;
+            /**
+             * Format: uuid
+             * @description The video, for a gift for a comment.
+             */
+            video_id: string | null;
+            /**
+             * Format: uuid
+             * @description The comment, for a gift for a comment.
+             */
+            comment_id: string | null;
             /** Format: uuid */
             gift_id: string;
             count: number;
@@ -6560,6 +7243,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Comment ID. */
+        CommentId: string;
         /** @description The paired teen's user ID. */
         TeenId: string;
         /**
@@ -6664,6 +7349,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
@@ -6734,6 +7420,32 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    deleteVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
     updateVideoOptions: {
         parameters: {
             query?: never;
@@ -6761,8 +7473,10 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
@@ -6791,6 +7505,35 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getFollowingFeed: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };
@@ -6827,6 +7570,8 @@ export interface operations {
     listComments: {
         parameters: {
             query?: {
+                /** @description Order of the comments. */
+                sort?: "oldest" | "top";
                 /** @description Opaque cursor from a previous page's `next_cursor`. */
                 cursor?: components["parameters"]["Cursor"];
                 /** @description Page size. */
@@ -6890,6 +7635,274 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    editComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditCommentRequest"];
+            };
+        };
+        responses: {
+            /** @description The comment as it reads now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listReplies: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of replies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    likeComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Liked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unlikeComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not liked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    pinComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pinned. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unpinComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not pinned. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    giftComment: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Client-generated UUID. Same key and same body return the first result.
+                 * @example 4b1d6c2a-9e8f-4a7b-8c6d-5e4f3a2b1c0d
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GiftRequest"];
+            };
+        };
+        responses: {
+            /** @description The gift was sent. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentGiftSent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             415: components["responses"]["UnsupportedMediaType"];
@@ -7175,6 +8188,510 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    closeMyAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kind: components["schemas"]["ClosureKind"];
+                };
+            };
+        };
+        responses: {
+            /** @description The account is closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountClosure"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    reopenMyAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account is open. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    exportMyData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's data. */
+            200: {
+                headers: {
+                    /** @description Suggests a file name. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    setMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/*": string;
+            };
+        };
+        responses: {
+            /** @description The profile with its new photo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeMyPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No photo. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listMySaves: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listMyBlocks: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listFollowRequests: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    acceptFollowRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They follow you. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    declineFollowRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No request is waiting. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeFollower: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They do not follow you. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listUserLikes: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listUserReposts: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VideoPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listSuggestedUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    turnOnPostNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description On. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    turnOffPostNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Off. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listFollowers: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listFollowing: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
     followUser: {
         parameters: {
             query?: never;
@@ -7187,6 +8704,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The account is private and has to accept the request. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Following. */
             204: {
                 headers: {
@@ -7375,6 +8899,59 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Not saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    repostVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reposted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    unrepostVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Video ID. */
+                video_id: components["parameters"]["VideoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not reposted. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -7598,6 +9175,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModerationReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getCommentForReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID. */
+                comment_id: components["parameters"]["CommentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comment. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewComment"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -8153,6 +9758,38 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            default: components["responses"]["Error"];
+        };
+    };
+    removeUserPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID. */
+                user_id: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoActionRequest"];
+            };
+        };
+        responses: {
+            /** @description The account has no photo. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
             default: components["responses"]["Error"];
         };

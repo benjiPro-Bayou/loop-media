@@ -164,7 +164,7 @@ installed from their own charts or operators:
   only). Create the buckets `quarantine`, `media`, `originals` and
   `restricted`; apply the same rules as `infra/compose/minio/`: a 30-day
   expiry lifecycle on `quarantine` and `restricted`, anonymous GET on
-  `media/videos/*` and `media/products/*` only, and one RGW user each for core-api and
+  `media/videos/*`, `media/products/*` and `media/profiles/*` only, and one RGW user each for core-api and
   media-worker with the permissions in `core-api-policy.json` and
   `media-worker-policy.json`. Set `platform.s3Endpoint` and put the keys in
   `vault.s3Path` and `vault.mediaWorkerS3Path`.

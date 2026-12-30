@@ -10,6 +10,7 @@ current, and has been reviewed by the receiving team.
 | System architecture and data flow | Diagram, modules, flows, communication matrix, data classification | Everyone | [architecture.md](architecture.md) |
 | API reference | Operations, rules, Swagger UI and the versioned OpenAPI file | Frontend, partners | [api/](api/README.md) |
 | Security guide | Header standard, auth flows, key rotation, threat model, pen-test status | Security, operations | [security-guide.md](security-guide.md), [threat model](../security/threat-model/README.md) |
+| Local setup | Run everything on a Mac or Linux laptop with one command, phone app included | Everyone | [local-setup.md](local-setup.md) |
 | Deployment guide | Docker Compose, settings, Helm chart for Kubernetes, test APK and sample data | Operations | [deployment-guide.md](deployment-guide.md) |
 | Runbooks | One per alert: symptoms, checks, fix, escalation | On-call engineers | [runbooks/](runbooks/README.md) |
 | Backup and disaster recovery | Backup and restore steps, measured RPO and RTO | Operations | [backup-and-restore.md](backup-and-restore.md) |

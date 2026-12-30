@@ -29,7 +29,7 @@ const (
 )
 
 // Subjects are the events the indexer consumes.
-var Subjects = []string{events.SubjectUserCreated, events.SubjectVideoPublished, events.SubjectVideoRemoved, events.SubjectVideoHeld}
+var Subjects = []string{events.SubjectUserCreated, events.SubjectUserErased, events.SubjectVideoPublished, events.SubjectVideoRemoved, events.SubjectVideoHeld}
 
 // Service is the search module's public interface.
 type Service interface {
@@ -151,6 +151,9 @@ func (s *service) Handle(ctx context.Context, _ uuid.UUID, subject string, body 
 		_, err := s.c.do(ctx, "PUT", "/"+UsersIndex+"/_doc/"+p.UserID.String(), map[string]any{
 			"id": p.UserID, "handle": p.Handle, "display_name": p.DisplayName, "at": at,
 		}, nil)
+		return err
+	case events.SubjectUserErased:
+		_, err := s.c.do(ctx, "DELETE", "/"+UsersIndex+"/_doc/"+p.UserID.String(), nil, nil, 404)
 		return err
 	case events.SubjectVideoPublished:
 		if p.Audience != "" && p.Audience != "everyone" {

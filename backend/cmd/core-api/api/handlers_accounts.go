@@ -22,8 +22,8 @@ func standingOut(st authz.Standing) *AccountStanding {
 	return &AccountStanding{Status: StandingStatus(st.Status), Reason: st.Reason, Until: st.Until}
 }
 
-func apiUser(u users.User) User {
-	return User{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt}
+func (h *Handlers) apiUser(u users.User) User {
+	return User{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, CreatedAt: u.CreatedAt, PhotoUrl: h.photoURL(u)}
 }
 
 func (h *Handlers) ListAdminUsers(ctx context.Context, req ListAdminUsersRequestObject) (ListAdminUsersResponseObject, error) {
@@ -45,7 +45,7 @@ func (h *Handlers) ListAdminUsers(ctx context.Context, req ListAdminUsersRequest
 				// show the ID alone.
 				u = users.User{ID: e.UserID}
 			}
-			out.Items = append(out.Items, AdminUser{User: apiUser(u), Standing: standingOut(e.Standing)})
+			out.Items = append(out.Items, AdminUser{User: h.apiUser(u), Standing: standingOut(e.Standing)})
 		}
 		out.NextCursor = page.NextCursor
 		return out, nil
@@ -67,7 +67,7 @@ func (h *Handlers) ListAdminUsers(ctx context.Context, req ListAdminUsersRequest
 		return nil, err
 	}
 	for _, u := range page.Items {
-		out.Items = append(out.Items, AdminUser{User: apiUser(u), Standing: standingOut(st[u.ID])})
+		out.Items = append(out.Items, AdminUser{User: h.apiUser(u), Standing: standingOut(st[u.ID])})
 	}
 	out.NextCursor = page.NextCursor
 	return out, nil
@@ -94,7 +94,7 @@ func (h *Handlers) adminUserDetail(ctx context.Context, a moderation.Account) (A
 	if err != nil {
 		return AdminUserDetail{}, err
 	}
-	out := AdminUserDetail{User: apiUser(u), Standing: standingOut(a.Standing), Strikes: a.Strikes,
+	out := AdminUserDetail{User: h.apiUser(u), Standing: standingOut(a.Standing), Strikes: a.Strikes,
 		ReportsTotal: a.ReportsTotal, ReportsOpen: a.ReportsOpen, Followers: stats.Followers, Following: stats.Following,
 		VideosTotal: total, VideosPublished: published, Actions: make([]AccountAction, len(a.Actions))}
 	for i, x := range a.Actions {
@@ -133,6 +133,13 @@ func (h *Handlers) ActOnAccount(ctx context.Context, req ActOnAccountRequestObje
 		return nil, err
 	}
 	return ActOnAccount200JSONResponse(d), nil
+}
+
+func (h *Handlers) RemoveUserPhoto(ctx context.Context, req RemoveUserPhotoRequestObject) (RemoveUserPhotoResponseObject, error) {
+	if err := h.S.Moderation.RemovePhoto(ctx, req.UserId, req.Body.Reason); err != nil {
+		return nil, err
+	}
+	return RemoveUserPhoto204Response{}, nil
 }
 
 func (h *Handlers) ListAdminVideos(ctx context.Context, req ListAdminVideosRequestObject) (ListAdminVideosResponseObject, error) {

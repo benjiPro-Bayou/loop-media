@@ -53,3 +53,5 @@ alertmanager/alertmanager.yml
 alertmanager/ca.crt
 core-api/fcm-credentials.json
 dev-fcm/cert.pem
+keycloak/smtp-ca.crt
+keycloak-init/smtp-password

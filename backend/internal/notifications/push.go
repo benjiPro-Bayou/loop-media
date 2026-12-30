@@ -61,6 +61,22 @@ func (p *Pusher) Handle(ctx context.Context, id uuid.UUID, subject string, body 
 			return err
 		}
 	}
+	posts, err := p.aud.postFollowers(ctx, subject, pl, mentions, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	for _, m := range posts {
+		data := map[string]string{"kind": KindNewPost, "video_id": m.VideoID.String()}
+		if err := p.deliver(ctx, m.ID, m.UserID, KindNewPost, "New video", "Someone you follow posted a video.", data); err != nil {
+			return err
+		}
+	}
+	if to := pl.replied(subject); to != uuid.Nil {
+		data := map[string]string{"kind": KindCommentReply, "video_id": pl.VideoID.String(), "comment_id": pl.CommentID.String()}
+		if err := p.deliver(ctx, replyID(id), to, KindCommentReply, "New reply", "Someone replied to your comment.", data); err != nil {
+			return err
+		}
+	}
 	user, title, text, data := pushNotice(subject, pl)
 	if user == uuid.Nil {
 		return nil
@@ -120,7 +136,12 @@ func pushNotice(subject string, p payload) (uuid.UUID, string, string, map[strin
 		if p.FollowerID == p.FolloweeID {
 			return uuid.Nil, "", "", nil
 		}
+		if p.Approved {
+			return p.FollowerID, "Request accepted", "You can now see their videos.", data(KindFollowAccepted, "actor_id", p.FolloweeID.String())
+		}
 		return p.FolloweeID, "New follower", "Someone started following you.", data(KindFollow, "actor_id", p.FollowerID.String())
+	case events.SubjectFollowRequested:
+		return p.FolloweeID, "Follow request", "Someone asked to follow you.", data(KindFollowRequest, "actor_id", p.FollowerID.String())
 	case events.SubjectVideoLiked:
 		if p.UserID == p.CreatorID {
 			return uuid.Nil, "", "", nil
@@ -131,6 +152,8 @@ func pushNotice(subject string, p payload) (uuid.UUID, string, string, map[strin
 			return uuid.Nil, "", "", nil
 		}
 		return p.CreatorID, "New comment", "Someone commented on your video.", data(KindComment, "video_id", p.VideoID.String(), "comment_id", p.CommentID.String())
+	case events.SubjectCommentGifted:
+		return p.AuthorID, "You got a gift", "A creator sent you a gift for your comment.", data(KindCommentGift, "video_id", p.VideoID.String(), "comment_id", p.CommentID.String())
 	case events.SubjectReportDecided:
 		return p.ReporterID, "Report reviewed", "We reviewed something you reported.", data(KindReportDecided, "report_id", p.ReportID.String())
 	case events.SubjectVideoRejected:

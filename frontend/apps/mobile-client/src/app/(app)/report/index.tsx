@@ -7,20 +7,20 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Group, Header, IconButton, Page, Row, SectionLabel, goBack } from "../../../components/kit";
 import { Button, Notice, Screen } from "../../../components/ui";
 import { useApi } from "../../../lib/api";
-import { seed, toggle } from "../../../lib/engagement";
+import { seed, seedFollow, toggle } from "../../../lib/engagement";
 import { usePref } from "../../../lib/prefs";
 import { preview, reportSubs, type MyReport } from "../../../lib/preview";
 import { color, font, radius } from "../../../lib/theme";
 
-// Screen R3 Report details. Reports go to POST /reports: a video when one
-// is open, otherwise the user. Sample content in test builds (ids that are
+// Screen R3 Report details. Reports go to POST /reports: a comment, else
+// the video when one is open, otherwise the user. Sample content in test builds (ids that are
 // not UUIDs) is kept in "My reports" on this device instead, labelled
 // Preview. Anything else that cannot be reported says so.
 const MAX = 300;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function ReportDetails() {
-  const p = useLocalSearchParams<{ video?: string; creator?: string; creatorId?: string; reason?: string }>();
+  const p = useLocalSearchParams<{ video?: string; comment?: string; creator?: string; creatorId?: string; reason?: string }>();
   const { api } = useApi();
   const insets = useSafeAreaInsets();
   const reason = p.reason && reportSubs[p.reason] ? p.reason : "Something else";
@@ -32,8 +32,8 @@ export default function ReportDetails() {
   const [failed, setFailed] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const who = p.creator ?? "this account";
-  const target = p.video && UUID.test(p.video) ? { type: "video" as const, id: p.video } : p.creatorId && UUID.test(p.creatorId) ? { type: "user" as const, id: p.creatorId } : null;
-  const done = () => router.replace({ pathname: "/report/done", params: { creator: who, ...(p.creatorId ? { creatorId: p.creatorId } : {}) } });
+  const target = p.comment && UUID.test(p.comment) ? { type: "comment" as const, id: p.comment } : p.video && UUID.test(p.video) ? { type: "video" as const, id: p.video } : p.creatorId && UUID.test(p.creatorId) ? { type: "user" as const, id: p.creatorId } : null;
+  const done = () => router.replace({ pathname: "/report/done", params: { creator: who, ...(p.comment ? { comment: p.comment } : {}), ...(p.creatorId ? { creatorId: p.creatorId } : {}) } });
 
   async function submit() {
     setFailed(null);
@@ -64,7 +64,7 @@ export default function ReportDetails() {
       // The server has blocked them; mirror it so their videos leave the feed.
       if (block && p.creatorId) {
         seed("block", p.creatorId, true);
-        seed("follow", p.creatorId, false);
+        seedFollow(p.creatorId, { viewer_follows: false });
       }
       if (p.video) void toggle("hide", p.video, true);
       done();
@@ -105,7 +105,6 @@ export default function ReportDetails() {
           </Text>
         </View>
         <Group>
-          {p.video ? <Row icon="timer" label="Problem starts at" sub="Helps reviewers find it" value="0:00" /> : null}
           <Row icon="block" label={`Also block ${who}`} toggle={{ value: block, onChange: setBlock }} last />
         </Group>
         {failed ? <Notice title="Your report was not sent" detail={`${failed} If someone is in danger, contact local emergency services.`} /> : null}

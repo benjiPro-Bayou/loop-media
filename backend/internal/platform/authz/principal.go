@@ -53,12 +53,16 @@ func (p Principal) Age(t time.Time) (years int, ok bool) {
 	if p.BirthDate == nil {
 		return 0, false
 	}
-	b := *p.BirthDate
-	years = t.Year() - b.Year()
+	return YearsOld(*p.BirthDate, t), true
+}
+
+// YearsOld is the age in whole years at t of someone born on b.
+func YearsOld(b, t time.Time) int {
+	years := t.Year() - b.Year()
 	if t.Month() < b.Month() || (t.Month() == b.Month() && t.Day() < b.Day()) {
 		years--
 	}
-	return years, true
+	return years
 }
 
 // HasRole reports whether the caller holds role.

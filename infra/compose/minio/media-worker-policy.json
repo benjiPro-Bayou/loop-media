@@ -13,6 +13,11 @@
     },
     {
       "Effect": "Allow",
+      "Action": ["s3:DeleteObject"],
+      "Resource": ["arn:aws:s3:::originals/*"]
+    },
+    {
+      "Effect": "Allow",
       "Action": ["s3:ListBucket"],
       "Resource": ["arn:aws:s3:::media"]
     },
@@ -20,6 +25,11 @@
       "Effect": "Allow",
       "Action": ["s3:PutObject", "s3:DeleteObject"],
       "Resource": ["arn:aws:s3:::media/*"]
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": ["arn:aws:s3:::media/videos/*", "arn:aws:s3:::media/removed/*"]
     }
   ]
 }

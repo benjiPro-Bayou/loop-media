@@ -17,9 +17,27 @@ reach the end. Select **Comments** on a video to open its page.
 
 ## Comment
 
-On a video's page, type in **Add comment** and send. Comments up to 2,000
-characters. You can comment only on published videos. **Load more** shows
-older comments.
+On a video's page, type in **Add comment** and send. Comments are up to 500
+characters in the apps, on published videos only. **Top** shows the pinned
+and most liked comments first; **Oldest first** shows them in order.
+
+- **Reply** answers a comment; **View replies** opens the thread. The heart
+  likes it.
+- The **...** button has the rest: edit or delete your own comment, report
+  or block someone else. An edited comment shows "Edited".
+- Under your own videos you can also delete any comment, pin one to the
+  top, and **Send a gift**. Loop suggests your most liked comment ("Reward
+  your best commenter"). A gift costs you its coins, everyone sees it on the
+  comment, and its author earns from it like from a LIVE gift. Only people
+  who confirmed they are 18 or older can receive one.
+
+## Change your password
+
+In **Settings**, under **Account**, choose **Change password**. Loop's
+sign-in page asks for the new one and brings you back. If you signed up with
+your phone or Google, this sets your first password. If you forgot it,
+choose **Forgot password?** on the sign-in page: an email with a link
+arrives, which works for 30 minutes.
 
 ## Upload a video
 
@@ -38,6 +56,80 @@ Web: select **Upload a video**, then **Select file**. Mobile: **Post**, then
   are **In review** first: you can watch them, but nobody else sees them
   until a moderator has checked them, usually within a day. A file that fails the scan, or is not a supported video, is
   rejected and you get a notice in Activity.
+
+## Edit or delete a video
+
+Phone: open your video from **Me**, tap **Share** (or hold the video), then
+**Edit** or **Delete**. Web: open the video and use the buttons under it.
+
+- **Edit** changes the caption, who can watch, comments, and Duet and
+  Stitch. The new caption is checked like a new post.
+- **Delete** removes the video for everyone right away. There is no undo.
+
+## Liked, saved, followers and blocked accounts
+
+- **Liked** is a tab on your profile. Others see it only if you turn that
+  on in **Settings, Privacy, Liked videos**.
+- **Saved**: the bookmark button on your profile (phone) or the **Saved**
+  tab (web). Only you see it.
+- Tap **Following** or **Followers** on a profile to see the people.
+- To **report or block** someone, open their profile and tap **More**.
+  Blocked accounts are under **Settings, Privacy, Blocked accounts**, where
+  you can unblock them.
+
+## Repost, send and speed
+
+- **Repost** (phone: under **Share**; web: next to the video) shows someone
+  else's public video on your profile, under **Reposts**. Do it again to
+  take it back.
+- **Send** a video to a chat: **Share**, then **Message** on the phone, or
+  **Send** on the web. Pick people you chat with or follow, and add a
+  message if you like.
+- **Playback speed**: hold the video on the phone, or use the **1×** button
+  on the web.
+- The **bell** on the profile of someone you follow tells you about each
+  new video in Activity.
+- The arrow on a profile shows **suggested accounts**.
+
+**Help center** (Settings, or **Help** in the web menu) answers common
+questions.
+
+## Profile photo and username
+
+Open **Me** (your profile on the web) and choose **Edit profile**.
+
+- **Add photo** or **Change photo** saves at once. The middle square of
+  the picture is used.
+- **Username** can change once every 30 days. Nobody else can take your
+  old one for 30 days. You still log in the same way as before.
+
+## Private account
+
+Turn on **Settings, Privacy, Private account** to choose who follows you.
+Only your followers then see your videos, anywhere in Loop.
+
+- People who tap **Follow** wait for your answer. Their request shows in
+  your Activity and under **Settings, Privacy, Follow requests**, where
+  you tap **Accept** or **Decline**. Declining does not tell them.
+- People who followed you before stay. To take someone off, open your
+  **Followers** and tap **Remove**.
+- Turning the setting off accepts everyone who is waiting.
+
+## Download your data, or close your account
+
+These are under Settings, Account, in the app and on the web.
+
+- **Download your data** saves one file, `loop-data.json`, with what Loop
+  keeps about you. Video files are not in it.
+- **Deactivate account** hides your profile, videos and comments. Nothing is
+  deleted. Sign in and choose Bring my account back when you want.
+- **Delete account** hides everything too, and asks for your username first.
+  You have 30 days to change your mind: sign in and choose Keep my account.
+  After that it is erased for good, with your unused coins and any earnings
+  not paid out yet.
+
+End your LIVE and finish your Shop orders first. If you work for Loop, ask
+an administrator to remove your staff roles.
 
 ## Filters, beauty and effects
 

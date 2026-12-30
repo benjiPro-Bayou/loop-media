@@ -1,4 +1,4 @@
-import { Redirect } from "expo-router";
+import { Redirect, router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -60,7 +60,7 @@ export default function SignUp() {
 
   return (
     <Screen>
-      <Header back onBack={() => (codeStep ? setCodeStep(false) : goBack("/"))} right={<IconButton icon="help-outline" label="Help" />} />
+      <Header back onBack={() => (codeStep ? setCodeStep(false) : goBack("/"))} right={<IconButton icon="help-outline" label="Help" onPress={() => router.push("/help")} />} />
       <View style={styles.body}>
         <Text style={styles.h1} accessibilityRole="header">
           Sign up

@@ -112,4 +112,6 @@ type ContentVideo struct {
 	Edit          []byte
 	RemixOf       uuid.NullUUID
 	Remix         []byte
+	DeletedAt     *time.Time
+	PurgedAt      *time.Time
 }

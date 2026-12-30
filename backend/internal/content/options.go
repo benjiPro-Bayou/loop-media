@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/benjipro-bayou/loop-media/backend/internal/content/store"
+	"github.com/benjipro-bayou/loop-media/backend/internal/moderation/rules"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/authz"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/db"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/events"
@@ -59,6 +60,8 @@ type OptionsPatch struct {
 	AllowComments *bool
 	AllowDuet     *bool
 	Location      *string
+	// Caption replaces the caption (ADR 0062).
+	Caption *string
 }
 
 // FriendsFunc says whether a and b follow each other.
@@ -113,9 +116,14 @@ func optionsOf(v store.ContentVideo) Options {
 	return o
 }
 
-// mayWatch applies the audience of a published video to a viewer who is
-// not its creator.
+// mayWatch applies a private account and the audience of a published
+// video to a viewer who is not its creator.
 func (s *service) mayWatch(ctx context.Context, v store.ContentVideo, viewer uuid.UUID) (bool, error) {
+	if s.cfg.Hidden != nil {
+		if hidden, err := s.cfg.Hidden(ctx, viewer, []uuid.UUID{v.CreatorID}); err != nil || len(hidden) > 0 {
+			return false, err
+		}
+	}
 	switch v.Audience {
 	case AudienceEveryone:
 		return true, nil
@@ -129,7 +137,7 @@ func (s *service) mayWatch(ctx context.Context, v store.ContentVideo, viewer uui
 }
 
 // UpdateOptions changes the post options of the caller's own video. A
-// published video's new audience reaches search at once (video.published
+// published video's new audience or caption reaches search at once (video.published
 // again: search drops videos not for everyone).
 func (s *service) UpdateOptions(ctx context.Context, id uuid.UUID, in OptionsPatch) (Video, error) {
 	p, err := authz.FromContext(ctx)
@@ -146,6 +154,15 @@ func (s *service) UpdateOptions(ctx context.Context, id uuid.UUID, in OptionsPat
 		}
 		in.Location = &l
 	}
+	var verdict rules.Verdict
+	if in.Caption != nil && strings.TrimSpace(*in.Caption) != "" {
+		if err := authz.RequireNotRestricted(ctx); err != nil {
+			return Video{}, err
+		}
+		if verdict, err = s.cfg.Filter.Screen(ctx, rules.SurfaceCaption, p.UserID, *in.Caption); err != nil {
+			return Video{}, err
+		}
+	}
 	var out Video
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -156,7 +173,7 @@ func (s *service) UpdateOptions(ctx context.Context, id uuid.UUID, in OptionsPat
 		if err != nil {
 			return err
 		}
-		arg := store.UpdatePostOptionsParams{ID: id, Audience: in.Audience, Location: in.Location}
+		arg := store.UpdatePostOptionsParams{ID: id, Audience: in.Audience, Location: in.Location, Caption: in.Caption}
 		if in.AllowComments != nil {
 			arg.AllowComments = pgtype.Bool{Bool: *in.AllowComments, Valid: true}
 		}
@@ -167,7 +184,7 @@ func (s *service) UpdateOptions(ctx context.Context, id uuid.UUID, in OptionsPat
 		if err != nil {
 			return err
 		}
-		if v.State == store.ContentVideoStatePublished && v.Audience != cur.Audience {
+		if v.State == store.ContentVideoStatePublished && (v.Audience != cur.Audience || v.Caption != cur.Caption) {
 			e := publishedEvent(v)
 			e.Payload.(map[string]any)["update"] = true // not a new post: no mentions again
 			if _, err := events.Write(ctx, tx, e); err != nil {
@@ -175,7 +192,7 @@ func (s *service) UpdateOptions(ctx context.Context, id uuid.UUID, in OptionsPat
 			}
 		}
 		out = toVideo(v)
-		return nil
+		return s.cfg.Filter.Review(ctx, tx, verdict, p.UserID, rules.Target{Type: "video", ID: id})
 	})
 	return out, err
 }

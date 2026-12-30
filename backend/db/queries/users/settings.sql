@@ -53,3 +53,8 @@ RETURNING *;
 
 -- name: DeleteFamilyLink :execrows
 DELETE FROM users.family_links WHERE teen_id = sqlc.arg(teen_id) AND (parent_id = sqlc.arg(caller) OR teen_id = sqlc.arg(caller));
+
+-- name: PrivateAmong :many
+-- Those of the users whose account is private.
+SELECT user_id FROM users.settings
+WHERE user_id = ANY(sqlc.arg(user_ids)::uuid[]) AND (doc->'privacy'->>'private_account')::boolean;

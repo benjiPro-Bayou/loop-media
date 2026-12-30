@@ -5,6 +5,7 @@ import { Button, Icon, ProblemNotice, Toggle } from "@loop/ui";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
+import { BlockedAccounts } from "@/components/People";
 
 // For You video languages (ADR 0056), in their own script.
 const VIDEO_LANGUAGES = [["am", "አማርኛ"], ["en", "English"], ["om", "Afaan Oromoo"], ["ti", "ትግርኛ"], ["so", "Soomaali"]] as const;
@@ -52,9 +53,37 @@ function minutes(s: number): string {
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 }
 
+/** Everything Loop keeps about the user, as a file (ADR 0066). */
+function DownloadData() {
+  const { api } = useApi();
+  const [state, setState] = useState<"idle" | "busy" | "error">("idle");
+  async function download() {
+    setState("busy");
+    try {
+      const all = unwrap(await api.GET("/users/me/export"));
+      const url = URL.createObjectURL(new Blob([JSON.stringify(all, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "loop-data.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setState("idle");
+    } catch {
+      setState("error");
+    }
+  }
+  return (
+    <Row label="Download your data" sub={state === "error" ? "That didn’t work. Please try again." : "Everything Loop keeps about you, as a file. Videos are not in it."}>
+      <Button disabled={state === "busy"} onClick={() => void download()}>
+        {state === "busy" ? "Collecting…" : "Download"}
+      </Button>
+    </Row>
+  );
+}
+
 export default function SettingsPage() {
   const { api, me } = useApi();
-  const { signOut } = useAuth();
+  const { signOut, accountAction, accountResult } = useAuth();
   const [section, setSection] = useState<Section>("Account");
   const [account, setAccount] = useState<Schemas["AccountSettings"] | null>(null);
   const [s, setS] = useState<Settings | null>(null);
@@ -112,6 +141,12 @@ export default function SettingsPage() {
           </span>
         </div>
         {error ? <ProblemNotice title="Settings not saved" detail={error.message} /> : null}
+        {accountResult?.action === "UPDATE_PASSWORD" && accountResult.status === "success" ? (
+          <p className="sc-banner" role="status">
+            <Icon name="check_circle" size={18} /> Your password was changed.
+          </p>
+        ) : null}
+        {accountResult?.action === "UPDATE_PASSWORD" && accountResult.status === "error" ? <ProblemNotice title="Your password was not changed" detail="Please try again." /> : null}
         {account?.managed_by ? (
           <p className="sc-banner">
             <Icon name="family_restroom" size={18} /> A parent manages some of these settings through Family pairing.
@@ -139,16 +174,42 @@ export default function SettingsPage() {
                       Open
                     </Link>
                   </Row>
+                  <Row label="Password" sub="Change it, or set one if you signed up with your phone or Google">
+                    <Button onClick={() => void accountAction("UPDATE_PASSWORD")}>Change password</Button>
+                  </Row>
+                  <Row label="Help center" sub="Answers to common questions">
+                    <Link href="/help" className="lp-btn">
+                      Open
+                    </Link>
+                  </Row>
                   <Row label="Sign out" sub="Signs you out of Loop on this browser">
                     <Button onClick={() => void signOut()}>Sign out</Button>
+                  </Row>
+                  <DownloadData />
+                  <Row label="Deactivate account" sub="Hide it until you come back">
+                    <Link href="/settings/close?kind=deactivated" className="lp-btn">
+                      Deactivate
+                    </Link>
+                  </Row>
+                  <Row label="Delete account" sub="You have 30 days to change your mind">
+                    <Link href="/settings/close?kind=deletion" className="lp-btn">
+                      Delete account
+                    </Link>
                   </Row>
                 </>
               ) : null}
               {section === "Privacy" ? (
                 <>
-                  <Row label="Private account" sub="Only followers you approve see your videos">
+                  <Row label="Private account" sub="You approve who follows you, and only they see your videos">
                     <Toggle checked={s.privacy.private_account} onChange={(v) => set("privacy", { private_account: v })} label="Private account" />
                   </Row>
+                  {s.privacy.private_account ? (
+                    <Row label="Follow requests" sub="People who want to follow you">
+                      <Link href="/follow-requests" className="lp-btn">
+                        Open
+                      </Link>
+                    </Row>
+                  ) : null}
                   <Row label="Suggest your account to others">
                     <Toggle checked={s.privacy.suggest_account} onChange={(v) => set("privacy", { suggest_account: v })} label="Suggest your account to others" />
                   </Row>
@@ -163,6 +224,8 @@ export default function SettingsPage() {
                   <Row label="Show your liked videos">
                     <Toggle checked={s.privacy.liked_videos_public} onChange={(v) => set("privacy", { liked_videos_public: v })} label="Show your liked videos" />
                   </Row>
+                  <h2 className="comments-h">Blocked accounts</h2>
+                  <BlockedAccounts />
                 </>
               ) : null}
               {section === "Notifications" ? (

@@ -59,6 +59,13 @@ type Directory interface {
 	Security(ctx context.Context) (Security, error)
 }
 
+// BirthDates reads users' dates of birth. Keycloak is the only place that
+// keeps them (ADR 0020).
+type BirthDates interface {
+	// BirthDate is nil when the user gave none; 404 for an unknown user.
+	BirthDate(ctx context.Context, id uuid.UUID) (*time.Time, error)
+}
+
 // KeycloakConfig points at the admin API. An empty URL turns roles off.
 type KeycloakConfig struct {
 	URL          string // e.g. http://keycloak:8080/auth
@@ -229,6 +236,23 @@ type kcRole struct {
 	Name string `json:"name"`
 }
 
+// BirthDate returns the date of birth a user gave at sign-up or in their
+// account settings, or nil when they gave none.
+func (k *Keycloak) BirthDate(ctx context.Context, id uuid.UUID) (*time.Time, error) {
+	var u struct {
+		Attributes map[string][]string `json:"attributes"`
+	}
+	if _, err := k.call(ctx, http.MethodGet, "/users/"+id.String(), nil, &u); err != nil {
+		return nil, err
+	}
+	if v := u.Attributes["birthdate"]; len(v) > 0 {
+		if d, err := time.Parse(time.DateOnly, v[0]); err == nil {
+			return &d, nil
+		}
+	}
+	return nil, nil
+}
+
 // UserRoles implements Directory: the realm roles assigned directly.
 func (k *Keycloak) UserRoles(ctx context.Context, id uuid.UUID) ([]string, error) {
 	var rs []kcRole
@@ -343,4 +367,14 @@ func (k *Keycloak) CreatePhoneUser(ctx context.Context, phone, password, firstNa
 		return uuid.Nil, err
 	}
 	return u.ID, nil
+}
+
+// DeleteUser deletes a sign-in account (ADR 0066). One that is already gone
+// is fine.
+func (k *Keycloak) DeleteUser(ctx context.Context, id uuid.UUID) error {
+	status, err := k.call(ctx, http.MethodDelete, "/users/"+id.String(), nil, nil)
+	if status == http.StatusNotFound {
+		return nil
+	}
+	return err
 }

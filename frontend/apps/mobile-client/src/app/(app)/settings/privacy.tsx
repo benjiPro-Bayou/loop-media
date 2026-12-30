@@ -35,9 +35,9 @@ export default function Privacy() {
             {
               h: "Discoverability",
               rows: [
-                { i: "lock", n: "Private account", sub: "Only followers see your videos and playlists", bind: sw("private_account") },
+                { i: "lock", n: "Private account", sub: "You approve who follows you, and only they see your videos and playlists", bind: sw("private_account") },
+                ...(p.private_account ? [{ i: "person-add", n: "Follow requests", go: () => router.push("/follow-requests") } as const] : []),
                 { i: "person-search", n: "Suggest your account to others", bind: sw("suggest_account") },
-                { i: "contacts", n: "Sync contacts", toggle: false },
               ],
             },
             {
@@ -60,7 +60,7 @@ export default function Privacy() {
               h: "Safety",
               rows: [
                 { i: "favorite", n: "Liked videos", choice: onOff("liked_videos_public", "Everyone", "Only me") },
-                { i: "block", n: "Blocked accounts", sample: "12", go: () => router.push("/reports") },
+                { i: "block", n: "Blocked accounts", go: () => router.push("/settings/blocked") },
               ],
             },
           ]}

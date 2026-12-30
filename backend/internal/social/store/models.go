@@ -17,14 +17,44 @@ type SocialBlock struct {
 }
 
 type SocialComment struct {
-	ID        uuid.UUID
-	VideoID   uuid.UUID
-	AuthorID  uuid.UUID
-	Body      string
+	ID         uuid.UUID
+	VideoID    uuid.UUID
+	AuthorID   uuid.UUID
+	Body       string
+	CreatedAt  time.Time
+	ParentID   uuid.NullUUID
+	EditedAt   *time.Time
+	DeletedAt  *time.Time
+	DeletedBy  uuid.NullUUID
+	LikesCount int64
+}
+
+type SocialCommentLike struct {
+	CommentID uuid.UUID
+	UserID    uuid.UUID
 	CreatedAt time.Time
 }
 
+type SocialCommentPin struct {
+	VideoID   uuid.UUID
+	CommentID uuid.UUID
+	PinnedAt  time.Time
+}
+
+type SocialCommentVersion struct {
+	CommentID  uuid.UUID
+	ReplacedAt time.Time
+	Body       string
+}
+
 type SocialFollow struct {
+	FollowerID  uuid.UUID
+	FolloweeID  uuid.UUID
+	CreatedAt   time.Time
+	NotifyPosts bool
+}
+
+type SocialFollowRequest struct {
 	FollowerID uuid.UUID
 	FolloweeID uuid.UUID
 	CreatedAt  time.Time
@@ -34,6 +64,12 @@ type SocialLike struct {
 	UserID    uuid.UUID
 	VideoID   uuid.UUID
 	CreatorID uuid.UUID
+	CreatedAt time.Time
+}
+
+type SocialRepost struct {
+	UserID    uuid.UUID
+	VideoID   uuid.UUID
 	CreatedAt time.Time
 }
 

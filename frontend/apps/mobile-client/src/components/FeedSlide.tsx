@@ -25,7 +25,7 @@ function RailButton({ icon, label, count, tint = color.text, onPress }: { icon: 
 
 export function Slide({ video, height, active, onComments, onShare, onLongPress }: { video: Video; height: number; active: boolean; onComments: () => void; onShare: () => void; onLongPress: () => void }) {
   const eng = useEngagement();
-  const { api } = useApi();
+  const { api, me } = useApi();
   // A Duet or Stitch links to the video it answers (ADR 0047).
   const openOriginal = (id: string) =>
     api
@@ -45,7 +45,7 @@ export function Slide({ video, height, active, onComments, onShare, onLongPress 
   const name = profile?.handle ?? creatorLabel(video.creator_id);
   const liked = eng.has("like", video.id);
   const saved = eng.has("save", video.id);
-  const following = eng.has("follow", video.creator_id);
+  const following = eng.followState(video.creator_id) !== "none";
   const stats = useVideoStats(video.id);
   const long = video.caption.length > 90;
   return (
@@ -61,10 +61,10 @@ export function Slide({ video, height, active, onComments, onShare, onLongPress 
       {video.playback ? <FeedPlayer videoId={video.id} playback={video.playback} active={active} paused={paused} /> : <Text style={styles.placeholder}>PREPARING VIDEO</Text>}
       <View style={styles.rail}>
         <View style={{ marginBottom: 6 }}>
-          <Avatar name={name} size={48} />
+          <Avatar name={name} src={profile?.photo_url} size={48} />
           {/* Overlay so the button's name is not mixed with the avatar initials. */}
           <Pressable onPress={() => router.push({ pathname: "/u/[id]", params: { id: video.creator_id } })} accessibilityRole="button" accessibilityLabel={`Open ${name}'s profile`} style={styles.avatarHit} />
-          {!following ? (
+          {!following && video.creator_id !== me?.id ? (
             <Pressable onPress={() => void eng.toggle("follow", video.creator_id, true)} accessibilityRole="button" accessibilityLabel={`Follow ${name}`} style={styles.follow} hitSlop={8}>
               <Icon name="add" size={14} tint={color.text} />
             </Pressable>

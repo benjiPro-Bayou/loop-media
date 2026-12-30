@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 
+	"github.com/google/uuid"
+
 	"github.com/benjipro-bayou/loop-media/backend/internal/messages"
 	"github.com/benjipro-bayou/loop-media/backend/internal/notifications"
 	"github.com/benjipro-bayou/loop-media/backend/internal/platform/httpx"
@@ -47,7 +49,7 @@ func (h *Handlers) MarkNotificationsRead(ctx context.Context, _ MarkNotification
 }
 
 func messageOut(m messages.Message) Message {
-	return Message{Id: m.ID, ConversationId: m.ConversationID, SenderId: m.SenderID, Body: m.Body, CreatedAt: m.CreatedAt}
+	return Message{Id: m.ID, ConversationId: m.ConversationID, SenderId: m.SenderID, Body: m.Body, VideoId: m.VideoID, CreatedAt: m.CreatedAt}
 }
 
 func conversationOut(c messages.Conversation) Conversation {
@@ -100,7 +102,20 @@ func (h *Handlers) ListMessages(ctx context.Context, req ListMessagesRequestObje
 }
 
 func (h *Handlers) SendMessage(ctx context.Context, req SendMessageRequestObject) (SendMessageResponseObject, error) {
-	m, err := h.S.Messages.Send(ctx, req.ConversationId, req.Body.Body)
+	if v := req.Body.VideoId; v != nil {
+		// Only a video the sender may watch. Whether the other person may is
+		// checked when they open it.
+		if vs, err := h.S.Content.Watchable(ctx, []uuid.UUID{*v}); err != nil {
+			return nil, err
+		} else if len(vs) == 0 {
+			return nil, httpx.Unprocessable("video-unavailable", "Video not available", "this video can’t be shared")
+		} else if hide, err := h.outOfSight(ctx, vs[0].CreatorID); err != nil {
+			return nil, err
+		} else if hide {
+			return nil, httpx.Unprocessable("video-unavailable", "Video not available", "this video can’t be shared")
+		}
+	}
+	m, err := h.S.Messages.Send(ctx, req.ConversationId, req.Body.Body, req.Body.VideoId)
 	if err != nil {
 		return nil, err
 	}

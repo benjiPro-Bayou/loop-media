@@ -62,7 +62,7 @@ export default function Discover() {
             ))}
           </>
         ) : trends.loading ? (
-          <ActivityIndicator color={color.muted} style={{ marginTop: 24 }} />
+          <ActivityIndicator accessibilityLabel="Loading" color={color.muted} style={{ marginTop: 24 }} />
         ) : (
           <Empty
             icon="trending-up"

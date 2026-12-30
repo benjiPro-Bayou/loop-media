@@ -21,6 +21,7 @@ const NAV = [
   { href: "/studio/analytics", icon: "insights", label: "Analytics", more: true },
   { href: "/seller", icon: "storefront", label: "Seller Center", more: true },
   { href: "/settings", icon: "settings", label: "Settings", more: true },
+  { href: "/help", icon: "help", label: "Help", more: true },
 ];
 
 function SearchBox() {
@@ -82,7 +83,7 @@ export function AppShell({ children, studio = false, suffix }: { children: React
             </Link>
           )}
           <Link href={me ? `/u/${me.id}` : "/settings"} className="web-me">
-            <Avatar name={me?.display_name ?? me?.handle ?? "?"} size={36} />
+            <Avatar name={me?.display_name ?? me?.handle ?? "?"} src={me?.photo_url} size={36} />
             <span className="sr-only">Your profile{me ? `, @${me.handle}` : ""}</span>
           </Link>
         </div>

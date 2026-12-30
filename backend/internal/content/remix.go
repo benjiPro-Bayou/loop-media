@@ -85,6 +85,11 @@ func (s *service) checkRemix(ctx context.Context, viewer uuid.UUID, r Remix) (Re
 		if v.Audience != AudienceEveryone {
 			return r, nil, remixUnavailable()
 		}
+		if ok, err := s.mayWatch(ctx, v, viewer); err != nil {
+			return r, nil, err
+		} else if !ok {
+			return r, nil, remixUnavailable()
+		}
 		if s.cfg.Blocked != nil {
 			blocked, err := s.cfg.Blocked(ctx, v.CreatorID, viewer)
 			if err != nil {
