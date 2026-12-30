@@ -12,6 +12,7 @@ import { Icon, Notice, Screen, type IconName } from "../../components/ui";
 import { useApi } from "../../lib/api";
 import { setCreation, useCreation } from "../../lib/creation";
 import { cleanLook, isNeutral } from "../../lib/look";
+import { streamSource } from "../../lib/videoSource";
 import { color, font, radius } from "../../lib/theme";
 
 // Screen 19 Duet and Stitch. Records your side with the camera while the
@@ -31,7 +32,7 @@ const STITCH_SECONDS = [1, 2, 3, 4, 5];
 // The original, muted while you record a Duet (your mic would pick it
 // up); it restarts with each take so the two line up when joined.
 function Original({ video, playing, clipMs }: { video: Video | null; playing: boolean; clipMs?: number }) {
-  const player = useVideoPlayer(video?.playback ? { uri: video.playback.hls_url, contentType: "hls" } : null, (p) => {
+  const player = useVideoPlayer(video?.playback ? streamSource(video.playback.hls_url) : null, (p) => {
     p.loop = true;
     p.muted = true;
   });

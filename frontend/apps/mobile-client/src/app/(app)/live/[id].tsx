@@ -14,6 +14,7 @@ import { useEngagement } from "../../../lib/engagement";
 import { GIFT_TINT, giftIcon, useGifts, useSendGift, useWallet, type Gift } from "../../../lib/coins";
 import { useLiveChat, useLiveStream, useLiveStreams, type LiveChat } from "../../../lib/live";
 import { gifts, liveChat, preview } from "../../../lib/preview";
+import { streamSource } from "../../../lib/videoSource";
 import { color, font, radius } from "../../../lib/theme";
 import { compact, useProfile } from "../../../lib/videos";
 
@@ -234,7 +235,7 @@ function ChatLine({ author, body, gift }: { author: string; body: string; gift?:
 }
 
 function LivePlayer({ url }: { url: string }) {
-  const player = useVideoPlayer({ uri: url, contentType: "hls" }, (p) => p.play());
+  const player = useVideoPlayer(streamSource(url), (p) => p.play());
   const { status } = useEvent(player, "statusChange", { status: player.status });
   useEffect(() => () => player.pause(), [player]);
   return (

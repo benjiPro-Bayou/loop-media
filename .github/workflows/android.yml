@@ -67,6 +67,65 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
+  # The demo APK: needs no server. It answers its own API calls from
+  # built-in sample data (frontend/apps/mobile-client/src/lib/demo) and signs
+  # in without Keycloak, so anyone can try the app on a phone. Built on main
+  # and on request; published as the rolling "demo-apk" pre-release so it can
+  # be downloaded straight to a phone (artifacts need a GitHub sign-in and
+  # come zipped). See docs/manuals/testers.md.
+  demo-apk:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      EXPO_OFFLINE: "1"
+      LOOP_DEMO_BUILD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci --no-audit --no-fund
+      - name: Generate the Android project
+        working-directory: frontend/apps/mobile-client
+        run: npx expo prebuild -p android --no-install
+      - name: Build the APK
+        working-directory: frontend/apps/mobile-client/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - name: Name the APK
+        working-directory: frontend/apps/mobile-client
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk out/loop-demo.apk
+          sha256sum out/*.apk | tee out/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loop-demo-apk
+          path: frontend/apps/mobile-client/out/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Publish the demo-apk pre-release
+        working-directory: frontend/apps/mobile-client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete demo-apk --yes --cleanup-tag || true
+          gh release create demo-apk out/loop-demo.apk out/SHA256SUMS --prerelease --target "$GITHUB_SHA" \
+            --title "Loop demo APK (${GITHUB_SHA::7})" \
+            --notes "Demo build of the Loop phone app from ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}. Runs on built-in sample data; no server needed. Internal testing only (debug-signed). Install: open loop-demo.apk on the phone and allow installs from your browser or file manager."
+
   # Runs the test APK on an Android emulator: installs it, opens the
   # test-only camera lab with each camera look, checks the app keeps running,
   # the camera shows a picture and the looks change it, then goes LIVE from

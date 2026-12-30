@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-na
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Notice, Screen } from "../components/ui";
 import { useAuth } from "../lib/auth";
+import { config } from "../lib/config";
 import { parseOrigin, useServer } from "../lib/server";
 import { color, font, radius } from "../lib/theme";
 
@@ -44,7 +45,7 @@ export default function Welcome() {
               <Text style={styles.loginLink}>{ready ? "Log in" : "Connecting…"}</Text>
             </Pressable>
           </View>
-          <ServerSetting />
+          {config.demo ? <Text style={styles.demo}>Demo build: sample data on this phone, no server needed. Any sign-in button opens the app as loop.tester.</Text> : <ServerSetting />}
         </View>
       </View>
     </Screen>
@@ -126,6 +127,7 @@ const styles = StyleSheet.create({
   serverText: { fontFamily: font.ui, fontSize: 13, color: color.muted, flexShrink: 1 },
   serverLink: { fontFamily: font.uiMedium, fontSize: 13, color: color.accent },
   serverEdit: { gap: 8 },
+  demo: { fontFamily: font.ui, fontSize: 13, lineHeight: 18, color: color.muted, textAlign: "center", paddingVertical: 8 },
   serverLabel: { fontFamily: font.uiMedium, fontSize: 13, color: color.text2 },
   input: {
     minHeight: 48,
