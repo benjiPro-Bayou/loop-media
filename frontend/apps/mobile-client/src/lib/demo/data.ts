@@ -39,9 +39,15 @@ export interface DemoWorld {
   base: Record<string, { likes: number; saves: number }>;
   liked: Set<string>;
   saved: Set<string>;
+  /** Who reposted what, latest first. */
+  reposts: { user: string; video: string }[];
   /** "follower>followee" pairs. */
   follows: Set<string>;
   blocked: Set<string>;
+  /** People whose new videos the demo user hears about. */
+  notified: Set<string>;
+  /** People waiting to follow the demo user while the account is private. */
+  requests: Set<string>;
   comments: S["Comment"][];
   notifications: S["Notification"][];
   conversations: S["Conversation"][];
@@ -69,6 +75,11 @@ export interface DemoWorld {
 }
 
 const iso = (t: number) => new Date(t).toISOString();
+
+/** A comment with nothing done to it yet. */
+export function newComment(c: Pick<S["Comment"], "id" | "video_id" | "author_id" | "body" | "created_at"> & Partial<S["Comment"]>): S["Comment"] {
+  return { parent_id: null, edited_at: null, likes_count: 0, replies_count: 0, liked: false, pinned: false, ...c };
+}
 
 const people: [string, string, string, number, number, number][] = [
   ["loop.tester", "You (demo)", "Trying out Loop. Everything here is sample data.", 128, 96, 2400],
@@ -148,12 +159,17 @@ export function createWorld(media: DemoMedia): DemoWorld {
     for (let k = 0; k < 2 + (vi % 4); k++) {
       const author = uid(1, 1 + ((vi + k + 1) % 7));
       if (author === v.creator_id) continue;
-      comments.push({ id: uid(3, vi * 10 + k), video_id: v.id, author_id: author, body: lines[(vi + k) % lines.length]!, created_at: iso(Date.parse(v.published_at!) + (k + 1) * 9 * MIN) });
+      const at = Date.parse(v.published_at!) + (k + 1) * 9 * MIN;
+      const c = newComment({ id: uid(3, vi * 10 + k), video_id: v.id, author_id: author, body: lines[(vi + k) % lines.length]!, created_at: iso(at), likes_count: (vi * 13 + k * 29) % 90 });
+      comments.push(c);
+      // The creator answers the first comment on every other video.
+      if (k === 0 && vi % 2 === 0) comments.push(newComment({ id: uid(3, 500 + vi), video_id: v.id, author_id: v.creator_id, parent_id: c.id, body: "Thank you! 🙏", created_at: iso(at + 4 * MIN), likes_count: vi % 5 }));
     }
   });
 
   const follows = new Set<string>();
   for (let a = 0; a < 8; a++) for (let b = 1; b < 8; b++) if (a !== b && (a + b) % 3 !== 0) follows.add(`${uid(1, a)}>${uid(1, b)}`);
+  for (const a of [1, 2, 3, 5, 6]) follows.add(`${uid(1, a)}>${ME}`);
 
   const n = (i: number, kind: S["NotificationKind"], actor: number, video: number | null, minsAgo: number, read: boolean): S["Notification"] => ({
     id: uid(4, i),
@@ -178,7 +194,7 @@ export function createWorld(media: DemoMedia): DemoWorld {
     n(7, "like", 7, 19, 1440, true),
   ];
   notifications[2]!.comment_id = uid(3, 999);
-  comments.push({ id: uid(3, 999), video_id: uid(2, 19), author_id: uid(1, 2), body: "Welcome to Loop! 🛹", created_at: iso(now - 42 * MIN) });
+  comments.push(newComment({ id: uid(3, 999), video_id: uid(2, 19), author_id: uid(1, 2), body: "Welcome to Loop! 🛹", created_at: iso(now - 42 * MIN), likes_count: 6 }));
 
   const conv = (i: number, other: number, request: boolean): S["Conversation"] => ({ id: uid(6, i), other_user_id: uid(1, other), request, unread: i !== 2, updated_at: iso(now) });
   const conversations = [conv(1, 1, false), conv(2, 3, false), conv(3, 4, false), conv(4, 7, true)];
@@ -264,8 +280,16 @@ export function createWorld(media: DemoMedia): DemoWorld {
     base,
     liked: new Set([uid(2, 0), uid(2, 6)]),
     saved: new Set([uid(2, 1)]),
+    reposts: [
+      { user: uid(1, 1), video: uid(2, 6) },
+      { user: uid(1, 2), video: uid(2, 11) },
+      { user: uid(1, 3), video: uid(2, 9) },
+      { user: uid(1, 5), video: uid(2, 1) },
+    ],
     follows,
     blocked: new Set(),
+    notified: new Set(),
+    requests: new Set(),
     comments,
     notifications,
     conversations,

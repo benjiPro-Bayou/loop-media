@@ -94,6 +94,7 @@ function DemoAuthProvider({ children }: { children: ReactNode }) {
       signedIn,
       signIn: () => remember(true),
       signOut: () => remember(false),
+      changePassword: async () => "success", // there is no password to change
       accessToken: async () => (signedIn ? "demo" : undefined),
       error: null,
     }),

@@ -1,6 +1,6 @@
 import type { Schemas } from "@loop/api-client";
 import { loadDemoMedia } from "./assets";
-import { createWorld, ME, newId, playbackFor, type DemoUser, type DemoWorld } from "./data";
+import { createWorld, ME, newComment, newId, playbackFor, type DemoUser, type DemoWorld } from "./data";
 
 // A pretend core-api for the demo build: answers the app's API calls from
 // the in-memory sample world, so the APK works with no server at all. It
@@ -75,7 +75,12 @@ function user(w: DemoWorld, idOrHandle: string): DemoUser {
   if (!u) throw notFound();
   return u;
 }
-const publicUser = ({ id, handle, display_name, created_at, bio, link }: DemoUser): S["User"] => ({ id, handle, display_name, created_at, bio, link });
+const publicUser = ({ id, handle, display_name, created_at, bio, link, photo_url }: DemoUser): S["User"] => ({ id, handle, display_name, created_at, bio, link, ...(photo_url ? { photo_url } : {}) });
+/** The demo user as they see themselves: also whether they closed the account. */
+const self = (w: DemoWorld): S["User"] => {
+  const u = user(w, ME);
+  return { ...publicUser(u), ...(u.closure ? { closure: u.closure } : {}) };
+};
 const follows = (w: DemoWorld, a: string, b: string) => w.follows.has(`${a}>${b}`);
 function profile(w: DemoWorld, u: DemoUser): S["UserProfile"] {
   const followers = u.followers + (follows(w, ME, u.id) ? 1 : 0);
@@ -86,6 +91,7 @@ function profile(w: DemoWorld, u: DemoUser): S["UserProfile"] {
     following_count: following,
     likes_count: u.likes,
     viewer_follows: follows(w, ME, u.id),
+    viewer_notified: w.notified.has(u.id),
     viewer_blocks: w.blocked.has(u.id),
     private_account: u.id === ME ? w.settings.privacy.private_account : false,
   };
@@ -137,7 +143,30 @@ function stats(w: DemoWorld, id: string): S["VideoStats"] {
     saves_count: b.saves + (w.saved.has(id) ? 1 : 0),
     liked: w.liked.has(id),
     saved: w.saved.has(id),
+    reposts_count: w.reposts.filter((r) => r.video === id).length,
+    reposted: w.reposts.some((r) => r.video === id && r.user === ME),
   };
+}
+/** The videos with these ids that can be watched, in the same order. */
+const byIds = (w: DemoWorld, ids: string[]) => ids.flatMap((id) => w.videos.find((v) => v.id === id && visible(w, v)) ?? []);
+const people = (w: DemoWorld, ids: string[]) => ids.flatMap((id) => w.users.find((u) => u.id === id) ?? []).map(publicUser);
+function comment(w: DemoWorld, id: string) {
+  const c = w.comments.find((x) => x.id === id);
+  if (!c) throw notFound();
+  return c;
+}
+const shown = (w: DemoWorld, c: S["Comment"]) => !w.blocked.has(c.author_id);
+const commentOut = (w: DemoWorld, c: S["Comment"]): S["Comment"] => ({ ...c, replies_count: w.comments.filter((r) => r.parent_id === c.id && shown(w, r)).length });
+const byTime = (a: { created_at: string }, b: { created_at: string }) => Date.parse(a.created_at) - Date.parse(b.created_at);
+/** Lets someone follow the demo user. */
+function letIn(w: DemoWorld, id: string) {
+  if (!w.requests.delete(id)) return;
+  w.follows.add(`${id}>${ME}`);
+  user(w, ME).followers += 1;
+}
+function unfollow(w: DemoWorld, id: string) {
+  w.follows.delete(`${ME}>${id}`);
+  w.notified.delete(id); // the bell goes with the follow
 }
 function video(w: DemoWorld, id: string) {
   const v = w.videos.find((x) => x.id === id);
@@ -160,13 +189,48 @@ const replies = ["Haha yes 😄", "Sounds good!", "Totally agree", "ok see you t
 const chatLines = ["🔥🔥", "hi from Adama 👋", "this is so relaxing", "ሰላም!", "how long have you been doing this?", "❤️❤️❤️", "first time here", "Akkam jirtu!"];
 
 // ---- profile and people ----
-route("GET", "/users/me", ({ w }) => publicUser(user(w, ME)));
+route("GET", "/users/me", ({ w }) => self(w));
 route("PATCH", "/users/me", ({ w, body }) => {
   const u = user(w, ME);
+  if (typeof body.handle === "string") {
+    const handle = body.handle.toLowerCase();
+    if (w.users.some((x) => x.id !== ME && x.handle === handle)) throw new HttpError(409, "That username is taken");
+    u.handle = handle;
+  }
   if (typeof body.display_name === "string") u.display_name = body.display_name;
   if (typeof body.bio === "string") u.bio = body.bio;
   if (typeof body.link === "string") u.link = body.link || null;
-  return publicUser(u);
+  return self(w);
+});
+route("PUT", "/users/me/photo", ({ w, body }) => {
+  if (typeof body !== "string") throw new HttpError(422, "That is not a picture");
+  user(w, ME).photo_url = body;
+  return self(w);
+});
+route("DELETE", "/users/me/photo", ({ w }) => void delete user(w, ME).photo_url);
+route("PUT", "/users/me/closure", ({ w, body }) => {
+  const kind: S["ClosureKind"] = body.kind === "deletion" ? "deletion" : "deactivated";
+  return (user(w, ME).closure = { kind, requested_at: iso(), ...(kind === "deletion" ? { erase_at: iso(Date.now() + 30 * 86_400_000) } : {}) });
+});
+route("DELETE", "/users/me/closure", ({ w }) => void delete user(w, ME).closure);
+route("GET", "/users/me/export", ({ w }) => ({
+  account: self(w),
+  videos: w.videos.filter((v) => v.creator_id === ME),
+  comments: w.comments.filter((c) => c.author_id === ME),
+  likes: [...w.liked],
+  saves: [...w.saved],
+  messages: w.messages.filter((m) => m.sender_id === ME),
+  coins: { balance: w.coins, transactions: w.transactions },
+  orders: w.orders,
+  settings: w.settings,
+}));
+route("GET", "/users/me/saves", ({ w, query }) => page(byIds(w, [...w.saved].reverse()), query));
+route("GET", "/users/me/blocks", ({ w, query }) => page(people(w, [...w.blocked].reverse()), query));
+route("GET", "/users/me/follow-requests", ({ w, query }) => page(people(w, [...w.requests]), query));
+route("PUT", "/users/me/follow-requests/{id}", ({ w, params }) => letIn(w, params.id));
+route("DELETE", "/users/me/follow-requests/{id}", ({ w, params }) => void w.requests.delete(params.id));
+route("DELETE", "/users/me/followers/{id}", ({ w, params }) => {
+  if (w.follows.delete(`${params.id}>${ME}`)) user(w, ME).followers -= 1;
 });
 route("GET", "/users/{id}", ({ w, params }) => profile(w, user(w, params.id)));
 route("GET", "/users/{id}/videos", ({ w, params, query }) => {
@@ -175,11 +239,34 @@ route("GET", "/users/{id}/videos", ({ w, params, query }) => {
   return page(w.videos.filter((v) => v.creator_id === u.id && (mine ? v.state !== "removed" : v.state === "published")).sort(newest), query);
 });
 route("PUT", "/users/{id}/follow", ({ w, params }) => void w.follows.add(`${ME}>${user(w, params.id).id}`));
-route("DELETE", "/users/{id}/follow", ({ w, params }) => void w.follows.delete(`${ME}>${user(w, params.id).id}`));
+route("DELETE", "/users/{id}/follow", ({ w, params }) => unfollow(w, user(w, params.id).id));
+route("PUT", "/users/{id}/post-notifications", ({ w, params }) => {
+  const u = user(w, params.id);
+  if (!follows(w, ME, u.id)) throw new HttpError(422, "Follow them first");
+  w.notified.add(u.id);
+});
+route("DELETE", "/users/{id}/post-notifications", ({ w, params }) => void w.notified.delete(params.id));
+// The lists hold the sample people only, so they are shorter than the counts.
+route("GET", "/users/{id}/followers", ({ w, params, query }) => {
+  const { id } = user(w, params.id);
+  return page(w.users.filter((u) => follows(w, u.id, id) && !w.blocked.has(u.id)).map(publicUser), query);
+});
+route("GET", "/users/{id}/following", ({ w, params, query }) => {
+  const { id } = user(w, params.id);
+  return page(w.users.filter((u) => follows(w, id, u.id) && !w.blocked.has(u.id)).map(publicUser), query);
+});
+route("GET", "/users/{id}/suggestions", ({ w, params }) => {
+  const { id } = user(w, params.id);
+  return { items: w.users.filter((u) => u.id !== ME && u.id !== id && !follows(w, ME, u.id) && !w.blocked.has(u.id)).map(publicUser) } satisfies S["UserList"];
+});
+route("GET", "/users/{id}/likes", ({ w, params, query }) => page(params.id === ME ? byIds(w, [...w.liked].reverse()) : [], query));
+route("GET", "/users/{id}/reposts", ({ w, params, query }) => page(byIds(w, w.reposts.filter((r) => r.user === params.id).map((r) => r.video)), query));
 route("PUT", "/users/{id}/block", ({ w, params }) => {
   const u = user(w, params.id);
   w.blocked.add(u.id);
-  w.follows.delete(`${ME}>${u.id}`);
+  unfollow(w, u.id);
+  w.requests.delete(u.id);
+  if (w.follows.delete(`${u.id}>${ME}`)) user(w, ME).followers -= 1;
 });
 route("DELETE", "/users/{id}/block", ({ w, params }) => void w.blocked.delete(user(w, params.id).id));
 route("POST", "/users/{id}/profile-views", () => undefined);
@@ -193,7 +280,23 @@ route("GET", "/feed", ({ w, query }) => {
   const rest = all.filter((v) => !own.includes(v)).sort(newest);
   return page([...own, ...rest], query, 10);
 });
+route("GET", "/feed/following", ({ w, query }) => page(w.videos.filter((v) => visible(w, v) && follows(w, ME, v.creator_id)).sort(newest), query, 10));
 route("GET", "/videos/{id}", ({ w, params }) => video(w, params.id));
+route("DELETE", "/videos/{id}", ({ w, params }) => {
+  const { id, creator_id } = video(w, params.id);
+  if (creator_id !== ME) throw new HttpError(403, "Not your video");
+  w.videos = w.videos.filter((v) => v.id !== id);
+  w.comments = w.comments.filter((c) => c.video_id !== id);
+  w.reposts = w.reposts.filter((r) => r.video !== id);
+  w.pins = w.pins.filter((p) => p.target_id !== id);
+  for (const p of w.playlists) p.videos = p.videos.filter((v) => v !== id);
+});
+route("PUT", "/videos/{id}/repost", ({ w, params }) => {
+  const v = video(w, params.id);
+  if (v.creator_id === ME || v.audience !== "everyone") throw new HttpError(422, "This video can't be reposted");
+  if (!w.reposts.some((r) => r.video === v.id && r.user === ME)) w.reposts.unshift({ user: ME, video: v.id });
+});
+route("DELETE", "/videos/{id}/repost", ({ w, params }) => void (w.reposts = w.reposts.filter((r) => !(r.video === params.id && r.user === ME))));
 route("PATCH", "/videos/{id}", ({ w, params, body }) => Object.assign(video(w, params.id), body));
 route("GET", "/videos/{id}/stats", ({ w, params }) => stats(w, video(w, params.id).id));
 route("PUT", "/videos/{id}/like", ({ w, params }) => void w.liked.add(params.id));
@@ -201,17 +304,65 @@ route("DELETE", "/videos/{id}/like", ({ w, params }) => void w.liked.delete(para
 route("PUT", "/videos/{id}/save", ({ w, params }) => void w.saved.add(params.id));
 route("DELETE", "/videos/{id}/save", ({ w, params }) => void w.saved.delete(params.id));
 route("POST", "/videos/{id}/views", () => undefined);
-route("GET", "/videos/{id}/comments", ({ w, params, query }) =>
-  page(
-    w.comments.filter((c) => c.video_id === params.id && !w.blocked.has(c.author_id)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
-    query,
-  ),
-);
+route("GET", "/videos/{id}/comments", ({ w, params, query }) => {
+  const top = (a: S["Comment"], b: S["Comment"]) => Number(b.pinned) - Number(a.pinned) || b.likes_count - a.likes_count || byTime(b, a);
+  const list = w.comments.filter((c) => c.video_id === params.id && !c.parent_id && shown(w, c));
+  return page(list.sort(query.get("sort") === "top" ? top : byTime).map((c) => commentOut(w, c)), query);
+});
 route("POST", "/videos/{id}/comments", ({ w, params, body }) => {
   video(w, params.id);
-  const c: S["Comment"] = { id: newId(), video_id: params.id, author_id: ME, body: String(body.body ?? ""), created_at: iso() };
+  // Replies are one level deep: a reply to a reply joins the same thread.
+  const to = body.parent_id ? comment(w, String(body.parent_id)) : null;
+  const c = newComment({ id: newId(), video_id: params.id, author_id: ME, parent_id: to ? (to.parent_id ?? to.id) : null, body: String(body.body ?? ""), created_at: iso() });
   w.comments.push(c);
   return [201, c];
+});
+route("GET", "/comments/{id}", ({ w, params }) => commentOut(w, comment(w, params.id)));
+route("PATCH", "/comments/{id}", ({ w, params, body }) => {
+  const c = comment(w, params.id);
+  if (c.author_id !== ME) throw new HttpError(403, "Not your comment");
+  c.body = String(body.body ?? c.body);
+  c.edited_at = iso();
+  return commentOut(w, c);
+});
+route("DELETE", "/comments/{id}", ({ w, params }) => {
+  const c = comment(w, params.id);
+  if (c.author_id !== ME && video(w, c.video_id).creator_id !== ME) throw new HttpError(403, "Not your comment");
+  w.comments = w.comments.filter((x) => x.id !== c.id && x.parent_id !== c.id);
+});
+route("GET", "/comments/{id}/replies", ({ w, params, query }) => page(w.comments.filter((c) => c.parent_id === params.id && shown(w, c)).sort(byTime), query));
+function likeComment(w: DemoWorld, id: string, on: boolean) {
+  const c = comment(w, id);
+  if (c.liked !== on) c.likes_count += on ? 1 : -1;
+  c.liked = on;
+}
+route("PUT", "/comments/{id}/like", ({ w, params }) => likeComment(w, params.id, true));
+route("DELETE", "/comments/{id}/like", ({ w, params }) => likeComment(w, params.id, false));
+function pinComment(w: DemoWorld, id: string, on: boolean) {
+  const c = comment(w, id);
+  if (video(w, c.video_id).creator_id !== ME) throw new HttpError(403, "Not your video");
+  if (c.parent_id) throw new HttpError(422, "Replies can't be pinned");
+  if (on) for (const x of w.comments) if (x.video_id === c.video_id) x.pinned = false;
+  c.pinned = on;
+}
+route("PUT", "/comments/{id}/pin", ({ w, params }) => pinComment(w, params.id, true));
+route("DELETE", "/comments/{id}/pin", ({ w, params }) => pinComment(w, params.id, false));
+route("POST", "/comments/{id}/gifts", ({ w, params, body }) => {
+  const c = comment(w, params.id);
+  if (video(w, c.video_id).creator_id !== ME) throw new HttpError(403, "Not your video");
+  if (c.author_id === ME) throw new HttpError(422, "You can't send yourself a gift");
+  const g = gifts.find((x) => x.id === body.gift_id);
+  if (!g) throw notFound();
+  const count = Number(body.count ?? 1);
+  const coins = g.coins * count;
+  if (coins > w.coins) throw new HttpError(422, "Not enough coins");
+  w.coins -= coins;
+  const id = newId();
+  w.transactions.unshift({ id: newId(), kind: "gift_sent", coins: -coins, reference: id, created_at: iso() });
+  // The badge names the most valuable gift so far.
+  const best = c.gifts && (gifts.find((x) => x.name === c.gifts!.name)?.coins ?? 0) > g.coins ? c.gifts : g;
+  c.gifts = { count: (c.gifts?.count ?? 0) + count, coins: (c.gifts?.coins ?? 0) + coins, name: best.name, icon: best.icon };
+  return [201, { id, comment_id: c.id, gift_id: g.id, count, coins, balance: w.coins, created_at: iso() } satisfies S["CommentGiftSent"]];
 });
 route("POST", "/videos/uploads", ({ w, body }) => {
   const id = newId();
@@ -311,7 +462,7 @@ route("GET", "/conversations/{id}/messages", ({ w, params, query }) => {
 route("POST", "/conversations/{id}/messages", ({ w, params, body }) => {
   const c = conv(w, params.id);
   c.request = false;
-  const m: S["Message"] = { id: newId(), conversation_id: c.id, sender_id: ME, body: String(body.body ?? ""), created_at: iso() };
+  const m: S["Message"] = { id: newId(), conversation_id: c.id, sender_id: ME, body: String(body.body ?? ""), created_at: iso(), ...(body.video_id ? { video_id: String(body.video_id) } : {}) };
   w.messages.push(m);
   bump(w, c.id);
   // The other person answers a moment later.
@@ -608,7 +759,13 @@ route("DELETE", "/shop/pins/{type}/{id}", ({ w, params }) => void (w.pins = w.pi
 // ---- settings, wellbeing, family ----
 route("GET", "/settings", ({ w }) => ({ settings: w.settings, effective: w.settings }) satisfies S["AccountSettings"]);
 route("PUT", "/settings", ({ w, body }) => {
+  const was = w.settings.privacy.private_account;
   w.settings = body as S["Settings"];
+  const now = w.settings.privacy.private_account;
+  // Going private: the sample people who do not follow you yet ask to.
+  // Going public lets everyone waiting in.
+  if (now && !was) for (const u of w.users) if (u.id !== ME && !follows(w, u.id, ME) && !w.blocked.has(u.id)) w.requests.add(u.id);
+  if (!now) for (const id of [...w.requests]) letIn(w, id);
   return { settings: w.settings, effective: w.settings } satisfies S["AccountSettings"];
 });
 route("GET", "/wellbeing/usage", ({ w }) => screenTime(w));
@@ -643,6 +800,16 @@ function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": status >= 400 ? "application/problem+json" : "application/json" } });
 }
 
+/** A picture as an address <Image> can show. */
+function dataUrl(picture: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(picture);
+  });
+}
+
 /**
  * A fetch() that answers Loop API calls from the demo world. Anything not
  * under the demo origin goes to the real fetch.
@@ -659,8 +826,11 @@ export async function demoFetch(input: RequestInfo | URL, init?: RequestInit): P
   const method = req.method.toUpperCase();
   let body: unknown = {};
   try {
-    const text = method === "GET" || method === "DELETE" ? "" : await req.text();
-    body = text ? JSON.parse(text) : {};
+    if (req.headers.get("Content-Type")?.startsWith("image/")) body = await dataUrl(await req.blob());
+    else {
+      const text = method === "GET" || method === "DELETE" ? "" : await req.text();
+      body = text ? JSON.parse(text) : {};
+    }
   } catch {
     body = {};
   }
